@@ -1,0 +1,736 @@
+# 接口契约
+
+核对日期：2026-11-19；代码基线：`7a0db25`。逐项依据 8 个 Controller、DTO、SecurityConfig、Service 与前端 API 调用核对，共 **58 个方法/路径组合**。本文件是当前接口入口；历史规范仅归档。
+
+导航：[约定与认证](#约定与认证) · [响应与错误](#响应与传输错误) · [查询和时间](#查询参数与时间格式) · [路由清单](#路由清单) · [请求结构](#请求结构) · [响应结构](#响应结构) · [枚举](#枚举) · [错误码](#错误码)
+
+## 约定与认证
+
+- 实际基址为 `http://localhost:8080/api/v1`；下表路径省略 `/api/v1`。路径中的 id、seatId、userId、reservationId、waitlistId、requestId 均为必填 UUID；JSON 字段使用 camelCase，枚举使用大写字符串。
+- 匿名表示不必带认证；登录表示携带 `Authorization: Bearer <accessToken>`，管理员也可访问本人接口；ADMIN 需要数据库当前角色为管理员。refresh token 只放刷新接口请求体，不能充当 access token。停用、锁定、暂停的权限差异见[业务规则](business-rules.md#时间规则和账号)。
+- 七个公开认证接口：register、activate、login、refresh、password/reset-request、password/reset、email/confirm。logout 需登录；GET seats/libraries 公开，座位写入仅管理员。
+- 除明确可选外，请求体 DTO 本身必需；无请求体接口不要包装空 data。查询参数除默认分页外均可选；路径与主体中的标识不存在通常 A0410，访问他人记录通常 A0301。
+- 下表“行为 / 主要失败”列列出主要业务错误；所有接口仍可能出现统一参数、鉴权、完整性或服务器错误。未承诺所有失败都只限于该列。
+
+## 响应与传输错误
+
+```json
+{
+  "code": "00000",
+  "message": "success",
+  "data": null,
+  "timestamp": "2026-11-19T12:00:00+08:00"
+}
+```
+
+成功 data 的结构见各接口和下方 schema；无返回值时为 null。失败 data 也为 null，message 可能被具体校验描述覆盖。timestamp 是响应生成时间，不是业务完成时间。分页 data 为 `{items: [...], total: 0, page: 1, pageSize: 20, totalPages: 0}`。
+
+应用的统一异常处理及 Security 鉴权/无权限处理通常仍返回 **HTTP 200 + 非 00000 的 code**，因此客户端必须检查 code。JSON 格式/类型错误通常 A0402，Bean Validation 失败 A0400。MissingServletRequestParameterException 当前映射 A0402，不能仅因错误枚举存在 A0401 就假定所有缺参都返回 A0401。
+
+HTTP 非 2xx、网络错误、反向代理失败和 CORS 拒绝属于独立传输失败，不能假定一定包含 Result JSON。当前统一 CORS 仅接受 http://localhost 的任意端口，生产同域代理无需跨域。
+
+导出成功为 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`，Content-Disposition 为 attachment，文件名 `reservations-YYYY-MM-DD.xlsx` / `reservations-admin-YYYY-MM-DD.xlsx`，没有 Result 包装。超过 5000 行返回 A0420 JSON；即使以 blob 请求也必须检查 Content-Type 并解析错误。用户表含完成时间等 15 列，管理员表另加学号和姓名共 17 列；“时长”列仍为原预订起止差值，实际使用/额度应结合 completedAt。
+
+## 查询参数与时间格式
+
+| 简写 | 参数与约束 |
+| --- | --- |
+| P | page: integer，默认 1 且 >=1；pageSize: integer，默认 20，范围 1–100；越界 A0400 |
+| R | status: ReservationStatus；dateFrom/dateTo: YYYY-MM-DD，分别包含起止日期；不提供时不限制该边界 |
+| SeatQuery | libraryId: UUID，floor: short，area: SeatArea，hasComputer/hasPower/hasWindow: boolean；availableOnly: boolean 默认 true；date: YYYY-MM-DD，startTime/endTime: HH:mm；P |
+| AuditQuery | adminId: UUID；targetType/targetId: string；dateFrom/dateTo: YYYY-MM-DD 或带偏移 ISO 日期时间；targetType 转小写后精确匹配 |
+
+SeatQuery 的 date/startTime/endTime 须全有或全无，且开始早于结束，否则 A0400。匿名座位列表始终仅包含状态 AVAILABLE；availableOnly=false 允许显示时段已占用座位，不能显示停用座位。提供时段时 availableForPeriod 是占用判断，未提供时为 null；它不表示账号资格、额度、开放时间等全部预约条件已满足。座位详情不计算指定时段可用性。
+
+业务使用 Asia/Shanghai。日期为 YYYY-MM-DD；JSON LocalTime 推荐 HH:mm，也可反序列化 HH:mm:ss，但预约、续约、候补必须整分钟。响应 LocalTime 按 ISO 时间解析，不假定永远只有五个字符。动作时间为带偏移 ISO 字符串（可含小数秒）；按偏移转换，不硬编码所有返回值均为 +08:00。
+
+AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时刻；带偏移时间直接解析，边界均包含。服务未统一拒绝反向日期范围，此类查询通常无结果，客户端宜预先校验。
+
+## 路由清单
+
+各请求/响应类型的全部字段见[请求结构](#请求结构)和[响应结构](#响应结构)。复杂动作的时间窗口、状态、锁与额度见[业务规则](business-rules.md)。
+
+### 认证
+
+来源：[AuthController](../../backend/src/main/java/com/libseat/controller/AuthController.java)。
+
+| 方法 | 路径 | 权限 | 输入 | 成功 data | 行为 / 主要失败 |
+| --- | --- | --- | --- | --- | --- |
+| POST | `/auth/register` | 匿名 | RegisterRequest | `null` | 注册 STUDENT/INACTIVE 并发送激活邮件；A0500/A0501 |
+| POST | `/auth/activate` | 匿名 | ActivateRequest | `null` | 消费激活令牌；锁定 A0601，过期 A0201，失效 A0202 |
+| POST | `/auth/login` | 匿名 | LoginRequest | `TokenPairResponse` | 登录；A0600/A0601/A0603；失败计数和临时锁定见业务规则 |
+| POST | `/auth/logout` | 登录 | 无请求体 | `null` | 无状态退出，仅客户端丢弃令牌，不撤销 JWT |
+| POST | `/auth/refresh` | 匿名 | RefreshTokenRequest | `TokenPairResponse` | 请求体携带 refresh token；无效/过期 A0202，账号限制 A0601/A0603 |
+| POST | `/auth/password/reset-request` | 匿名 | ForgotPasswordRequest | `null` | 存在邮箱则发邮件，不存在也返回成功 |
+| POST | `/auth/password/reset` | 匿名 | ResetPasswordRequest | `null` | 一次性消费重置令牌；A0201/A0202，不解除账号限制 |
+| POST | `/auth/email/confirm` | 匿名 | ActivateRequest | `null` | 确认目标邮箱，须匹配最新 pendingEmail；A0201/A0202/A0501 |
+
+### 本人资料与申请
+
+来源：[UserController](../../backend/src/main/java/com/libseat/controller/UserController.java)。
+
+| 方法 | 路径 | 权限 | 输入 | 成功 data | 行为 / 主要失败 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/users/me` | 登录 | 无查询参数 | `UserProfileResponse` | 读取本人资料 |
+| PATCH | `/users/me` | 登录 | UpdateProfileRequest | `UserProfileResponse` | 邮箱先确认再生效；新密码须验证旧密码；A0501/A0600 |
+| POST | `/users/me/change-requests` | 登录 | ChangeFieldRequest | `ChangeRequestResponse` | userNo/realName/department 申请；待审重复或字段内容不合法 A0400，未知字段 A0402 |
+| GET | `/users/me/change-requests` | 登录 | P | `PageResult<ChangeRequestResponse>` | 本人申请，createdAt 降序 |
+
+### 图书馆与座位
+
+来源：[SeatController](../../backend/src/main/java/com/libseat/controller/SeatController.java)、[LibraryController](../../backend/src/main/java/com/libseat/controller/LibraryController.java)。
+
+| 方法 | 路径 | 权限 | 输入 | 成功 data | 行为 / 主要失败 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/libraries` | 匿名 | 无查询参数 | `List<LibraryResponse>` | 全部馆，不分页；未承诺排序 |
+| GET | `/libraries/{id}` | 匿名 | 路径 id | `LibraryResponse` | 指定馆；A0410 |
+| GET | `/seats` | 匿名 | SeatQuery | `PageResult<SeatResponse>` | 只列 AVAILABLE，默认过滤占用；日期时段须全有或全无；A0400 |
+| GET | `/seats/{seatId}` | 匿名 | 路径 seatId | `SeatResponse` | 可读取停用座位的详情；不返回二维码；A0410 |
+| POST | `/seats` | ADMIN | CreateSeatRequest | `SeatResponse` | 新建 AVAILABLE 并生成二维码；A0410/A0503 |
+| PUT | `/seats/{seatId}` | ADMIN | 路径 seatId；UpdateSeatRequest | `SeatResponse` | 按非 null 字段局部更新，不能换馆；A0410/A0503 |
+| DELETE | `/seats/{seatId}` | ADMIN | 路径 seatId | `null` | 无预约/候补历史才删除，否则 A0400；不存在 A0410 |
+
+### 本人预约
+
+来源：[ReservationController](../../backend/src/main/java/com/libseat/controller/ReservationController.java)。
+
+| 方法 | 路径 | 权限 | 输入 | 成功 data | 行为 / 主要失败 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/reservations` | 登录 | R + P | `PageResult<ReservationResponse>` | 仅本人，createdAt 降序 |
+| GET | `/reservations/export` | 登录 | R | `XLSX` | 本人预约导出，不分页；超过 5000 条 A0420 |
+| GET | `/reservations/{reservationId}` | 登录 | 路径 reservationId | `ReservationResponse` | 本人详情；不存在 A0410，他人 A0301 |
+| POST | `/reservations` | 登录 | CreateReservationRequest | `ReservationResponse` | 时段、账号、额度和占用校验；A0400/A0402/A0602/B0100/B0200/B0201/B0202/B0203/B0210 |
+| DELETE | `/reservations/{reservationId}` | 登录 | 路径 reservationId；可选 CancelReservationRequest | `null` | ACTIVE 且至少提前 30 分钟；B0300/B0301；可不带请求体 |
+| POST | `/reservations/{reservationId}/checkin` | 登录 | 路径 reservationId；CheckInRequest | `null` | 二维码和签到窗口校验；A0400/B0400；重复签到不幂等 |
+| POST | `/reservations/{reservationId}/checkout` | 登录 | 路径 reservationId；无请求体 | `ReservationResponse` | 完成当前已签到段并释放剩余链；COMPLETED 幂等；B0700 |
+| POST | `/reservations/{reservationId}/renew` | 登录 | 路径 reservationId；RenewRequest | `ReservationResponse` | 返回新续约子段；B0500/B0501，另有普通分配与连续时长校验 |
+
+### 本人候补
+
+来源：[WaitlistController](../../backend/src/main/java/com/libseat/controller/WaitlistController.java)。
+
+| 方法 | 路径 | 权限 | 输入 | 成功 data | 行为 / 主要失败 |
+| --- | --- | --- | --- | --- | --- |
+| POST | `/waitlists` | 登录 | JoinWaitlistRequest | `WaitlistResponse` | 加入 WAITING，校验分配规则；B0600，当前不要求座位已被占用 |
+| GET | `/waitlists` | 登录 | 可选 status: WaitlistStatus；P | `PageResult<WaitlistResponse>` | 本人候补，createdAt 降序 |
+| POST | `/waitlists/{waitlistId}/convert` | 登录 | 路径 waitlistId；无请求体 | `ReservationResponse` | NOTIFIED 且未过期，原子创建预约；失效 A0400，另有普通创建失败 |
+| DELETE | `/waitlists/{id}` | 登录 | 路径 id | `null` | WAITING/NOTIFIED 改为 EXPIRED；NOTIFIED 立即递补；B0601 |
+
+### 本人通知
+
+来源：[NotificationController](../../backend/src/main/java/com/libseat/controller/NotificationController.java)。
+
+| 方法 | 路径 | 权限 | 输入 | 成功 data | 行为 / 主要失败 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/notifications` | 登录 | 可选 isRead: boolean；P | `PageResult<NotificationResponse>` | 本人通知，createdAt 降序 |
+| GET | `/notifications/unread-count` | 登录 | 无查询参数 | `{count: long}` | 本人未读数量 |
+| PATCH | `/notifications/{id}/read` | 登录 | 路径 id；无请求体 | `null` | 标记已读，重复调用保留原 readAt；A0410/A0301 |
+| PATCH | `/notifications/read-all` | 登录 | 无请求体 | `null` | 本人全部未读标记为已读 |
+| DELETE | `/notifications/{id}` | 登录 | 路径 id | `null` | 删除本人通知；A0410/A0301，重复删除 A0410 |
+
+### 管理员
+
+来源：[AdminController](../../backend/src/main/java/com/libseat/controller/AdminController.java)。
+
+| 方法 | 路径 | 权限 | 输入 | 成功 data | 行为 / 主要失败 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/admin/seats` | ADMIN | 可选 libraryId: UUID、status: SeatStatus；P | `PageResult<SeatResponse>` | 管理列表包含停用；floor/seatNo 升序，不计算指定时段可用性 |
+| GET | `/admin/seats/{id}/qr-token` | ADMIN | 路径 id | `{qrToken: string}` | 读取签到令牌；A0410，不提供刷新/轮换接口 |
+| GET | `/admin/libraries/{id}/system-rules` | ADMIN | 路径 id | `SystemRulesResponse` | 返回该馆有效规则，可回退全局；A0410 |
+| PUT | `/admin/libraries/{id}/system-rules` | ADMIN | 路径 id；UpdateSystemRulesRequest | `SystemRulesResponse` | 整组创建/替换馆级覆盖；A0410/A0400，写审计 |
+| DELETE | `/admin/libraries/{id}/system-rules` | ADMIN | 路径 id | `null` | 删除覆盖恢复全局；无覆盖 A0410，写审计 |
+| GET | `/admin/users` | ADMIN | 可选 keyword: string、role: UserRole、status: UserStatus；P | `PageResult<AdminUserResponse>` | keyword 匹配 userNo/realName，忽略大小写，去首尾空格；createdAt 降序 |
+| GET | `/admin/users/{userId}` | ADMIN | 路径 userId | `AdminUserResponse` | 读取用户；A0410 |
+| PATCH | `/admin/users/{userId}` | ADMIN | 路径 userId；UpdateUserRequest | `AdminUserResponse` | 非 null 字段更新；ACTIVE 清除临时限制；A0410，写审计 |
+| GET | `/admin/reservations` | ADMIN | R + P | `PageResult<AdminReservationResponse>` | 全部用户，createdAt 降序；列表没有 userId 筛选参数 |
+| GET | `/admin/reservations/export` | ADMIN | R；可选 userId: UUID | `XLSX` | 全部或指定用户预约；超过 5000 条 A0420 |
+| GET | `/admin/reservations/{reservationId}` | ADMIN | 路径 reservationId | `AdminReservationResponse` | 任意用户预约详情；A0410 |
+| DELETE | `/admin/reservations/{reservationId}` | ADMIN | 路径 reservationId；无请求体 | `null` | 仅 ACTIVE，可绕过提前 30 分钟；B0300/A0410，写通知与审计 |
+| GET | `/admin/change-requests` | ADMIN | P | `PageResult<AdminChangeRequestResponse>` | 仅待审 PENDING，createdAt 降序，无其他状态筛选 |
+| PATCH | `/admin/change-requests/{requestId}` | ADMIN | 路径 requestId；HandleChangeRequestRequest | `AdminChangeRequestResponse` | 批准/拒绝，已处理 A0400；A0410/A0500；写审计 |
+| GET | `/admin/system-rules` | ADMIN | 无查询参数 | `SystemRulesResponse` | 全局规则；未配置 A0410 |
+| PUT | `/admin/system-rules` | ADMIN | UpdateSystemRulesRequest | `SystemRulesResponse` | 整组更新全局规则；不合理 A0400，写审计 |
+| GET | `/admin/libraries` | ADMIN | 无查询参数 | `List<LibraryResponse>` | 全部馆，不分页；与公开列表相同服务 |
+| GET | `/admin/libraries/{id}` | ADMIN | 路径 id | `LibraryResponse` | 馆详情；A0410 |
+| POST | `/admin/libraries` | ADMIN | CreateLibraryRequest | `LibraryResponse` | 馆名已存在 A0502 |
+| PUT | `/admin/libraries/{id}` | ADMIN | 路径 id；UpdateLibraryRequest | `LibraryResponse` | 非 null 字段更新；A0410/A0502 |
+| DELETE | `/admin/libraries/{id}` | ADMIN | 路径 id | `null` | 仍有座位或馆级规则 A0400；不存在 A0410 |
+| GET | `/admin/audit-logs` | ADMIN | AuditQuery + P | `PageResult<AuditLogResponse>` | 按筛选精确匹配，createdAt 降序；日期格式错误 A0402 |
+
+## 请求结构
+
+表中“必填”指字段值必须存在且非 null；NotBlank 还要求至少一个非空白字符。可选字段传 null 通常不修改当前值；字符串空串与 null 不等价。除规则 PUT 外，现有更新 DTO 多采用非 null 字段局部修改，即使方法名是 PUT。
+
+通用说明：password/newPassword 为密码明文输入，仅经 TLS/可信本地环境传输；email 校验邮箱格式；phone 只限制长度，没有手机号正则。坐标为 JSON number，数据库精度见[数据库参考](database.md)。
+
+### RegisterRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/auth/RegisterRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `userNo` | String | 是 | 非空白；长度 max=20 |
+| `realName` | String | 是 | 非空白；长度 max=50 |
+| `password` | String | 是 | 非空白；长度 min=8, max=100；含字母和数字 |
+| `email` | String | 是 | 非空白；长度 max=100；邮箱格式 |
+| `phone` | String | 否 | 长度 max=20 |
+| `department` | String | 否 | 长度 max=100 |
+
+### ActivateRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/auth/ActivateRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `token` | String | 是 | 非空白 |
+
+### LoginRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/auth/LoginRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `userNo` | String | 是 | 非空白 |
+| `password` | String | 是 | 非空白 |
+
+### RefreshTokenRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/auth/RefreshTokenRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `refreshToken` | String | 是 | 非空白 |
+
+### ForgotPasswordRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/auth/ForgotPasswordRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `email` | String | 是 | 非空白；邮箱格式 |
+
+### ResetPasswordRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/auth/ResetPasswordRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `token` | String | 是 | 非空白 |
+| `newPassword` | String | 是 | 非空白；长度 min=8, max=100；含字母和数字 |
+
+### UpdateProfileRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/user/UpdateProfileRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `email` | String | 否 | 长度 max=100；邮箱格式 |
+| `phone` | String | 否 | 长度 max=20 |
+| `oldPassword` | String | 否 | — |
+| `newPassword` | String | 否 | 长度 min=8, max=100；含字母和数字 |
+
+提供 newPassword 时必须同时提供正确 oldPassword；email 与当前不同则发确认邮件，返回仍是原邮箱。当前 DTO 不返回 pendingEmail。
+
+### ChangeFieldRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/user/ChangeFieldRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `fieldName` | String | 是 | 非空白；长度 max=50 |
+| `newValue` | String | 是 | 非空白；长度 max=255 |
+
+fieldName 只接受 userNo、realName、department；服务进一步限制 newValue 非空白，最大长度分别 20、50、100。
+
+### CreateReservationRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/reservation/CreateReservationRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `seatId` | UUID | 是 | — |
+| `date` | LocalDate | 是 | — |
+| `startTime` | LocalTime | 是 | — |
+| `endTime` | LocalTime | 是 | — |
+
+date/startTime/endTime 还受整分钟、未来、开放时间、提前天数、时长、额度与冲突限制。
+
+### CancelReservationRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/reservation/CancelReservationRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `cancelReason` | String | 否 | 长度 max=200 |
+
+### CheckInRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/reservation/CheckInRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `qrToken` | String | 是 | 非空白 |
+
+### RenewRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/reservation/RenewRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `newEndTime` | LocalTime | 是 | — |
+
+必须晚于原结束、整分钟，并满足窗口、新段最短时长和续约链总长。
+
+### JoinWaitlistRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/waitlist/JoinWaitlistRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `seatId` | UUID | 是 | — |
+| `date` | LocalDate | 是 | — |
+| `startTime` | LocalTime | 是 | — |
+| `endTime` | LocalTime | 是 | — |
+
+与创建预约相同的基本时段约束；加入不预占每日额度。
+
+### CreateSeatRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/seat/CreateSeatRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `libraryId` | UUID | 是 | — |
+| `seatNo` | String | 是 | 非空白；长度 max=20 |
+| `floor` | Short | 是 | — |
+| `area` | SeatArea | 是 | — |
+| `hasComputer` | Boolean | 否 | 缺省 false |
+| `hasPower` | Boolean | 否 | 缺省 false |
+| `hasWindow` | Boolean | 否 | 缺省 false |
+| `posX` | BigDecimal | 否 | — |
+| `posY` | BigDecimal | 否 | — |
+
+### UpdateSeatRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/seat/UpdateSeatRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `seatNo` | String | 否 | 长度 max=20 |
+| `floor` | Short | 否 | — |
+| `area` | SeatArea | 否 | — |
+| `hasComputer` | Boolean | 否 | — |
+| `hasPower` | Boolean | 否 | — |
+| `hasWindow` | Boolean | 否 | — |
+| `status` | SeatStatus | 否 | — |
+| `posX` | BigDecimal | 否 | — |
+| `posY` | BigDecimal | 否 | — |
+
+不接受 libraryId 换馆；null 不清除坐标。seatNo 当前只有长度校验，没有非空白校验；数据库和运行限制见已知问题。
+
+### CreateLibraryRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/library/CreateLibraryRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `name` | String | 是 | 非空白；长度 max=100 |
+| `address` | String | 否 | 长度 max=255 |
+| `logoUrl` | String | 否 | 长度 max=500 |
+
+### UpdateLibraryRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/library/UpdateLibraryRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `name` | String | 否 | 长度 max=100 |
+| `address` | String | 否 | 长度 max=255 |
+| `logoUrl` | String | 否 | 长度 max=500 |
+
+name 当前只有最大长度校验；空字符串与 null 不等价，null 表示不修改。
+
+### UpdateUserRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/admin/UpdateUserRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `role` | UserRole | 否 | — |
+| `status` | UserStatus | 否 | — |
+| `newPassword` | String | 否 | 长度 min=8, max=100；含字母和数字 |
+| `resetNoShowCount` | Boolean | 否 | — |
+
+### HandleChangeRequestRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/admin/HandleChangeRequestRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `action` | ChangeRequestStatus | 是 | 仅 APPROVED/REJECTED |
+| `handleNote` | String | 否 | 长度 max=255 |
+
+### UpdateSystemRulesRequest
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/admin/UpdateSystemRulesRequest.java)
+
+| 字段 | 类型 | 必填 | 约束 / 默认 |
+| --- | --- | --- | --- |
+| `openTimeStart` | LocalTime | 是 | — |
+| `openTimeEnd` | LocalTime | 是 | — |
+| `advanceDaysMax` | Short | 是 | >=1；<=30 |
+| `singleMinMinutes` | Short | 是 | >=15 |
+| `singleMaxHours` | Short | 是 | >=1；<=12 |
+| `dailyMaxHours` | Short | 是 | >=1；<=24 |
+| `checkinEarlyMinutes` | Short | 是 | >=0 |
+| `checkinLateMinutes` | Short | 是 | >=0 |
+| `noShowThreshold` | Short | 是 | >=1 |
+| `suspendDays` | Short | 是 | >=1 |
+
+十个参数全部必填。额外要求 openTimeStart < openTimeEnd、singleMinMinutes <= singleMaxHours*60、singleMaxHours <= dailyMaxHours；Short 输入不能超出 short 范围。
+
+没有独立的“修改密码”路由；虽然源码存在 ChangePasswordRequest，实际入口为 PATCH /users/me 的 oldPassword/newPassword。
+
+## 响应结构
+
+Java 类型映射：UUID/String → JSON string；LocalDate → 日期字符串；LocalTime → 时间字符串；OffsetDateTime → 带偏移字符串；short/int/long/BigDecimal → number；boolean/Boolean → boolean；枚举 → 下面的枚举字符串。关联时间、原因、可选资料和坐标可能为 null，不要以类型名推断非空。
+
+### TokenPairResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/auth/TokenPairResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `accessToken` | String |
+| `refreshToken` | String |
+| `expiresIn` | long |
+
+expiresIn 为 access token 有效秒数，默认 7200；refresh 有效期不作为单独字段返回。
+
+### UserProfileResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/user/UserProfileResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | UUID |
+| `userNo` | String |
+| `realName` | String |
+| `email` | String |
+| `phone` | String |
+| `department` | String |
+| `role` | UserRole |
+| `status` | UserStatus |
+| `noShowCount` | short |
+| `lastLoginAt` | OffsetDateTime |
+| `createdAt` | OffsetDateTime |
+
+### ChangeRequestResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/user/ChangeRequestResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | UUID |
+| `fieldName` | String |
+| `oldValue` | String |
+| `newValue` | String |
+| `status` | ChangeRequestStatus |
+| `handleNote` | String |
+| `createdAt` | OffsetDateTime |
+| `handledAt` | OffsetDateTime |
+
+### LibraryResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/library/LibraryResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | UUID |
+| `name` | String |
+| `address` | String |
+| `logoUrl` | String |
+| `createdAt` | OffsetDateTime |
+
+### SeatResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/seat/SeatResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | UUID |
+| `libraryId` | UUID |
+| `libraryName` | String |
+| `seatNo` | String |
+| `floor` | short |
+| `area` | SeatArea |
+| `hasComputer` | boolean |
+| `hasPower` | boolean |
+| `hasWindow` | boolean |
+| `status` | SeatStatus |
+| `posX` | BigDecimal |
+| `posY` | BigDecimal |
+| `availableForPeriod` | Boolean |
+
+不含 qrToken。列表带日期范围时 availableForPeriod 有值，详情或未指定时段时通常 null。
+
+### ReservationResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/reservation/ReservationResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | UUID |
+| `seatId` | UUID |
+| `seatNo` | String |
+| `libraryName` | String |
+| `floor` | short |
+| `area` | SeatArea |
+| `date` | LocalDate |
+| `startTime` | LocalTime |
+| `endTime` | LocalTime |
+| `status` | ReservationStatus |
+| `checkinAt` | OffsetDateTime |
+| `cancelledAt` | OffsetDateTime |
+| `cancelReason` | String |
+| `createdAt` | OffsetDateTime |
+| `completedAt` | OffsetDateTime |
+| `parentId` | UUID |
+| `canCancel` | boolean |
+| `canCheckin` | boolean |
+| `canRenew` | boolean |
+| `canCheckout` | boolean |
+
+completedAt 为实际完成时间，原 startTime/endTime 保留；parentId 指向续约前一段；can* 为服务端当时可操作快照。
+
+### WaitlistResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/waitlist/WaitlistResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | UUID |
+| `seatId` | UUID |
+| `seatNo` | String |
+| `libraryName` | String |
+| `floor` | Short |
+| `area` | SeatArea |
+| `date` | LocalDate |
+| `startTime` | LocalTime |
+| `endTime` | LocalTime |
+| `status` | WaitlistStatus |
+| `notifiedAt` | OffsetDateTime |
+| `expiresAt` | OffsetDateTime |
+| `createdAt` | OffsetDateTime |
+| `offeredStartTime` | LocalTime |
+| `offeredEndTime` | LocalTime |
+
+startTime/endTime 为原等待范围；offeredStartTime/offeredEndTime 为通知提供范围，通知前通常 null；实际确认截止看 expiresAt。
+
+### NotificationResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/notification/NotificationResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | UUID |
+| `type` | NotificationType |
+| `title` | String |
+| `content` | String |
+| `relatedId` | UUID |
+| `isRead` | boolean |
+| `readAt` | OffsetDateTime |
+| `createdAt` | OffsetDateTime |
+
+### AdminUserResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/admin/AdminUserResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | UUID |
+| `userNo` | String |
+| `realName` | String |
+| `email` | String |
+| `phone` | String |
+| `department` | String |
+| `role` | UserRole |
+| `status` | UserStatus |
+| `failedLoginCount` | short |
+| `noShowCount` | short |
+| `lockedUntil` | OffsetDateTime |
+| `suspendedUntil` | OffsetDateTime |
+| `lastLoginAt` | OffsetDateTime |
+| `createdAt` | OffsetDateTime |
+| `emailVerifiedAt` | OffsetDateTime |
+
+### AdminReservationResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/admin/AdminReservationResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | UUID |
+| `userId` | UUID |
+| `userNo` | String |
+| `realName` | String |
+| `seatId` | UUID |
+| `seatNo` | String |
+| `libraryName` | String |
+| `floor` | Short |
+| `date` | LocalDate |
+| `startTime` | LocalTime |
+| `endTime` | LocalTime |
+| `area` | SeatArea |
+| `status` | ReservationStatus |
+| `checkinAt` | OffsetDateTime |
+| `cancelledAt` | OffsetDateTime |
+| `createdAt` | OffsetDateTime |
+| `cancelReason` | String |
+| `completedAt` | OffsetDateTime |
+| `parentId` | UUID |
+
+与用户预约 DTO 不同：包含用户身份，但没有 canCancel/canCheckin/canRenew/canCheckout。前端继承类型不能改变服务端实际字段。
+
+### AdminChangeRequestResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/admin/AdminChangeRequestResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | UUID |
+| `userId` | UUID |
+| `userNo` | String |
+| `realName` | String |
+| `fieldName` | String |
+| `oldValue` | String |
+| `newValue` | String |
+| `status` | ChangeRequestStatus |
+| `handleNote` | String |
+| `createdAt` | OffsetDateTime |
+| `handledAt` | OffsetDateTime |
+
+### SystemRulesResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/admin/SystemRulesResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | Long |
+| `libraryId` | UUID |
+| `libraryName` | String |
+| `openTimeStart` | LocalTime |
+| `openTimeEnd` | LocalTime |
+| `advanceDaysMax` | short |
+| `singleMinMinutes` | short |
+| `singleMaxHours` | short |
+| `dailyMaxHours` | short |
+| `checkinEarlyMinutes` | short |
+| `checkinLateMinutes` | short |
+| `noShowThreshold` | short |
+| `suspendDays` | short |
+| `updatedAt` | OffsetDateTime |
+
+libraryId/libraryName 均为 null 时代表全局记录，馆级查询也可能返回这一记录。
+
+### AuditLogResponse
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/admin/AuditLogResponse.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `id` | Long |
+| `adminId` | UUID |
+| `adminName` | String |
+| `actionType` | String |
+| `targetType` | String |
+| `targetId` | String |
+| `detail` | Map<String, Object> |
+| `ipAddress` | String |
+| `createdAt` | OffsetDateTime |
+
+id 为数字，其他资源标识通常为 UUID 字符串；detail 是各 action 自定义 JSON object。
+
+### PageResult
+
+[字段来源](../../backend/src/main/java/com/libseat/dto/PageResult.java)
+
+| 字段 | 类型 |
+| --- | --- |
+| `items` | `List<T>` |
+| `total` | long |
+| `page` | int |
+| `pageSize` | int |
+| `totalPages` | int |
+
+total 为总条数，totalPages=ceil(total/pageSize)，零条时为 0；列表默认分页范围见 P。
+
+## 枚举
+
+| 类型 | 值 |
+| --- | --- |
+| UserRole | STUDENT, TEACHER, ADMIN |
+| UserStatus | INACTIVE, ACTIVE, LOCKED, SUSPENDED |
+| SeatArea | QUIET, DISCUSSION, COMPUTER |
+| SeatStatus | AVAILABLE, UNAVAILABLE |
+| ReservationStatus | ACTIVE, CHECKED_IN, IN_USE, COMPLETED, CANCELLED, NO_SHOW |
+| WaitlistStatus | WAITING, NOTIFIED, EXPIRED, CONVERTED |
+| ChangeRequestStatus | PENDING, APPROVED, REJECTED |
+| NotificationType | RESERVATION_SUCCESS, RESERVATION_CANCELLED, CHECKIN_REMINDER, NO_SHOW_WARNING, ACCOUNT_LOCKED, ACCOUNT_SUSPENDED, WAITLIST_AVAILABLE, RENEWAL_SUCCESS, SYSTEM |
+
+IN_USE 为兼容状态；CHECKIN_REMINDER/SYSTEM 的枚举存在不代表自动发送功能已实现，见[业务规则](business-rules.md#调度通知与审计)。
+
+## 错误码
+
+[源码](../../backend/src/main/java/com/libseat/common/ErrorCode.java)。这是已定义错误码清单，部分常量当前没有独立触发路径；message 允许按场景覆盖。
+
+| code | 常量 | 默认 message |
+| --- | --- | --- |
+| `00000` | SUCCESS | success |
+| `A0100` | NOT_LOGGED_IN | 未登录 |
+| `A0201` | TOKEN_EXPIRED | Token 已过期 |
+| `A0202` | TOKEN_INVALID | Token 无效 |
+| `A0301` | FORBIDDEN | 无权限访问该资源 |
+| `A0400` | PARAM_INVALID | 请求参数校验失败 |
+| `A0401` | PARAM_MISSING | 必填参数缺失 |
+| `A0402` | PARAM_FORMAT_ERROR | 参数格式错误 |
+| `A0410` | RESOURCE_NOT_FOUND | 资源不存在 |
+| `A0420` | EXPORT_LIMIT_EXCEEDED | 导出数据量超过上限（5000条） |
+| `A0500` | USER_NO_DUPLICATE | 学号/工号已存在 |
+| `A0501` | EMAIL_DUPLICATE | 邮箱已被注册 |
+| `A0502` | LIBRARY_NAME_DUPLICATE | 图书馆名称已存在 |
+| `A0600` | WRONG_CREDENTIALS | 账号或密码错误 |
+| `A0601` | ACCOUNT_LOCKED | 账号已锁定，请稍后重试 |
+| `A0602` | ACCOUNT_SUSPENDED | 账号已暂停预约权限 |
+| `A0603` | ACCOUNT_INACTIVE | 账号未激活 |
+| `B0100` | SEAT_UNAVAILABLE | 座位不可用 |
+| `B0200` | RESERVATION_CONFLICT | 预约时段冲突 |
+| `B0201` | RESERVATION_TOO_EARLY | 超出最大提前预约天数 |
+| `B0202` | RESERVATION_DURATION_INVALID | 单次预约时长不合规 |
+| `B0203` | RESERVATION_OUT_OF_HOURS | 预约时间超出图书馆开放时间 |
+| `B0210` | DAILY_LIMIT_EXCEEDED | 超出每日累计预约时长上限 |
+| `B0300` | RESERVATION_ALREADY_STARTED | 预约已开始，不可取消 |
+| `B0301` | RESERVATION_CANCEL_TOO_LATE | 预约开始前30分钟内不可取消 |
+| `B0400` | CHECKIN_WINDOW_CLOSED | 不在签到时间窗口内 |
+| `B0500` | RENEW_SEAT_OCCUPIED | 该时段已有人预约，无法续约 |
+| `B0501` | RENEW_WINDOW_CLOSED | 不在续约时间窗口内 |
+| `B0600` | WAITLIST_DUPLICATE | 已在该时段等待队列中 |
+| `B0601` | WAITLIST_NOT_CANCELLABLE | 等待记录状态不可取消 |
+| `A0503` | SEAT_NO_DUPLICATE | 座位编号已存在 |
+| `B0700` | CHECKOUT_INVALID | 仅已签到的预约可以签退 |
+| `C0001` | INTERNAL_ERROR | 服务器内部错误 |
+| `C0002` | SERVICE_UNAVAILABLE | 服务暂时不可用 |
+
+## PowerShell 调用示例
+
+```powershell
+$apiBase = 'http://localhost:8080/api/v1'
+$body = @{ userNo = 'A000001'; password = 'password' } | ConvertTo-Json
+$result = Invoke-RestMethod "$apiBase/auth/login" -Method Post -ContentType 'application/json' -Body $body
+if ($result.code -ne '00000') { throw $result.message }
+$headers = @{ Authorization = "Bearer $($result.data.accessToken)" }
+Invoke-RestMethod "$apiBase/users/me" -Headers $headers
+Invoke-RestMethod "$apiBase/seats?pageSize=1&availableOnly=false"
+```
+
+对签退、续约、候补确认等写操作，先读取本人记录与动作权限，再以当前 ID 调用。真实业务示例数据应使用有效未来日期，不能照搬归档中的固定历史日期。

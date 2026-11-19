@@ -1,3 +1,5 @@
+> 历史归档：原文件 `docs/known-errors-2026-11-19.md`；归档日期 2026-11-19，代码基线 `7a0db25`。正文保留当时的设计、结论与验证记录；历史路径和示例按当时仓库根目录理解。当前实现请查阅[文档索引](../../README.md)与[接口契约](../../reference/api.md)。
+
 # 当前已知错误与验证结果
 
 检查及修复日期：2026-11-19。原始复现基线：`ff18ef7`。后端修复提交：`748c307`；前端修复提交：`a3809fe`。
@@ -47,14 +49,14 @@ API 和浏览器联调使用独立 PostgreSQL/Mailpit 容器以及临时端口�
 
 ## 代码位置
 
-- E01：[AuthService.activate](../backend/src/main/java/com/libseat/service/AuthService.java#L75)；令牌消费统一由 `lockedEmailToken` 执行锁定与刷新。
-- E02：[WaitlistService.cancelWaitlist](../backend/src/main/java/com/libseat/service/WaitlistService.java#L85) 与 [ReservationScheduler.processWaitlists](../backend/src/main/java/com/libseat/scheduler/ReservationScheduler.java#L27)。
-- E03：[ReservationService](../backend/src/main/java/com/libseat/service/ReservationService.java)，签到操作和响应使用同一个 `inCheckinWindow` 判断。
-- E04：[SystemRulesPage](../frontend/src/pages/admin/SystemRulesPage.vue)。
-- E05：[SeatsPage](../frontend/src/pages/user/SeatsPage.vue) 与共享的 [SeatFilterFields](../frontend/src/components/seats/SeatFilterFields.vue)。
-- E06：[ReserveModal](../frontend/src/components/reservations/ReserveModal.vue)。
-- E07：[AdminService.handleChangeRequest](../backend/src/main/java/com/libseat/service/AdminService.java#L166)、[UserChangeRequestRepository](../backend/src/main/java/com/libseat/repository/UserChangeRequestRepository.java)、[UserChangeRequest](../backend/src/main/java/com/libseat/entity/UserChangeRequest.java)。
-- E08：[AuthService.resetPassword](../backend/src/main/java/com/libseat/service/AuthService.java#L160)、[EmailTokenRepository.findByToken](../backend/src/main/java/com/libseat/repository/EmailTokenRepository.java#L18)、[EmailToken](../backend/src/main/java/com/libseat/entity/EmailToken.java)。
+- E01：[AuthService.activate](../../../backend/src/main/java/com/libseat/service/AuthService.java#L75)；令牌消费统一由 `lockedEmailToken` 执行锁定与刷新。
+- E02：[WaitlistService.cancelWaitlist](../../../backend/src/main/java/com/libseat/service/WaitlistService.java#L85) 与 [ReservationScheduler.processWaitlists](../../../backend/src/main/java/com/libseat/scheduler/ReservationScheduler.java#L27)。
+- E03：[ReservationService](../../../backend/src/main/java/com/libseat/service/ReservationService.java)，签到操作和响应使用同一个 `inCheckinWindow` 判断。
+- E04：[SystemRulesPage](../../../frontend/src/pages/admin/SystemRulesPage.vue)。
+- E05：[SeatsPage](../../../frontend/src/pages/user/SeatsPage.vue) 与共享的 [SeatFilterFields](../../../frontend/src/components/seats/SeatFilterFields.vue)。
+- E06：[ReserveModal](../../../frontend/src/components/reservations/ReserveModal.vue)。
+- E07：[AdminService.handleChangeRequest](../../../backend/src/main/java/com/libseat/service/AdminService.java#L166)、[UserChangeRequestRepository](../../../backend/src/main/java/com/libseat/repository/UserChangeRequestRepository.java)、[UserChangeRequest](../../../backend/src/main/java/com/libseat/entity/UserChangeRequest.java)。
+- E08：[AuthService.resetPassword](../../../backend/src/main/java/com/libseat/service/AuthService.java#L160)、[EmailTokenRepository.findByToken](../../../backend/src/main/java/com/libseat/repository/EmailTokenRepository.java#L18)、[EmailToken](../../../backend/src/main/java/com/libseat/entity/EmailToken.java)。
 
 ## 原始风险验证记录（修复前）
 

@@ -1,3 +1,5 @@
+> 历史归档：原文件 `frontend/README.md`；归档日期 2026-11-19，代码基线 `7a0db25`。正文保留当时的设计、结论与验证记录；历史路径和示例按当时仓库根目录理解。当前实现请查阅[文档索引](../../README.md)与[接口契约](../../reference/api.md)。
+
 # frontend
 
 This template should help get you started developing with Vue 3 in Vite.
