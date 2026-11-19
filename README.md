@@ -19,9 +19,9 @@ libseat/
 ### 用户端 (Web)
 - **座位浏览** — 按图书馆、区域（安静区/讨论区/电脑区）、时间段筛选可用座位
 - **预约管理** — 创建预约、签到、签退、取消、续约
-- **等候队列** — 满座时加入等候，有空位自动通知转换
-- **个人信息** — 修改姓名/院系/联系方式，提交管理员审批
-- **通知中心** — 预约成功、签到提醒、爽约警告、账号状态变更
+- **等候队列** — 满座时加入等候，有空位通知后由用户确认预约
+- **个人信息** — 联系方式可直接修改，姓名/学号/院系提交管理员审批，邮箱变更需邮件确认
+- **通知中心** — 预约成功、候补空位提醒、爽约警告、账号状态变更（提前签到提醒仍为计划项）
 
 ### 管理端 (Web)
 - **仪表盘** — 核心指标概览（注册用户、活跃预约、待审核申请）
@@ -61,7 +61,20 @@ libseat/
 - Docker & Docker Compose（用于运行 PostgreSQL 和 Mailpit）
 - Maven 3.9+
 
-### 1. 启动基础设施
+### 1. 配置环境变量
+
+先将 `server/.env.example` 复制为项目根目录的 `.env`，填写数据库密码和 Base64 JWT 密钥。Docker Compose 读取该文件；本地直接运行 Maven 时还需在终端设置相同的 DB_* 环境变量。以下值仅用于本地开发示例：
+
+```bash
+DB_NAME=libseat
+DB_USER=libseat
+DB_PASSWORD=libseat123
+JWT_SECRET=bXktc2VjcmV0LWtleS1mb3ItbGlic2VhdC1hcHAtMzJieXRlcyE=
+FRONTEND_BASE_URL=http://localhost:5173
+```
+
+
+### 2. 启动基础设施
 
 ```bash
 # 从项目根目录启动 PostgreSQL 和 Mailpit
@@ -71,18 +84,6 @@ docker compose up -d
 这将启动：
 - **PostgreSQL 17** — `localhost:5432`，自动执行 `server/sql/init/` 中的建表和数据初始化脚本
 - **Mailpit** — SMTP `localhost:1025`，Web UI `http://localhost:8025`
-
-### 2. 配置环境变量
-
-项目根目录的 `.env` 已包含默认值：
-
-```bash
-DB_NAME=libseat
-DB_USER=libseat
-DB_PASSWORD=libseat123
-JWT_SECRET=bXktc2VjcmV0LWtleS1mb3ItbGlic2VhdC1hcHAtMzJieXRlcyE=
-APP_BASE_URL=http://localhost:8080
-```
 
 ### 3. 启动后端
 
@@ -108,7 +109,7 @@ npm run dev
 | 角色 | 账号 | 密码 |
 |------|------|------|
 | 管理员 | A000001 | password |
-| 学生 | 2024001 | password123 |
+| 学生 | S202401001 | password |
 
 ## 测试
 
@@ -169,7 +170,7 @@ uv run pytest tests/test_auth.py   # 单个模块
 | PATCH | `/admin/users/{id}` | 编辑用户 | 管理员 |
 | GET | `/admin/reservations` | 预约列表 | 管理员 |
 | GET | `/admin/change-requests` | 修改申请列表 | 管理员 |
-| POST | `/admin/change-requests/{id}/review` | 审批申请 | 管理员 |
+| PATCH | `/admin/change-requests/{id}` | 审批申请 | 管理员 |
 | GET/POST/PUT/DELETE | `/admin/libraries` | 图书馆 CRUD | 管理员 |
 | GET/PUT | `/admin/system-rules` | 系统规则 | 管理员 |
 | GET | `/admin/audit-logs` | 审计日志 | 管理员 |
@@ -180,7 +181,7 @@ uv run pytest tests/test_auth.py   # 单个模块
 
 PostgreSQL 17，Schema 和种子数据由 `server/sql/init/` 目录管理，Docker Compose 启动时自动执行：
 
-- `01_schema.sql` — 建表（14 张表 + 10 个 ENUM 类型 + 触发器）
+- `01_schema.sql` — 建表（10 张表 + 9 个 ENUM 类型 + 触发器）
 - `02_seed.sql` — 种子数据（测试用户、图书馆、座位、系统规则）
 
 ## Docker 部署
@@ -209,9 +210,21 @@ docker compose up -d
 | 前缀 | 类别 | 示例 |
 |------|------|------|
 | A0xxx | 用户端错误 | A0600 密码错误, A0601 账号已锁定 |
-| B0xxx | 业务规则错误 | B0100 该时段已被预约 |
+| B0xxx | 业务规则错误 | B0200 预约时段冲突 |
 | C0xxx | 服务端错误 | C0001 系统繁忙 |
 
 ## 许可证
 
 Internal Use
+
+## 接口修复与数据库升级（2026-11-19）
+
+- 已签到用户可按钮签退，完成本次使用、取消未使用的续约，立即释放剩余时段并退回未用额度；原预约起止时间保留。
+- 续约仅限已签到预约，在结束前 15 分钟内操作，续约段继承签到，连续总时长及每日额度仍受规则限制。
+- 候补通知不锁座，5 分钟未确认将递补；用户可确认满足最短时长的剩余时段。
+- 座位写接口仅允许管理员；后台支持启停、增删改及签到令牌查看。全局规则可被图书馆级规则覆盖。
+- 邮件链接使用 `FRONTEND_BASE_URL`，开发默认 `http://localhost:5173`，容器部署默认 `http://localhost`，部署到正式域名时须设置该值。
+
+已有数据库先备份，再执行 `server/sql/migrations/20261119_api_fixes.sql`，之后部署后端和前端；不要删除已有数据卷。新库由初始化脚本直接创建，无需另行执行升级脚本。升级脚本可重复执行，为旧座位补签到令牌、补历史完成时间，并作废无法安全确认目标的旧邮箱变更令牌。
+
+当前完整接口及新增字段见 [API 规范](server/docs/api-spec.md)，实现与验证记录见 [修复说明](docs/api-repairs-2026-11-19.md)。

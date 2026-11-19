@@ -90,7 +90,7 @@ Authorization: Bearer <accessToken>
 
 ## 3. 统一响应格式
 
-**所有接口**均返回如下结构，**HTTP 状态码统一为 `200`**，业务成功与否通过 `code` 字段区分。
+除成功的 Excel 二进制下载外，**所有接口**均返回如下结构，**HTTP 状态码统一为 `200`**，业务成功与否通过 `code` 字段区分。
 
 ### 3.1 通用结构
 
@@ -419,7 +419,7 @@ GET /api/v1/reservations?page=2&pageSize=10
 
 #### PATCH `/users/me`
 
-所有字段均可选，只传需要修改的字段。修改密码时 `oldPassword` 为必填。
+所有字段均可选，只传需要修改的字段。所有密码设置入口要求 8–100 字符且同时含字母和数字。修改密码时 `oldPassword` 为必填。
 
 **请求体：**
 
@@ -439,7 +439,7 @@ GET /api/v1/reservations?page=2&pageSize=10
 | `oldPassword` | string | 修改密码时必填 | — |
 | `newPassword` | string | 修改密码时必填 | 8–100 字符，须同时包含字母和数字 |
 
-**响应 data：** `null`
+**响应 data：** UserProfileResponse
 
 ---
 
@@ -461,7 +461,7 @@ GET /api/v1/reservations?page=2&pageSize=10
 | `fieldName` | string | 是 | 可选值：`userNo` / `realName` / `department`，最长 50 字符 |
 | `newValue` | string | 是 | 最长 255 字符 |
 
-**响应 data：** `null`
+**响应 data：** ChangeRequestResponse
 
 ---
 
@@ -535,11 +535,12 @@ GET /api/v1/reservations?page=2&pageSize=10
 | `hasComputer` | boolean | 是否有电脑 |
 | `hasPower` | boolean | 是否有电源 |
 | `hasWindow` | boolean | 是否靠窗 |
+| `availableOnly` | boolean | 默认 true；false 时包含所选时段已占用的启用座位，以便加入候补 |
 | `date` | string | 查询日期，格式 `yyyy-MM-dd` |
 | `startTime` | string | 开始时间，格式 `HH:mm` |
 | `endTime` | string | 结束时间，格式 `HH:mm` |
 
-> `date`、`startTime`、`endTime` 三个参数须同时提供，用于查询指定时间段内可用的座位。不传时返回全部座位（不过滤可用性）。
+> `date`、`startTime`、`endTime` 三个参数须同时提供，用于查询指定时间段内可用的座位。不传时返回全部启用座位（不检查具体时段占用）；仅传部分时段参数或开始不早于结束时返回 A0400。
 
 **响应 data（PageResult\<SeatResponse\>）：**
 
@@ -616,6 +617,7 @@ GET /api/v1/reservations?page=2&pageSize=10
 | DELETE | `/reservations/{reservationId}` | 用户 | 取消预约 |
 | POST | `/reservations/{reservationId}/checkin` | 用户 | 现场签到 |
 | POST | `/reservations/{reservationId}/renew` | 用户 | 续约 |
+| POST | `/reservations/{reservationId}/checkout` | 用户 | 按钮签退，结束使用并释放剩余时段 |
 
 ---
 
@@ -722,6 +724,7 @@ GET /api/v1/reservations?page=2&pageSize=10
 | POST | `/waitlists` | 用户 | 加入等待队列 |
 | GET | `/waitlists` | 用户 | 查询我的等待队列（分页） |
 | DELETE | `/waitlists/{waitlistId}` | 用户 | 取消等待 |
+| POST | `/waitlists/{waitlistId}/convert` | 用户 | 确认实际可用时段并转为预约 |
 
 ---
 
@@ -829,7 +832,7 @@ GET /api/v1/reservations?page=2&pageSize=10
 | GET | `/admin/users/{userId}` | 获取用户详情 |
 | PATCH | `/admin/users/{userId}` | 修改用户（解锁 / 重置密码 / 调整角色） |
 
-**GET `/admin/users` 筛选参数：**
+**GET `/admin/users` 筛选参数：** keyword 可按学号/姓名搜索，与角色和状态组合生效。
 
 | 参数 | 类型 | 说明 |
 |------|------|------|
@@ -1017,7 +1020,7 @@ GET /api/v1/reservations?page=2&pageSize=10
 | 参数 | 类型 | 说明 |
 |------|------|------|
 | `adminId` | UUID | 按操作管理员过滤 |
-| `targetType` | string | 操作目标类型，如 `RESERVATION`、`USER` |
+| `targetType` | string | 操作目标类型，如 `reservation`、`user` |
 | `targetId` | string | 操作目标 ID |
 | `dateFrom` | string | 开始日期 |
 | `dateTo` | string | 结束日期 |
@@ -1030,7 +1033,7 @@ GET /api/v1/reservations?page=2&pageSize=10
   "adminId":    "b0000000-0000-0000-0000-000000000001",
   "adminName":  "管理员",
   "actionType": "CANCEL_RESERVATION",
-  "targetType": "RESERVATION",
+  "targetType": "reservation",
   "targetId":   "d0000000-0000-0000-0000-000000000001",
   "detail":     { "reason": "违规" },
   "ipAddress":  "127.0.0.1",
@@ -1056,8 +1059,8 @@ GET /api/v1/reservations?page=2&pageSize=10
 |----|------|
 | `INACTIVE` | 未激活（邮箱未验证） |
 | `ACTIVE` | 正常 |
-| `LOCKED` | 已锁定（多次密码错误，30 分钟后自动解锁） |
-| `SUSPENDED` | 已暂停（爽约次数超限） |
+| `LOCKED` | 管理员锁定，须管理员解除；连续密码错误则通过 lockedUntil 临时锁定 30 分钟 |
+| `SUSPENDED` | 暂停新增预约、候补与续约；仍允许登录、查询、取消和签退 |
 
 ### ReservationStatus
 
@@ -1100,7 +1103,7 @@ GET /api/v1/reservations?page=2&pageSize=10
 |----|------|
 | `RESERVATION_SUCCESS` | 预约成功通知 |
 | `RESERVATION_CANCELLED` | 预约被取消通知 |
-| `CHECKIN_REMINDER` | 签到提醒 |
+| `CHECKIN_REMINDER` | 签到提醒（计划项，当前未主动发送） |
 | `NO_SHOW_WARNING` | 爽约警告 |
 | `ACCOUNT_LOCKED` | 账号被锁定通知 |
 | `ACCOUNT_SUSPENDED` | 账号被暂停通知 |
@@ -1115,3 +1118,37 @@ GET /api/v1/reservations?page=2&pageSize=10
 | `PENDING` | 待审核 |
 | `APPROVED` | 已批准 |
 | `REJECTED` | 已拒绝 |
+
+## 8. 2026-11-19 接口修订
+
+### 签退和预约生命周期
+
+`POST /reservations/{reservationId}/checkout` 无请求体，返回 ReservationResponse。仅本人已签到的当前使用段可签退，未签到返回 B0700；已完成时重复调用返回原结果，不重复产生副作用。当前段设为 COMPLETED，记录 completedAt；未使用续约段取消。原预约起止时间不改，COMPLETED 计入额度的时长为开始至实际完成时间（截断至计划时段内）。
+
+ReservationResponse 新增 `completedAt: string|null`、`parentId: UUID|null` 和 `canCancel/canCheckin/canRenew/canCheckout: boolean`。前端依据服务端权限显示按钮；每次操作仍重新校验。AdminReservationResponse 同样包含 cancelReason、completedAt、parentId。AdminUserResponse 包含 emailVerifiedAt。审核 PATCH 返回 AdminChangeRequestResponse（包含 userId、userNo、realName）。系统规则及审计日志主键统一为 id。
+
+续约仅 CHECKED_IN/IN_USE 可执行，窗口为 `[结束前15分钟, 结束时间)`；新段继承签到。新段、连续总时长、每日额度、账号与座位资格、开放时间均受校验。预约输入为整分钟，不接受过去的开始时间。
+
+### 候补确认
+
+`POST /waitlists/{waitlistId}/convert` 无请求体，成功返回新 ReservationResponse。候补响应新增 offeredStartTime、offeredEndTime；expiresAt 为本条记录的有效截止时间。通知最多有效 5 分钟，且不超过仍可满足最短预约时长的截止时间。候补不锁座，确认时重新校验空闲状态，开始时间取通知开始与当前向上取整分钟的较晚值；预约成功与 CONVERTED 在同一事务提交。超时记录由每分钟任务过期并递补。重复确认返回 A0400。
+
+### 管理员新增接口
+
+| 方法 | 路径 | 输入 | 成功 data |
+|---|---|---|---|
+| GET | `/admin/seats` | libraryId、status、page、pageSize；默认包含启用和停用 | PageResult<SeatResponse> |
+| GET | `/admin/seats/{id}/qr-token` | 路径 id | `{ "qrToken": "64位十六进制随机令牌" }` |
+| GET | `/admin/libraries/{id}/system-rules` | 路径 id | 有效 SystemRulesResponse；libraryId 为 null 表示继承全局 |
+| PUT | `/admin/libraries/{id}/system-rules` | 与全局规则相同的十个必填字段 | SystemRulesResponse |
+| DELETE | `/admin/libraries/{id}/system-rules` | 路径 id | null；删除覆盖，恢复全局 |
+
+公开 SeatResponse 额外返回 availableForPeriod: boolean|null，未给完整时段时为 null，不返回签到令牌。座位增删改仅 ADMIN。有历史预约或候补的座位不可删除，请停用；有座位或独立规则的图书馆不可直接删除。重复座位编号返回 A0503。规则要求开馆早于闭馆、最短时长不超过单次上限、单次上限不超过每日额度。
+
+### 参数与异常
+
+审计 dateFrom/dateTo 接受 yyyy-MM-dd 或带时区 ISO 日期时间。纯日期按上海时区计算，dateTo 包含当天；targetType 使用小写 user/reservation/change_request/rule。所有分页严格限制 page>=1、1<=pageSize<=100。审核 action 仅 APPROVED/REJECTED；学号、姓名、院系分别最多 20/50/100 字符。
+
+成功 Excel 响应 Content-Type 为 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet，新增完成时间列；错误仍为 HTTP 200 的 JSON envelope，客户端必须识别 JSON 并执行统一错误/刷新处理，不能下载错误内容。导出上限为 5000 条，查询最多载入 5001 条。
+
+邮件使用 FRONTEND_BASE_URL 指向前端页面 `/activate`、`/reset-password`、`/email/confirm`，页面再 POST 相应 API。邮箱确认令牌绑定具体目标，新申请作废旧令牌。
