@@ -56,7 +56,8 @@ libseat/
 ### 前置要求
 
 - JDK 25+
-- Node.js 22.12+
+- Node.js 22.12+（推荐 24 LTS）
+- pnpm 11.16.0（运行 `corepack enable`，由 `web/package.json` 固定版本）
 - Python 3.14+（用于 E2E 测试）
 - Docker & Docker Compose（用于运行 PostgreSQL 和 Mailpit）
 - Maven 3.9+
@@ -98,8 +99,8 @@ mvn spring-boot:run
 
 ```bash
 cd web
-npm install
-npm run dev
+pnpm install
+pnpm run dev
 ```
 
 前端开发服务器启动在 `http://localhost:5173`，API 请求自动代理到后端。
@@ -127,8 +128,8 @@ mvn test -Dtest=SeatRepositoryTest    # 单个测试类
 
 ```bash
 cd web
-npm run test               # Vitest 单元测试
-npx playwright test        # Playwright E2E 测试
+pnpm run test --run         # Vitest 单元测试
+pnpm exec playwright test        # Playwright E2E 测试
 ```
 
 ### API 端到端测试

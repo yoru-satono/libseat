@@ -51,7 +51,7 @@
 
 本地实现提交：1956c0e（后端接口及事务）、cf1eb9d（连续续约释放及 Mailpit）、9d642b7（前端和隔离回归）；所有提交均仅在本地。
 
-运行后端：`cd server; mvn test`。运行前端：`cd web; npm ci; npm run build; npx vitest run`。API E2E 读取 BASE_URL，邮件回归读取 MAILPIT_BASE_URL；浏览器 E2E 读取 PLAYWRIGHT_BASE_URL 和 E2E_API_BASE_URL。浏览器首次运行需 `npx playwright install chromium`。
+运行后端：`cd server; mvn test`。运行前端：`cd web; pnpm install --frozen-lockfile; pnpm run build; pnpm exec vitest run`。API E2E 读取 BASE_URL，邮件回归读取 MAILPIT_BASE_URL；浏览器 E2E 读取 PLAYWRIGHT_BASE_URL 和 E2E_API_BASE_URL。浏览器首次运行需 `pnpm exec playwright install chromium`。
 
 ## 修复追踪
 
