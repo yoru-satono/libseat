@@ -1,4 +1,4 @@
-> 本文保留初版设计/测试记录；2026-11-19 接口、签退与候补规则修订以根目录 docs/api-repairs-2026-11-19.md 和 server/docs/api-spec.md 为准。
+> 本文保留初版设计/测试记录；2026-11-19 接口、签退与候补规则修订以根目录 docs/api-repairs-2026-11-19.md 和 backend/docs/api-spec.md 为准。
 
 # LibSeat 后端测试方案文档
 
@@ -82,10 +82,10 @@
 
 ```bash
 # 全部内部测试
-mvn -f /home/chain/Documents/Workspaces/libseat-server/pom.xml test
+mvn -f backend/pom.xml test
 
 # 单个测试类
-mvn -f /home/chain/Documents/Workspaces/libseat-server/pom.xml test -Dtest=ReservationServiceTest
+mvn -f backend/pom.xml test -Dtest=ReservationServiceTest
 ```
 
 ### 3.2 端到端 API 测试环境
@@ -98,21 +98,21 @@ mvn -f /home/chain/Documents/Workspaces/libseat-server/pom.xml test -Dtest=Reser
 | httpx | ≥0.28（同步模式） |
 | openpyxl | ≥3.1（Excel 内容验证） |
 
-测试项目位置：`/home/chain/Documents/Workspaces/libseat-server-test/`
+测试项目位置：`test/`
 
 **运行前置条件**：
 
 1. 数据库已启动并导入完整种子数据：
    ```bash
-   docker compose -f /home/chain/Documents/Workspaces/libseat-server/compose.yml up -d
+   docker compose -f docker-compose.yml up -d
    ```
 2. 应用服务器已启动（监听 `localhost:8080`）：
    ```bash
-   mvn -f /home/chain/Documents/Workspaces/libseat-server/pom.xml spring-boot:run
+   mvn -f backend/pom.xml spring-boot:run
    ```
 3. 在测试项目目录执行：
    ```bash
-   cd /home/chain/Documents/Workspaces/libseat-server-test
+   cd test
    uv run pytest                          # 全部
    uv run pytest tests/test_auth.py -v   # 单模块
    BASE_URL=http://host:8080/api/v1 uv run pytest  # 自定义地址

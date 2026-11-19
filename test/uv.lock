@@ -97,7 +97,7 @@ wheels = [
 ]
 
 [[package]]
-name = "libseat-server-test"
+name = "backend-test"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

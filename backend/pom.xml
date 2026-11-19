@@ -9,9 +9,9 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>com.libseat</groupId>
-	<artifactId>libseat-server</artifactId>
+	<artifactId>backend</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>libseat-server</name>
+	<name>backend</name>
 	<description>图书馆座位预约系统</description>
 	<url/>
 	<licenses>

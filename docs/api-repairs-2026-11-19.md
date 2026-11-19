@@ -2,7 +2,7 @@
 
 ## 修复范围
 
-已处理接口核查报告 A01–A22，包括签退、剩余额度、续约链、候补确认、权限与账号、邮箱令牌、筛选及后台管理、响应契约、下载错误和数据库升级。原审计报告保留为修复前的记录，当前契约以 server/docs/api-spec.md 为准。
+已处理接口核查报告 A01–A22，包括签退、剩余额度、续约链、候补确认、权限与账号、邮箱令牌、筛选及后台管理、响应契约、下载错误和数据库升级。原审计报告保留为修复前的记录，当前契约以 backend/docs/api-spec.md 为准。
 
 ## 用户行为
 
@@ -23,7 +23,7 @@
 ## 已有数据库升级
 
 1. 备份数据库，安排停止写入的升级窗口。
-2. 对已有库执行 `server/sql/migrations/20261119_api_fixes.sql`；脚本可重复执行，不删表、不删预约历史、不重置数据卷。
+2. 对已有库执行 `backend/sql/migrations/20261119_api_fixes.sql`；脚本可重复执行，不删表、不删预约历史、不重置数据卷。
 3. 部署匹配的后端及前端，设置 `FRONTEND_BASE_URL` 为用户可访问的前端地址。
 4. 验证管理员查询、邮件跳转、新座位签到、签退、候补及 Excel 下载。
 
@@ -51,7 +51,7 @@
 
 本地实现提交：1956c0e（后端接口及事务）、cf1eb9d（连续续约释放及 Mailpit）、9d642b7（前端和隔离回归）；所有提交均仅在本地。
 
-运行后端：`cd server; mvn test`。运行前端：`cd web; pnpm install --frozen-lockfile; pnpm run build; pnpm exec vitest run`。API E2E 读取 BASE_URL，邮件回归读取 MAILPIT_BASE_URL；浏览器 E2E 读取 PLAYWRIGHT_BASE_URL 和 E2E_API_BASE_URL。浏览器首次运行需 `pnpm exec playwright install chromium`。
+运行后端：`cd backend; mvn test`。运行前端：`cd frontend; pnpm install --frozen-lockfile; pnpm run build; pnpm exec vitest run`。API E2E 读取 BASE_URL，邮件回归读取 MAILPIT_BASE_URL；浏览器 E2E 读取 PLAYWRIGHT_BASE_URL 和 E2E_API_BASE_URL。浏览器首次运行需 `pnpm exec playwright install chromium`。
 
 ## 修复追踪
 

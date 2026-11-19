@@ -34,30 +34,30 @@ Thumbs.db
 !.env.example
 
 # -------- Server (Spring Boot / Maven) --------
-server/target/
-server/build/
-server/.mvn/wrapper/maven-wrapper.jar
-server/HELP.md
+backend/target/
+backend/build/
+backend/.mvn/wrapper/maven-wrapper.jar
+backend/HELP.md
 
 # -------- Server (xmake build artifacts) --------
-server/.xmake/
-server/build/
+backend/.xmake/
+backend/build/
 
 # -------- Web (Node / Vue / Vite) --------
-web/node_modules/
-web/dist/
-web/dist-ssr/
-web/*.local
-web/*.tsbuildinfo
-web/.eslintcache
-web/*.timestamp-*-*.mjs
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.local
+frontend/*.tsbuildinfo
+frontend/.eslintcache
+frontend/*.timestamp-*-*.mjs
 
 # -------- Web Tests --------
-web/coverage/
-web/__screenshots__/
-web/test-results/
-web/playwright-report/
-web/playwright/.cache/
+frontend/coverage/
+frontend/__screenshots__/
+frontend/test-results/
+frontend/playwright-report/
+frontend/playwright/.cache/
 
 # -------- Python --------
 __pycache__/

@@ -1,7 +1,7 @@
 [project]
-name = "libseat-server-test"
+name = "backend-test"
 version = "0.1.0"
-description = "libseat-server 端到端 API 集成测试"
+description = "backend 端到端 API 集成测试"
 requires-python = ">=3.14"
 dependencies = [
     "httpx>=0.28.1",

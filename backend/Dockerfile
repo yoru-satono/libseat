@@ -17,7 +17,7 @@ WORKDIR /app
 RUN addgroup --system libseat && adduser --system --ingroup libseat libseat
 USER libseat
 
-COPY --from=build /build/target/libseat-server-0.0.1-SNAPSHOT.jar app.jar
+COPY --from=build /build/target/backend-0.0.1-SNAPSHOT.jar app.jar
 
 EXPOSE 8080
 

@@ -6,8 +6,8 @@
 
 ```
 libseat/
-├── server/          # 后端 — Spring Boot 4.0.6 · Java 25 · PostgreSQL 17
-├── web/             # 前端 — Vue 3 · Vite · Tailwind CSS 4 · Pinia
+├── backend/         # 后端 — Spring Boot 4.0.6 · Java 25 · PostgreSQL 17
+├── frontend/        # 前端 — Vue 3 · Vite · Tailwind CSS 4 · Pinia
 ├── test/            # 端到端 API 测试 — Python · pytest · httpx
 ├── docs/            # 产品文档（需求规格说明书）
 ├── docker-compose.yml   # 开发基础设施（DB + Mailpit）
@@ -48,7 +48,7 @@ libseat/
 | **日期处理** | dayjs, @vuepic/vue-datepicker |
 | **端到端测试** | Python 3.14, pytest 9, httpx |
 | **前端测试** | Vitest, Playwright |
-| **数据库迁移** | 手动 SQL（`server/sql/init/`） |
+| **数据库迁移** | 手动 SQL（`backend/sql/init/`） |
 | **容器化** | Docker Compose（开发环境） |
 
 ## 快速开始
@@ -57,14 +57,14 @@ libseat/
 
 - JDK 25+
 - Node.js 22.12+（推荐 24 LTS）
-- pnpm 11.16.0（运行 `corepack enable`，由 `web/package.json` 固定版本）
+- pnpm 11.16.0（运行 `corepack enable`，由 `frontend/package.json` 固定版本）
 - Python 3.14+（用于 E2E 测试）
 - Docker & Docker Compose（用于运行 PostgreSQL 和 Mailpit）
 - Maven 3.9+
 
 ### 1. 配置环境变量
 
-先将 `server/.env.example` 复制为项目根目录的 `.env`，填写数据库密码和 Base64 JWT 密钥。Docker Compose 读取该文件；本地直接运行 Maven 时还需在终端设置相同的 DB_* 环境变量。以下值仅用于本地开发示例：
+先将 `backend/.env.example` 复制为项目根目录的 `.env`，填写数据库密码和 Base64 JWT 密钥。Docker Compose 读取该文件；本地直接运行 Maven 时还需在终端设置相同的 DB_* 环境变量。以下值仅用于本地开发示例：
 
 ```bash
 DB_NAME=libseat
@@ -83,13 +83,13 @@ docker compose up -d
 ```
 
 这将启动：
-- **PostgreSQL 17** — `localhost:5432`，自动执行 `server/sql/init/` 中的建表和数据初始化脚本
+- **PostgreSQL 17** — `localhost:5432`，自动执行 `backend/sql/init/` 中的建表和数据初始化脚本
 - **Mailpit** — SMTP `localhost:1025`，Web UI `http://localhost:8025`
 
 ### 3. 启动后端
 
 ```bash
-cd server
+cd backend
 mvn spring-boot:run
 ```
 
@@ -98,7 +98,7 @@ mvn spring-boot:run
 ### 4. 启动前端
 
 ```bash
-cd web
+cd frontend
 pnpm install
 pnpm run dev
 ```
@@ -117,7 +117,7 @@ pnpm run dev
 ### 后端单元测试 & 集成测试
 
 ```bash
-cd server
+cd backend
 mvn test                              # 全部测试
 mvn test -Dtest=SeatRepositoryTest    # 单个测试类
 ```
@@ -127,7 +127,7 @@ mvn test -Dtest=SeatRepositoryTest    # 单个测试类
 ### 前端测试
 
 ```bash
-cd web
+cd frontend
 pnpm run test --run         # Vitest 单元测试
 pnpm exec playwright test        # Playwright E2E 测试
 ```
@@ -176,11 +176,11 @@ uv run pytest tests/test_auth.py   # 单个模块
 | GET/PUT | `/admin/system-rules` | 系统规则 | 管理员 |
 | GET | `/admin/audit-logs` | 审计日志 | 管理员 |
 
-完整 API 文档见 [`server/docs/api-spec.md`](server/docs/api-spec.md)。
+完整 API 文档见 [`backend/docs/api-spec.md`](backend/docs/api-spec.md)。
 
 ## 数据库
 
-PostgreSQL 17，Schema 和种子数据由 `server/sql/init/` 目录管理，Docker Compose 启动时自动执行：
+PostgreSQL 17，Schema 和种子数据由 `backend/sql/init/` 目录管理，Docker Compose 启动时自动执行：
 
 - `01_schema.sql` — 建表（10 张表 + 9 个 ENUM 类型 + 触发器）
 - `02_seed.sql` — 种子数据（测试用户、图书馆、座位、系统规则）
@@ -197,9 +197,9 @@ docker compose up -d
 
 ## 项目文档
 
-- [API 规范](server/docs/api-spec.md)
-- [详细设计文档](server/docs/detailed-design.md)
-- [概要设计文档](server/docs/概要设计文档.md)
+- [API 规范](backend/docs/api-spec.md)
+- [详细设计文档](backend/docs/detailed-design.md)
+- [概要设计文档](backend/docs/概要设计文档.md)
 - [产品需求规格说明书](docs/产品需求规格说明书.pdf)
 - [用户需求说明书](docs/用户需求说明书.pdf)
 - [后端测试方案](test/docs/test-plan.md)
@@ -226,6 +226,6 @@ Internal Use
 - 座位写接口仅允许管理员；后台支持启停、增删改及签到令牌查看。全局规则可被图书馆级规则覆盖。
 - 邮件链接使用 `FRONTEND_BASE_URL`，开发默认 `http://localhost:5173`，容器部署默认 `http://localhost`，部署到正式域名时须设置该值。
 
-已有数据库先备份，再执行 `server/sql/migrations/20261119_api_fixes.sql`，之后部署后端和前端；不要删除已有数据卷。新库由初始化脚本直接创建，无需另行执行升级脚本。升级脚本可重复执行，为旧座位补签到令牌、补历史完成时间，并作废无法安全确认目标的旧邮箱变更令牌。
+已有数据库先备份，再执行 `backend/sql/migrations/20261119_api_fixes.sql`，之后部署后端和前端；不要删除已有数据卷。新库由初始化脚本直接创建，无需另行执行升级脚本。升级脚本可重复执行，为旧座位补签到令牌、补历史完成时间，并作废无法安全确认目标的旧邮箱变更令牌。
 
-当前完整接口及新增字段见 [API 规范](server/docs/api-spec.md)，实现与验证记录见 [修复说明](docs/api-repairs-2026-11-19.md)。
+当前完整接口及新增字段见 [API 规范](backend/docs/api-spec.md)，实现与验证记录见 [修复说明](docs/api-repairs-2026-11-19.md)。
