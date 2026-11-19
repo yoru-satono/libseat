@@ -2,7 +2,7 @@
 
 检查日期：2026-11-19。业务代码基线：`ff18ef7`。
 
-本轮审查提出的 8 项程序风险均已复现，状态均为**已确认、未修复**。另外存在 1 项依赖兼容性告警，尚不能将其视为已确认的运行时错误。
+本轮审查提出的 8 项程序风险均已复现，状态均为**已确认、未修复**。另有依赖兼容性告警 W01，已于 2026-11-19 修复并验证。
 
 ## 错误清单
 
@@ -55,13 +55,24 @@ E07、E08 使用两个工作线程、两个独立 PostgreSQL 连接和真实提�
 - 前端诊断场景：`frontend/coverage/risk-verification/verification.spec.ts`
 - 前端运行结果：`frontend/coverage/risk-verification/frontend-verification.log`
 
-## 依赖兼容性告警
+## 依赖兼容性告警 W01（已修复）
 
-W01：`pnpm peers check` 返回退出码 1。项目安装 Vite `8.0.12`，而开发工具的传递依赖声明不覆盖 Vite 8：
+修复前，`pnpm peers check` 返回退出码 1。项目安装 Vite `8.0.12`，而开发工具的传递依赖声明不覆盖 Vite 8：
 
 - `vite-plugin-inspect@11.3.3` 声明 `vite: ^6.0.0 || ^7.0.0-0`。
 - `vite-dev-rpc@1.1.0` 声明的最高主版本为 `^7.0.0-0`。
 
-当前类型检查和构建通过，尚未复现该不兼容造成的运行时故障，因此 W01 单列为兼容性告警，不计入上述 8 个已确认程序错误。
+修复保留 Vite `8.0.12`，将 `vite-plugin-vue-devtools` 从 `8.1.2` 升至 `8.2.1`，更新其传递依赖 `vite-plugin-inspect` 至 `11.4.1`、`vite-dev-rpc` 至 `2.0.0`。当前依赖均声明兼容 Vite 8，已更新 `package.json` 和 pnpm 锁文件，无需覆盖或忽略 peer 检查。
 
-本次验证没有修改业务实现，上述错误均尚未修复。
+验证结果：
+
+- `pnpm peers check`：退出码 0，`No peer dependency issues found`。
+- `pnpm install --frozen-lockfile --strict-peer-dependencies`：通过。
+- `pnpm run build`：类型检查和生产构建通过。
+- `pnpm run test --run`：已有 82 项测试全部通过。
+- `docker compose --env-file backend/.env.example --profile prod build frontend`：Node 22 Alpine 环境的依赖安装与镜像构建通过。
+- Chromium 实际开发服务器：登录页正常渲染；Vue DevTools 展示实际应用组件树；资源面板通过服务端 RPC 返回项目图标；独立 DevTools 页面连接正常；Vue 单文件组件修改后热更新成功，页面未重载；无控制台错误和未捕获异常。
+
+浏览器验证材料位于已忽略目录：`frontend/coverage/vite8-verification/runtime-check.mjs`、`frontend/coverage/vite8-runtime-check.log`。
+
+以上 8 项业务错误仍未修复；W01 已关闭。
