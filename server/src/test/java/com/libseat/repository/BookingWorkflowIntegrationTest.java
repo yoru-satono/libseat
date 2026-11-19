@@ -128,6 +128,16 @@ class BookingWorkflowIntegrationTest extends RepositoryTestBase {
         assertThat(booking.getReservation(owner.getId(), next.id()).status()).isEqualTo(ReservationStatus.CANCELLED);
         reserve(guest, "11:00", "12:00");
     }
+    @Test void checkoutOffersOneContinuousIntervalAcrossRenewalChain() {
+        var original = reserve(owner, "10:00", "11:00");
+        var waiting = new JoinWaitlistRequest(); waiting.setSeatId(seatId); waiting.setDate(date); waiting.setStartTime(LocalTime.of(10,0)); waiting.setEndTime(LocalTime.of(12,0));
+        var candidate = queue.joinWaitlist(guest.getId(), waiting); checkin(owner, original.id()); time.at("10:50");
+        var req = new RenewRequest(); req.setNewEndTime(LocalTime.of(12,0)); booking.renew(owner.getId(), original.id(), req);
+        booking.checkout(owner.getId(), original.id());
+        var offered = waitlists.findById(candidate.id()).orElseThrow();
+        assertThat(offered.getOfferedStartTime()).isEqualTo(LocalTime.of(10,50));
+        assertThat(offered.getOfferedEndTime()).isEqualTo(LocalTime.of(12,0));
+    }
     @Test void unCheckedOrExpiredReservationsCannotRenew() {
         var r = reserve(owner, "10:00", "11:00"); time.at("10:50");
         var req = new RenewRequest(); req.setNewEndTime(LocalTime.of(12,0));

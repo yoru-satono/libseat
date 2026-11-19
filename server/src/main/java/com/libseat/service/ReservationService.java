@@ -257,7 +257,9 @@ public class ReservationService extends com.libseat.common.BusinessTime {
     }
     private boolean checked(Reservation r) { return r.getStatus() == ReservationStatus.CHECKED_IN || r.getStatus() == ReservationStatus.IN_USE; }
     private boolean canCheckout(Reservation r) {
-        return checked(r) && (r.getParent() == null || !now().isBefore(LocalDateTime.of(r.getDate(), r.getStartTime())));
+        if (!checked(r) || r.getParent() != null && now().isBefore(LocalDateTime.of(r.getDate(), r.getStartTime()))) return false;
+        return reservationRepository.findByParentId(r.getId()).stream().noneMatch(child ->
+            OCCUPYING.contains(child.getStatus()) && !now().isBefore(LocalDateTime.of(child.getDate(), child.getStartTime())));
     }
     private boolean canRenew(Reservation r) {
         if (r.getSeat().getStatus() != SeatStatus.AVAILABLE) return false;
@@ -307,8 +309,8 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         var end = LocalDateTime.of(r.getDate(), r.getEndTime());
         r.setStatus(ReservationStatus.COMPLETED);
         r.setCompletedAt(now().isAfter(end) ? end.atZone(clock.getZone()).toOffsetDateTime() : at);
-        cancelDescendants(r, at);
-        release(r, r.getStartTime(), r.getEndTime());
+        var releasedEnd = cancelDescendants(r, at);
+        release(r, r.getStartTime(), releasedEnd);
         return toResponse(r);
     }
     @Transactional
@@ -332,7 +334,8 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         }
     }
 
-    private void cancelDescendants(Reservation parent, OffsetDateTime at) {
+    private LocalTime cancelDescendants(Reservation parent, OffsetDateTime at) {
+        LocalTime lastEnd = parent.getEndTime();
         for (var child : reservationRepository.findByParentId(parent.getId())) {
             if (OCCUPYING.contains(child.getStatus())) {
                 if (LocalDateTime.of(child.getDate(), child.getStartTime()).isBefore(now())) {
@@ -340,9 +343,11 @@ public class ReservationService extends com.libseat.common.BusinessTime {
                     var end = LocalDateTime.of(child.getDate(), child.getEndTime()).atZone(clock.getZone()).toOffsetDateTime();
                     child.setCompletedAt(at.isBefore(end) ? at : end);
                 } else { child.setStatus(ReservationStatus.CANCELLED); child.setCancelledAt(at); child.setCancelReason("签退取消未使用续约"); }
-                cancelDescendants(child, at); release(child, child.getStartTime(), child.getEndTime());
             }
+            var childEnd = cancelDescendants(child, at);
+            if (childEnd.isAfter(lastEnd)) lastEnd = childEnd;
         }
+        return lastEnd;
     }
     @Transactional
     public void adminCancel(UUID id) {
