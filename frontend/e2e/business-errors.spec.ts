@@ -1,0 +1,73 @@
+import { test, expect } from '@playwright/test'
+import { loginAs } from './helpers/auth'
+import { call, createSeat, createUser, futureSlot } from './helpers/fixtures'
+
+test('移动端完整筛选，修改被占用时段后可直接预约', async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const owner = await createUser(request), guest = await createUser(request)
+  const { library, seat } = await createSeat(request), slot = futureSlot(seat.id)
+  await call(request, 'POST', '/reservations', owner.token, slot)
+  await loginAs(page, guest.userNo, guest.password); await page.goto('/seats')
+  await page.getByRole('button', { name: '筛选', exact: true }).click()
+  const filter = page.getByRole('dialog', { name: '筛选条件' })
+  await filter.getByRole('button', { name: '全部图书馆', exact: true }).click()
+  await filter.getByRole('option', { name: library.name, exact: true }).click()
+  await filter.getByLabel('仅显示可预约座位', { exact: false }).uncheck()
+  await filter.getByLabel('预约日期', { exact: true }).fill(slot.date)
+  await filter.getByRole('button', { name: '查询', exact: true }).click()
+  await expect(filter.getByRole('alert')).toContainText('请同时填写')
+  await filter.getByLabel('开始时间').fill(slot.startTime); await filter.getByLabel('结束时间').fill(slot.endTime)
+  await filter.getByRole('button', { name: '查询', exact: true }).click()
+  await expect(filter).not.toBeVisible()
+  await expect(page.getByTestId('seat-card')).toHaveCount(1)
+  await page.getByTestId('seat-card').getByRole('button', { name: '候补', exact: true }).click()
+  const modal = page.getByRole('dialog', { name: '预约座位' })
+  await expect(modal.getByRole('button', { name: '加入候补', exact: true })).toBeVisible()
+  const next = new Date(`${slot.date}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + 1)
+  const freeDate = next.toISOString().slice(0, 10)
+  await modal.locator('input[type="date"]').fill(freeDate)
+  await modal.getByRole('button', { name: '确认预约', exact: true }).click()
+  await expect(page.getByText('预约成功！', { exact: true })).toBeVisible()
+  const reservations = await call(request, 'GET', '/reservations', guest.token)
+  expect(reservations.items.some((row: { seatId: string; date: string }) => row.seatId === seat.id && row.date === freeDate)).toBe(true)
+})
+
+test('规则请求乱序时保存仍使用当前馆规则', async ({ page, request }) => {
+  const a = await createSeat(request), b = await createSeat(request)
+  const { id: _id, libraryId: _library, libraryName: _name, updatedAt: _time, ...rules } = await call(request, 'GET', '/admin/system-rules', a.admin)
+  await call(request, 'PUT', `/admin/libraries/${a.library.id}/system-rules`, a.admin, { ...rules, singleMinMinutes: 30 })
+  await call(request, 'PUT', `/admin/libraries/${b.library.id}/system-rules`, b.admin, { ...rules, singleMinMinutes: 45 })
+  let release!: () => void, received!: () => void
+  const held = new Promise<void>(done => { release = done }), started = new Promise<void>(done => { received = done })
+  await page.route(`**/api/v1/admin/libraries/${a.library.id}/system-rules`, async route => {
+    const response = await route.fetch(); received(); await held; await route.fulfill({ response })
+  })
+  await loginAs(page, 'A000001'); await page.goto('/admin/system-rules')
+  await page.getByLabel('规则范围').selectOption(a.library.id); await started
+  await page.getByLabel('规则范围').selectOption(b.library.id)
+  await expect(page.getByLabel('单次最短时长')).toHaveValue('45')
+  const oldResponse = page.waitForResponse(response => response.url().includes(`/libraries/${a.library.id}/system-rules`))
+  release(); await oldResponse
+  await expect(page.getByLabel('单次最短时长')).toHaveValue('45')
+  await page.getByRole('button', { name: '保存规则', exact: true }).click()
+  await expect(page.getByText('规则已保存', { exact: true })).toBeVisible()
+  expect((await call(request, 'GET', `/admin/libraries/${b.library.id}/system-rules`, b.admin)).singleMinMinutes).toBe(45)
+  expect((await call(request, 'GET', `/admin/libraries/${a.library.id}/system-rules`, a.admin)).singleMinMinutes).toBe(30)
+})
+
+test('已通知候补取消后下一名立即收到通知', async ({ page, request }) => {
+  const owner = await createUser(request), first = await createUser(request), second = await createUser(request)
+  const { seat } = await createSeat(request), slot = futureSlot(seat.id)
+  const reservation = await call(request, 'POST', '/reservations', owner.token, slot)
+  const one = await call(request, 'POST', '/waitlists', first.token, slot)
+  const two = await call(request, 'POST', '/waitlists', second.token, slot)
+  await call(request, 'DELETE', `/reservations/${reservation.id}`, owner.token)
+  await loginAs(page, first.userNo, first.password); await page.goto('/waitlists')
+  await expect(page.getByRole('button', { name: '确认预约剩余时段' })).toBeVisible()
+  await page.getByRole('button', { name: '取消等待', exact: true }).click()
+  await expect(page.getByText('已取消等待', { exact: true })).toBeVisible()
+  const before = await call(request, 'GET', '/waitlists', first.token)
+  expect(before.items.find((entry: { id: string }) => entry.id === one.id).status).toBe('EXPIRED')
+  const after = await call(request, 'GET', '/waitlists', second.token)
+  expect(after.items.find((entry: { id: string }) => entry.id === two.id).status).toBe('NOTIFIED')
+})

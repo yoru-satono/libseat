@@ -1,16 +1,16 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { FunnelIcon } from '@heroicons/vue/24/outline'
 import UserLayout from '@/layouts/UserLayout.vue'
 import SeatCard from '@/components/seats/SeatCard.vue'
 import ReserveModal from '@/components/reservations/ReserveModal.vue'
 import AppPagination from '@/components/common/AppPagination.vue'
 import AppEmptyState from '@/components/common/AppEmptyState.vue'
-import AppSelect from '@/components/common/AppSelect.vue'
+import SeatFilterFields from '@/components/seats/SeatFilterFields.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppButton from '@/components/common/AppButton.vue'
-import { seatsApi } from '@/api/seats'
-import type { Seat, Library } from '@/types/api'
+import { seatsApi, type SeatFilter } from '@/api/seats'
+import type { Seat, Library, SeatArea } from '@/types/api'
 import http from '@/api/http'
 import type { ApiResponse } from '@/types/api'
 
@@ -20,12 +20,24 @@ const totalPages = ref(1)
 const loading = ref(false)
 const filterOpen = ref(false)
 const reserveSeat = ref<Seat | null>(null)
+const filterError = ref('')
+const libraryError = ref('')
+const appliedQuery = ref<SeatFilter>({ page: 1 })
+const reservePeriod = ref({ date: '', startTime: '', endTime: '' })
+let querySequence = 0
+onBeforeUnmount(() => { querySequence++ })
+function openReserve(seat: Seat) {
+  reservePeriod.value = {
+    date: appliedQuery.value.date || '', startTime: appliedQuery.value.startTime || '', endTime: appliedQuery.value.endTime || '',
+  }
+  reserveSeat.value = seat
+}
 
 const filter = reactive({
   availableOnly: true,
   libraryId: undefined as string | undefined,
   floor: undefined as number | undefined,
-  area: undefined as string | undefined,
+  area: undefined as SeatArea | undefined,
   hasComputer: undefined as boolean | undefined,
   hasPower: undefined as boolean | undefined,
   hasWindow: undefined as boolean | undefined,
@@ -42,104 +54,73 @@ onMounted(async () => {
   try {
     const res = await http.get<ApiResponse<Library[]>>('/libraries')
     libraries.value = res.data.data
-  } catch {}
+  } catch { libraryError.value = '图书馆列表加载失败，请刷新重试' }
   fetchSeats()
 })
 
 async function fetchSeats() {
+  const sequence = ++querySequence
+  filterError.value = ''
+  const count = [filter.date, filter.startTime, filter.endTime].filter(Boolean).length
+  if (count !== 0 && count !== 3) {
+    filterError.value = '请同时填写预约日期、开始时间和结束时间'
+    loading.value = false
+    return false
+  }
+  if (filter.startTime && filter.endTime && filter.startTime >= filter.endTime) {
+    filterError.value = '开始时间必须早于结束时间'
+    loading.value = false
+    return false
+  }
+  const params: SeatFilter = {
+    availableOnly: filter.availableOnly, page: filter.page, pageSize: filter.pageSize,
+    libraryId: filter.libraryId, floor: filter.floor || undefined, area: filter.area,
+    hasComputer: filter.hasComputer || undefined, hasPower: filter.hasPower || undefined, hasWindow: filter.hasWindow || undefined,
+    date: filter.date || undefined, startTime: filter.startTime || undefined, endTime: filter.endTime || undefined,
+  }
   loading.value = true
   try {
-    const params: Record<string, unknown> = { availableOnly: filter.availableOnly, page: filter.page, pageSize: filter.pageSize }
-    if (filter.libraryId) params.libraryId = filter.libraryId
-    if (filter.floor) params.floor = filter.floor
-    if (filter.area) params.area = filter.area
-    if (filter.hasComputer) params.hasComputer = true
-    if (filter.hasPower) params.hasPower = true
-    if (filter.hasWindow) params.hasWindow = true
-    if (filter.date) params.date = filter.date
-    if (filter.startTime) params.startTime = filter.startTime
-    if (filter.endTime) params.endTime = filter.endTime
-    const res = await seatsApi.list(params as any)
+    const res = await seatsApi.list(params)
+    if (sequence !== querySequence) return false
     seats.value = res.data.data.items
     total.value = res.data.data.total
     totalPages.value = res.data.data.totalPages
-  } catch {}
-  loading.value = false
+    appliedQuery.value = params
+    return true
+  } catch (e: any) {
+    if (sequence === querySequence) filterError.value = e?.message || '座位查询失败，请重试'
+    return false
+  } finally {
+    if (sequence === querySequence) loading.value = false
+  }
 }
 
-function applyFilter() {
+async function applyFilter() {
   filter.page = 1
-  fetchSeats()
-  filterOpen.value = false
+  if (await fetchSeats()) filterOpen.value = false
 }
 
 function resetFilter() {
   Object.assign(filter, {
     libraryId: undefined, floor: undefined, area: undefined,
     hasComputer: undefined, hasPower: undefined, hasWindow: undefined,
-    date: '', startTime: '', endTime: '', page: 1,
+    availableOnly: true, date: '', startTime: '', endTime: '', page: 1,
   })
   fetchSeats()
 }
 
-const areaOptions = [
-  { label: '全部区域', value: undefined },
-  { label: '安静区', value: 'QUIET' },
-  { label: '讨论区', value: 'DISCUSSION' },
-  { label: '电脑区', value: 'COMPUTER' },
-]
-
-const libraryOptions = computed(() => [
-  { label: '全部图书馆', value: undefined },
-  ...libraries.value.map(l => ({ label: l.name, value: l.id })),
-])
 </script>
 
 <template>
   <UserLayout>
+    <p v-if="libraryError" role="alert" class="text-sm text-danger-600 mb-4">{{ libraryError }}</p>
     <div class="flex gap-6">
       <!-- 桌面端筛选侧栏 -->
       <aside class="hidden lg:block w-64 shrink-0">
         <div class="card p-5 sticky top-20">
           <h3 class="font-display text-sm font-semibold text-surface-800 mb-4">筛选条件</h3>
           <div class="space-y-4">
-            <div>
-              <label class="block text-xs font-medium text-surface-600 mb-1.5">图书馆</label>
-              <AppSelect v-model="filter.libraryId" :options="libraryOptions" placeholder="全部图书馆" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-surface-600 mb-1.5">区域类型</label>
-              <AppSelect v-model="filter.area" :options="areaOptions" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-surface-600 mb-1.5">楼层</label>
-              <input v-model.number="filter.floor" type="number" min="1" placeholder="不限" class="input-field py-2" />
-            </div>
-            <div class="space-y-2">
-              <label class="flex items-center gap-2 text-sm text-surface-700 cursor-pointer">
-                <input v-model="filter.hasComputer" type="checkbox" class="rounded text-primary-600 focus:ring-primary-400" /> 有电脑
-              </label>
-              <label class="flex items-center gap-2 text-sm text-surface-700 cursor-pointer"><input v-model="filter.hasWindow" type="checkbox" class="rounded text-primary-600" /> 靠窗</label>
-              <label class="flex items-center gap-2 text-sm text-surface-700 cursor-pointer">
-                <input v-model="filter.hasPower" type="checkbox" class="rounded text-primary-600 focus:ring-primary-400" /> 有电源
-              </label>
-            </div>
-            <label class="flex items-center gap-2 text-sm"><input v-model="filter.availableOnly" type="checkbox" />仅显示可预约座位（关闭可加入候补）</label>
-            <hr class="border-surface-100" />
-            <div>
-              <label class="block text-xs font-medium text-surface-600 mb-1.5">预约日期</label>
-              <input v-model="filter.date" type="date" :min="new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })" class="input-field py-2" />
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <label class="block text-xs font-medium text-surface-600 mb-1.5">开始</label>
-                <input v-model="filter.startTime" type="time" class="input-field py-2" />
-              </div>
-              <div>
-                <label class="block text-xs font-medium text-surface-600 mb-1.5">结束</label>
-                <input v-model="filter.endTime" type="time" class="input-field py-2" />
-              </div>
-            </div>
+            <SeatFilterFields :filter="filter" :libraries="libraries" id-prefix="desktop-filter" />
             <div class="flex gap-2 pt-1">
               <AppButton variant="secondary" size="sm" class="flex-1" @click="resetFilter">重置</AppButton>
               <AppButton variant="primary" size="sm" class="flex-1" @click="applyFilter">查询</AppButton>
@@ -150,6 +131,7 @@ const libraryOptions = computed(() => [
 
       <!-- 主内容区 -->
       <div class="flex-1 min-w-0">
+        <p v-if="filterError" role="alert" class="text-sm text-danger-600 mb-4">{{ filterError }}</p>
         <!-- 移动端筛选按钮 -->
         <div class="lg:hidden flex items-center justify-between mb-4">
           <h1 class="page-heading">座位列表</h1>
@@ -173,12 +155,12 @@ const libraryOptions = computed(() => [
 
         <!-- 座位卡片网格 -->
         <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          <SeatCard v-for="(s, i) in seats" :key="s.id" :seat="s" :style="{ animationDelay: `${0.05 * (i % 6)}s` }" class="animate-fade-in-up" @reserve="reserveSeat = $event" />
+          <SeatCard v-for="(s, i) in seats" :key="s.id" :seat="s" :style="{ animationDelay: `${0.05 * (i % 6)}s` }" class="animate-fade-in-up" @reserve="openReserve" />
         </div>
 
         <AppPagination
           v-if="totalPages > 1"
-          :page="filter.page"
+          :page="appliedQuery.page || 1"
           :total-pages="totalPages"
           :total="total"
           :page-size="filter.pageSize"
@@ -189,20 +171,8 @@ const libraryOptions = computed(() => [
 
     <!-- 移动端筛选弹窗 -->
     <AppModal :open="filterOpen" title="筛选条件" @close="filterOpen = false">
-      <div class="space-y-4">
-        <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1.5">区域类型</label>
-          <AppSelect v-model="filter.area" :options="areaOptions" />
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1.5">楼层</label>
-          <input v-model.number="filter.floor" type="number" min="1" placeholder="不限" class="input-field" />
-        </div>
-        <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1.5">预约日期</label>
-          <input v-model="filter.date" type="date" :min="new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })" class="input-field" />
-        </div>
-      </div>
+      <SeatFilterFields :filter="filter" :libraries="libraries" id-prefix="mobile-filter" />
+      <p v-if="filterError" role="alert" class="text-sm text-danger-600 mt-3">{{ filterError }}</p>
       <template #footer>
         <div class="flex gap-3">
           <AppButton variant="secondary" class="flex-1" @click="resetFilter">重置</AppButton>
@@ -212,6 +182,6 @@ const libraryOptions = computed(() => [
     </AppModal>
 
     <!-- 预约弹窗 -->
-    <ReserveModal :initial-date="filter.date" :initial-start-time="filter.startTime" :initial-end-time="filter.endTime" :seat="reserveSeat" @close="reserveSeat = null" @success="fetchSeats" />
+    <ReserveModal :initial-date="reservePeriod.date" :initial-start-time="reservePeriod.startTime" :initial-end-time="reservePeriod.endTime" :seat="reserveSeat" @close="reserveSeat = null" @success="fetchSeats" />
   </UserLayout>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, computed } from 'vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppButton from '@/components/common/AppButton.vue'
 import { waitlistsApi } from '@/api/waitlists'
@@ -16,27 +16,41 @@ const startTime = ref('09:00')
 const endTime = ref('11:00')
 const loading = ref(false)
 const error = ref('')
-const conflict = ref(false)
+const conflictPeriod = ref<string | null>(null)
+let contextVersion = 0
+const periodKey = (d: string, start: string, end: string) => JSON.stringify([d, start.slice(0, 5), end.slice(0, 5)])
+const currentPeriod = computed(() => periodKey(date.value, startTime.value, endTime.value))
+const initiallyOccupied = computed(() => props.seat?.availableForPeriod === false
+  && !!props.initialDate && !!props.initialStartTime && !!props.initialEndTime
+  && currentPeriod.value === periodKey(props.initialDate, props.initialStartTime, props.initialEndTime))
+const mustWait = computed(() => initiallyOccupied.value || conflictPeriod.value === currentPeriod.value)
+watch([date, startTime, endTime], () => { error.value = ''; conflictPeriod.value = null })
 watch(() => props.seat, () => {
+  contextVersion++
+  loading.value = false
   date.value = props.initialDate || ''
   startTime.value = props.initialStartTime || '09:00'
   endTime.value = props.initialEndTime || '11:00'
-  error.value = ''; conflict.value = false
+  error.value = ''; conflictPeriod.value = null
 }, { immediate: true })
+function close() { if (!loading.value) emit('close') }
 async function joinQueue() {
-  if (!props.seat) return
+  if (!props.seat || loading.value) return
+  const version = contextVersion
   loading.value = true
-  try { await waitlistsApi.join({ seatId: props.seat.id, date: date.value, startTime: startTime.value, endTime: endTime.value }); toast.success('已加入候补，空位释放后将通知您'); emit('close') }
-  catch (e: any) { error.value = e?.message || '加入候补失败' }
-  finally { loading.value = false }
+  try { await waitlistsApi.join({ seatId: props.seat.id, date: date.value, startTime: startTime.value, endTime: endTime.value }); toast.success('已加入候补，空位释放后将通知您'); if (version === contextVersion) emit('close') }
+  catch (e: any) { if (version === contextVersion) error.value = e?.message || '加入候补失败' }
+  finally { if (version === contextVersion) loading.value = false }
 }
 
 async function submit() {
-  if (!props.seat || !date.value) return
+  if (!props.seat || !date.value || loading.value) return
+  const version = contextVersion
+  const submittedPeriod = currentPeriod.value
   error.value = ''
   loading.value = true
   try {
-    conflict.value = false
+    conflictPeriod.value = null
     await reservationsApi.create({
       seatId: props.seat.id,
       date: date.value,
@@ -45,18 +59,20 @@ async function submit() {
     })
     toast.success('预约成功！')
     emit('success')
-    emit('close')
+    if (version === contextVersion) emit('close')
   } catch (e: any) {
-    conflict.value = e?.code === 'B0200'
-    error.value = e?.message || '预约失败，请重试'
+    if (version === contextVersion) {
+      conflictPeriod.value = e?.code === 'B0200' ? submittedPeriod : null
+      error.value = e?.message || '预约失败，请重试'
+    }
   } finally {
-    loading.value = false
+    if (version === contextVersion) loading.value = false
   }
 }
 </script>
 
 <template>
-  <AppModal :open="!!seat" title="预约座位" @close="emit('close')">
+  <AppModal :open="!!seat" title="预约座位" @close="close">
     <div v-if="seat">
       <!-- 座位信息预览 -->
       <div class="bg-surface-50 rounded-card border border-surface-100 p-4 mb-4">
@@ -69,6 +85,7 @@ async function submit() {
           <label class="block text-sm font-medium text-surface-700 mb-1.5">预约日期 <span class="text-danger-500">*</span></label>
           <input
             v-model="date"
+            :disabled="loading"
             type="date"
             :min="new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })"
             class="input-field"
@@ -77,11 +94,11 @@ async function submit() {
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="block text-sm font-medium text-surface-700 mb-1.5">开始时间</label>
-            <input v-model="startTime" type="time" class="input-field" />
+            <input v-model="startTime" :disabled="loading" type="time" class="input-field" />
           </div>
           <div>
             <label class="block text-sm font-medium text-surface-700 mb-1.5">结束时间</label>
-            <input v-model="endTime" type="time" class="input-field" />
+            <input v-model="endTime" :disabled="loading" type="time" class="input-field" />
           </div>
         </div>
         <p v-if="error" class="text-sm text-danger-500 flex items-center gap-1.5">
@@ -95,8 +112,8 @@ async function submit() {
 
     <template #footer>
       <div class="flex gap-3">
-        <AppButton variant="secondary" class="flex-1" @click="emit('close')">取消</AppButton>
-        <AppButton v-if="conflict || seat?.availableForPeriod === false" variant="accent" :loading="loading" :disabled="!date" @click="joinQueue">加入候补</AppButton>
+        <AppButton variant="secondary" class="flex-1" :disabled="loading" @click="close">取消</AppButton>
+        <AppButton v-if="mustWait" variant="accent" :loading="loading" :disabled="!date" @click="joinQueue">加入候补</AppButton>
         <AppButton v-else variant="primary" class="flex-1" :loading="loading" :disabled="!date" @click="submit">确认预约</AppButton>
       </div>
     </template>
