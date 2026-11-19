@@ -92,7 +92,14 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
         if (!EnumSet.of(WaitlistStatus.WAITING, WaitlistStatus.NOTIFIED).contains(w.getStatus())) {
             throw new BusinessException(ErrorCode.WAITLIST_NOT_CANCELLABLE);
         }
+        boolean wasNotified = w.getStatus() == WaitlistStatus.NOTIFIED;
         w.setStatus(WaitlistStatus.EXPIRED);
+        if (wasNotified) {
+            waitlistRepository.flush();
+            notifyNextInQueue(w.getSeat().getId(), w.getDate(),
+                    w.getOfferedStartTime() == null ? w.getStartTime() : w.getOfferedStartTime(),
+                    w.getOfferedEndTime() == null ? w.getEndTime() : w.getOfferedEndTime());
+        }
     }
 
     /**

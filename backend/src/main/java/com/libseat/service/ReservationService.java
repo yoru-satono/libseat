@@ -180,12 +180,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         }
 
         SystemRules rules = loadRules(seat.getLibrary().getId());
-        LocalDateTime startDt = LocalDateTime.of(r.getDate(), r.getStartTime());
-        LocalDateTime windowStart = startDt.minusMinutes(rules.getCheckinEarlyMinutes());
-        LocalDateTime windowEnd = startDt.plusMinutes(rules.getCheckinLateMinutes());
-        LocalDateTime now = now();
-
-        if (now.isBefore(windowStart) || now.isAfter(windowEnd)) {
+        if (!inCheckinWindow(r, rules, now())) {
             throw new BusinessException(ErrorCode.CHECKIN_WINDOW_CLOSED);
         }
 
@@ -271,8 +266,13 @@ public class ReservationService extends com.libseat.common.BusinessTime {
     private boolean canCheckin(Reservation r) {
         if (r.getStatus() != ReservationStatus.ACTIVE) return false;
         var rules = loadRules(r.getSeat().getLibrary().getId());
+        return inCheckinWindow(r, rules, now());
+    }
+    private boolean inCheckinWindow(Reservation r, SystemRules rules, LocalDateTime at) {
         var start = LocalDateTime.of(r.getDate(), r.getStartTime());
-        return !now().isBefore(start.minusMinutes(rules.getCheckinEarlyMinutes())) && !now().isAfter(start.plusMinutes(rules.getCheckinLateMinutes()));
+        return !at.isBefore(start.minusMinutes(rules.getCheckinEarlyMinutes()))
+                && !at.isAfter(start.plusMinutes(rules.getCheckinLateMinutes()))
+                && at.isBefore(LocalDateTime.of(r.getDate(), r.getEndTime()));
     }
     public SystemRules rulesFor(UUID libraryId) { return loadRules(libraryId); }
     public void validateSlot(User user, Seat seat, LocalDate date, LocalTime start, LocalTime end, boolean requireFuture) {
@@ -320,7 +320,9 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         var rules = loadRules(r.getSeat().getLibrary().getId());
         var start = LocalDateTime.of(r.getDate(), r.getStartTime());
         var end = LocalDateTime.of(r.getDate(), r.getEndTime());
-        if (r.getStatus() == ReservationStatus.ACTIVE && now().isAfter(start.plusMinutes(rules.getCheckinLateMinutes()))) {
+        var at = now();
+        if (r.getStatus() == ReservationStatus.ACTIVE
+                && (at.isAfter(start.plusMinutes(rules.getCheckinLateMinutes())) || !at.isBefore(end))) {
             r.setStatus(ReservationStatus.NO_SHOW);
             var user = r.getUser(); user.setNoShowCount((short)(user.getNoShowCount() + 1));
             Notification n = new Notification(); n.setUser(user); n.setRelatedId(id); n.setType(NotificationType.NO_SHOW_WARNING); n.setTitle("爽约提醒"); n.setContent("您的预约未在签到窗口内签到，已标记为爽约。"); notificationRepository.save(n);

@@ -33,11 +33,13 @@ class AuthServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtService;
     @Mock EmailService emailService;
+    @Mock jakarta.persistence.EntityManager em;
     @InjectMocks AuthService authService;
 
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(authService, "tokenExpiryHours", 24);
+        ReflectionTestUtils.setField(authService, "em", em);
     }
 
     // ── register ──────────────────────────────────────────────────────────

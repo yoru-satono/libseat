@@ -73,14 +73,15 @@ public class AuthService extends com.libseat.common.BusinessTime {
 
     @Transactional
     public void activate(String token) {
-        EmailToken et = emailTokenRepository.findByToken(token)
-                .orElseThrow(() -> new BusinessException(ErrorCode.TOKEN_INVALID));
-        validateEmailToken(et, TokenType.ACTIVATION);
-
-        et.setUsedAt(timestamp());
+        EmailToken et = lockedEmailToken(token, TokenType.ACTIVATION);
         User user = et.getUser();
-        user.setStatus(UserStatus.ACTIVE);
-        user.setEmailVerifiedAt(timestamp());
+        if (user.getStatus() == UserStatus.LOCKED
+                || user.getLockedUntil() != null && user.getLockedUntil().isAfter(timestamp())) {
+            throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
+        }
+        et.setUsedAt(timestamp());
+        if (user.getStatus() == UserStatus.INACTIVE) user.setStatus(UserStatus.ACTIVE);
+        if (user.getEmailVerifiedAt() == null) user.setEmailVerifiedAt(timestamp());
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
@@ -158,9 +159,7 @@ public class AuthService extends com.libseat.common.BusinessTime {
 
     @Transactional
     public void resetPassword(ResetPasswordRequest req) {
-        EmailToken et = emailTokenRepository.findByToken(req.getToken())
-                .orElseThrow(() -> new BusinessException(ErrorCode.TOKEN_INVALID));
-        validateEmailToken(et, TokenType.PASSWORD_RESET);
+        EmailToken et = lockedEmailToken(req.getToken(), TokenType.PASSWORD_RESET);
 
         et.setUsedAt(timestamp());
         et.getUser().setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
@@ -168,14 +167,8 @@ public class AuthService extends com.libseat.common.BusinessTime {
 
     @Transactional
     public void confirmEmailChange(String token) {
-        EmailToken et = emailTokenRepository.findByToken(token)
-                .orElseThrow(() -> new BusinessException(ErrorCode.TOKEN_INVALID));
-        validateEmailToken(et, TokenType.EMAIL_CHANGE);
-
+        EmailToken et = lockedEmailToken(token, TokenType.EMAIL_CHANGE);
         User user = et.getUser();
-        userRepository.lockById(user.getId());
-        if (em != null) { em.refresh(user); em.refresh(et); }
-        validateEmailToken(et, TokenType.EMAIL_CHANGE);
         if (et.getTargetEmail() == null || !et.getTargetEmail().equals(user.getPendingEmail())) {
             throw new BusinessException(ErrorCode.TOKEN_INVALID);
         }
@@ -185,6 +178,19 @@ public class AuthService extends com.libseat.common.BusinessTime {
         user.setEmail(et.getTargetEmail());
         user.setEmailVerifiedAt(timestamp());
         user.setPendingEmail(null);
+    }
+
+    /** All consumers lock the user first, matching profile updates and token invalidation. */
+    private EmailToken lockedEmailToken(String token, TokenType type) {
+        EmailToken et = emailTokenRepository.findByToken(token)
+                .orElseThrow(() -> new BusinessException(ErrorCode.TOKEN_INVALID));
+        validateEmailToken(et, type);
+        userRepository.lockById(et.getUser().getId());
+        // The initial lookup may predate another transaction's token consumption.
+        em.refresh(et.getUser());
+        em.refresh(et);
+        validateEmailToken(et, type);
+        return et;
     }
 
     private void validateEmailToken(EmailToken et, TokenType expectedType) {

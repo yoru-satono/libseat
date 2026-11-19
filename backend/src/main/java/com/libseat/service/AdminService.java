@@ -26,6 +26,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AdminService extends com.libseat.common.BusinessTime {
 
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager em;
+
     private final UserRepository userRepository;
     private final ReservationRepository reservationRepository;
     private final UserChangeRequestRepository changeRequestRepository;
@@ -168,6 +170,10 @@ public class AdminService extends com.libseat.common.BusinessTime {
         if (req.getAction() != ChangeRequestStatus.APPROVED && req.getAction() != ChangeRequestStatus.REJECTED) throw new BusinessException(ErrorCode.PARAM_INVALID, "只允许批准或拒绝");
         UserChangeRequest cr = changeRequestRepository.findById(requestId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "申请不存在"));
+        // Serialize decisions and other changes to the applicant in user -> request order.
+        userRepository.lockById(cr.getUser().getId());
+        em.refresh(cr.getUser());
+        em.refresh(cr, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         if (cr.getStatus() != ChangeRequestStatus.PENDING) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "该申请已处理");
         }

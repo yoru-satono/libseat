@@ -157,3 +157,23 @@ def test_mail_links_and_email_tokens_are_bound_to_target(anon):
         new_token = parse_qs(urlparse(email_link(second)).query)["token"][0]
         ok(anon.post("/auth/email/confirm", json={"token": new_token}))
         assert ok(client.get("/users/me"))["email"] == second
+
+
+def test_activation_cannot_unlock_admin_block_and_does_not_consume_token(admin, anon):
+    suffix = uuid4().hex[:12]
+    user_no, address = f"K{suffix}", f"locked-{suffix}@example.test"
+    ok(anon.post("/auth/register", json={"userNo": user_no, "realName": "封禁激活回归", "email": address, "password": "Password123"}))
+    mailpit = os.getenv("MAILPIT_BASE_URL", "http://localhost:8025")
+    messages = httpx.get(f"{mailpit}/api/v1/search", params={"query": f"to:{address}"}).json()["messages"]
+    assert messages
+    message = httpx.get(f"{mailpit}/api/v1/message/{messages[0]['ID']}").json()
+    link = re.search(r"https?://[^\s]+", message["Text"])[0]
+    token = parse_qs(urlparse(link).query)["token"][0]
+    profile = next(row for row in ok(admin.get("/admin/users", params={"keyword": user_no}))["items"] if row["userNo"] == user_no)
+    ok(admin.patch(f"/admin/users/{profile['id']}", json={"status": "LOCKED"}))
+    assert anon.post("/auth/activate", json={"token": token}).json()["code"] == "A0601"
+    blocked = ok(admin.get(f"/admin/users/{profile['id']}"))
+    assert blocked["status"] == "LOCKED" and blocked["emailVerifiedAt"] is None
+    ok(admin.patch(f"/admin/users/{profile['id']}", json={"status": "INACTIVE"}))
+    ok(anon.post("/auth/activate", json={"token": token}))
+    assert ok(anon.post("/auth/login", json={"userNo": user_no, "password": "Password123"}))["accessToken"]

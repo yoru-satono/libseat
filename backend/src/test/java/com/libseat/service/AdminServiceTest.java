@@ -35,6 +35,7 @@ class AdminServiceTest {
     @Mock SystemRulesRepository systemRulesRepository;
     @Mock AuditLogRepository auditLogRepository;
     @Mock PasswordEncoder passwordEncoder;
+    @Mock jakarta.persistence.EntityManager em;
     @InjectMocks AdminService adminService;
 
     private User user;
@@ -43,6 +44,7 @@ class AdminServiceTest {
 
     @BeforeEach
     void setUp() {
+        org.springframework.test.util.ReflectionTestUtils.setField(adminService, "em", em);
         userId = UUID.randomUUID();
         adminId = UUID.randomUUID();
 
