@@ -1,10 +1,12 @@
 # 当前已知错误与验证结果
 
-检查日期：2026-11-19。业务代码基线：`ff18ef7`。
+检查及修复日期：2026-11-19。原始复现基线：`ff18ef7`。后端修复提交：`748c307`；前端修复提交：`a3809fe`。
 
-本轮审查提出的 8 项程序风险均已复现，状态均为**已确认、未修复**。另有依赖兼容性告警 W01，已于 2026-11-19 修复并验证。
+本轮审查提出的 8 项程序错误现已全部修复并通过回归验证。依赖兼容性告警 W01 也已修复。接口路径、响应结构和错误码保持兼容，无需数据库迁移。
 
-## 错误清单
+## 修复前错误记录
+
+下表保留原始触发条件与复现结果，当前状态以随后“修复与验收结果”为准。
 
 | 编号 | 优先级 | 错误 | 触发条件与实际影响 | 验证方式 |
 | --- | --- | --- | --- | --- |
@@ -17,18 +19,44 @@
 | E07 | P2 | 同一资料修改申请可被并发重复审核 | 两个事务同时读到 `PENDING`，一个批准、一个拒绝；缺少锁、版本字段或条件更新。 | 真实 PostgreSQL，重复 3 次：两次审核都成功提交，最终申请为 `REJECTED`，用户姓名却已改成批准后的值，并生成两条审核日志。 |
 | E08 | P2 | 同一重置密码令牌可被并发重复使用 | 两个事务同时读到 `used_at IS NULL`；校验和消费没有并发保护。 | 真实 PostgreSQL，重复 3 次：同一令牌的两个请求均成功提交，第二个密码生效。 |
 
+## 修复与验收结果
+
+| 编号 | 当前行为 | 回归证据 |
+| --- | --- | --- |
+| E01 | 激活、重置密码及邮箱变更确认统一先锁用户，再刷新用户和令牌重新校验。封禁或临时登录锁有效时拒绝激活，返回 `A0601`，不消费令牌、不修改验证状态；仅 `INACTIVE` 转为 `ACTIVE`，保留暂停限制。 | 数据库测试覆盖封禁、临时锁及正常/暂停状态；新增 HTTP 测试确认封禁拒绝后，管理员恢复未激活状态仍能使用原令牌激活。 |
+| E02 | 取消已通知候补后，在同一事务中立即通知下一名；使用实际通知时段并重新校验空位和时长。 | 数据库测试确认下一名立即为 `NOTIFIED`，重复取消不增加通知；浏览器完成取消并确认下一名获通知。 |
+| E03 | 签到窗口与 `canCheckin` 统一要求当前时间早于预约结束；未签到预约在结束时即进入爽约处理。 | 覆盖结束前 1 秒、恰好结束、结束后以及宽限期截止时刻；拒绝超时签到，重复调度只增加一次爽约计数。 |
+| E04 | 规则表单绑定范围及最新请求序号；旧响应失效，加载失败隐藏旧表单并提供重试，保存固定目标和数据快照。 | 组件及真实浏览器验证 A 馆响应晚于 B 馆时，B 馆表单和保存值仍正确；覆盖失败重试、保存期间禁止切换及重复写入。 |
+| E05 | 两端共用完整筛选字段；提交前校验日期和起止时间，接口错误可见，查询失败保留筛选入口。 | 组件验证不完整、反向时间及接口错误；390×844 浏览器完成图书馆、日期、起止时间和可预约开关的完整查询。 |
+| E06 | 座位可用性绑定实际查询时段，弹窗不读取未提交的筛选草稿；时段变化清除旧冲突，新时段先预约、冲突后才候补。 | 组件验证查询快照、新时段预约、新冲突候补和旧请求失效；移动端实际将被占用时段改至空闲日期并预约成功。 |
+| E07 | 按申请人用户行、申请行顺序加锁刷新，再判断待审核状态；用户资料、申请和审计日志一次提交。 | 两个真实数据库连接分别验证批准先提交、拒绝先提交：仅首个决定成功，后到请求返回 `A0400`，最终状态和资料一致，审计仅 1 条。 |
+| E08 | 密码变更和令牌消费在用户锁保护的同一事务中提交，等待者刷新后重新校验。 | 两个真实连接的同令牌并发回归重复 3 次，均仅首个请求成功、第二个返回 `A0202`，密码保持首个请求结果；顺序重试同样被拒绝。 |
+
+验收命令与结果：
+
+- `cd backend; mvn package`：230 项测试通过，0 失败、0 跳过，生成可运行 JAR。
+- `cd frontend; pnpm run build`：类型检查和生产构建通过。
+- `cd frontend; pnpm run test --run`：91 项测试通过。
+- `cd test; uv run pytest`：80 项 API 测试通过；沿用的 openpyxl 默认样式告警不影响结果。
+- `cd frontend; pnpm exec playwright test --retries=0`：38 项 Chromium 测试通过，包含移动端流程。
+- `pnpm --dir frontend peers check`：无依赖兼容问题，W01 修复保持有效。
+
+API 和浏览器联调使用独立 PostgreSQL/Mailpit 容器以及临时端口，未访问已有业务数据库。调度时间边界通过可控时钟的数据库集成测试验证。
+
+正式回归位于 `backend/src/test/java/com/libseat/repository/BusinessErrorRegressionIntegrationTest.java`、`frontend/src/pages/__tests__/BusinessErrors.spec.ts`、`frontend/e2e/business-errors.spec.ts` 和 `test/tests/test_api_repairs.py`。
+
 ## 代码位置
 
-- E01：[AuthService.activate](../backend/src/main/java/com/libseat/service/AuthService.java#L75)，主要问题为第 82 行无条件设置 `ACTIVE`。
+- E01：[AuthService.activate](../backend/src/main/java/com/libseat/service/AuthService.java#L75)；令牌消费统一由 `lockedEmailToken` 执行锁定与刷新。
 - E02：[WaitlistService.cancelWaitlist](../backend/src/main/java/com/libseat/service/WaitlistService.java#L85) 与 [ReservationScheduler.processWaitlists](../backend/src/main/java/com/libseat/scheduler/ReservationScheduler.java#L27)。
-- E03：[ReservationService.checkIn](../backend/src/main/java/com/libseat/service/ReservationService.java#L183) 与第 271 行开始的 `canCheckin`。
-- E04：[SystemRulesPage.load](../frontend/src/pages/admin/SystemRulesPage.vue#L27) 与第 51 行开始的 `save`。
-- E05：[移动端筛选弹窗](../frontend/src/pages/user/SeatsPage.vue#L191)、第 66 行的空 `catch`、[SeatService.listSeats](../backend/src/main/java/com/libseat/service/SeatService.java#L42)。
-- E06：[ReserveModal 按钮条件](../frontend/src/components/reservations/ReserveModal.vue#L99)。日期、时间变化没有重置旧冲突状态或重新判断可用性。
+- E03：[ReservationService](../backend/src/main/java/com/libseat/service/ReservationService.java)，签到操作和响应使用同一个 `inCheckinWindow` 判断。
+- E04：[SystemRulesPage](../frontend/src/pages/admin/SystemRulesPage.vue)。
+- E05：[SeatsPage](../frontend/src/pages/user/SeatsPage.vue) 与共享的 [SeatFilterFields](../frontend/src/components/seats/SeatFilterFields.vue)。
+- E06：[ReserveModal](../frontend/src/components/reservations/ReserveModal.vue)。
 - E07：[AdminService.handleChangeRequest](../backend/src/main/java/com/libseat/service/AdminService.java#L166)、[UserChangeRequestRepository](../backend/src/main/java/com/libseat/repository/UserChangeRequestRepository.java)、[UserChangeRequest](../backend/src/main/java/com/libseat/entity/UserChangeRequest.java)。
 - E08：[AuthService.resetPassword](../backend/src/main/java/com/libseat/service/AuthService.java#L160)、[EmailTokenRepository.findByToken](../backend/src/main/java/com/libseat/repository/EmailTokenRepository.java#L18)、[EmailToken](../backend/src/main/java/com/libseat/entity/EmailToken.java)。
 
-## 验证细节
+## 原始风险验证记录（修复前）
 
 ### 数据库与并发
 
@@ -75,4 +103,4 @@ E07、E08 使用两个工作线程、两个独立 PostgreSQL 连接和真实提�
 
 浏览器验证材料位于已忽略目录：`frontend/coverage/vite8-verification/runtime-check.mjs`、`frontend/coverage/vite8-runtime-check.log`。
 
-以上 8 项业务错误仍未修复；W01 已关闭。
+E01–E08 与 W01 均已关闭。

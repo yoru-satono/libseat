@@ -312,6 +312,8 @@ GET /api/v1/reservations?page=2&pageSize=10
 
 **响应 data：** `null`
 
+**激活状态约束：** 有效激活令牌遇到管理员封禁或尚未到期的临时登录锁，返回 `A0601`，不消费令牌、不修改邮箱验证状态。正常激活仅将 `INACTIVE` 转为 `ACTIVE`，不覆盖其他已有状态或暂停限制。
+
 ---
 
 #### POST `/auth/login`
@@ -381,6 +383,8 @@ GET /api/v1/reservations?page=2&pageSize=10
 | `newPassword` | 必填，8–100 字符，须同时包含字母和数字 |
 
 **响应 data：** `null`
+
+**令牌消费：** 同一重置令牌并发提交最多一个请求成功，后到请求返回 `A0202`。密码更新和令牌消费在同一事务提交。
 
 ---
 
@@ -703,6 +707,8 @@ GET /api/v1/reservations?page=2&pageSize=10
 
 **响应 data：** `null`
 
+**时间边界：** 当前时间须在配置的提前/延迟签到窗口内，且严格早于预约结束时间。宽限截止时刻仍可签到，但预约结束时刻不可签到；窗口关闭返回 `B0400`。未签到预约在宽限已过或预约结束时，由定时任务标记爽约。
+
 ---
 
 #### POST `/reservations/{reservationId}/renew`
@@ -1001,7 +1007,7 @@ GET /api/v1/reservations?page=2&pageSize=10
 | `singleMaxHours` | integer | 1–12 | 单次最长预约小时数 |
 | `dailyMaxHours` | integer | 1–24 | 每日累计预约上限小时数 |
 | `checkinEarlyMinutes` | integer | ≥0 | 预约开始前可签到的分钟数 |
-| `checkinLateMinutes` | integer | ≥0 | 预约开始后仍可签到的分钟数（超出标记爽约） |
+| `checkinLateMinutes` | integer | ≥0 | 预约开始后的签到宽限分钟数；预约结束时即停止签到，未签到则标记爽约 |
 | `noShowThreshold` | integer | ≥1 | 累计爽约次数达到此值时暂停账号 |
 | `suspendDays` | integer | ≥1 | 暂停天数 |
 
@@ -1152,3 +1158,9 @@ ReservationResponse 新增 `completedAt: string|null`、`parentId: UUID|null` �
 成功 Excel 响应 Content-Type 为 application/vnd.openxmlformats-officedocument.spreadsheetml.sheet，新增完成时间列；错误仍为 HTTP 200 的 JSON envelope，客户端必须识别 JSON 并执行统一错误/刷新处理，不能下载错误内容。导出上限为 5000 条，查询最多载入 5001 条。
 
 邮件使用 FRONTEND_BASE_URL 指向前端页面 `/activate`、`/reset-password`、`/email/confirm`，页面再 POST 相应 API。邮箱确认令牌绑定具体目标，新申请作废旧令牌。
+
+### 业务状态并发约束（2026-11-19 修复）
+
+- `DELETE /waitlists/{waitlistId}`：取消已通知记录后立即在同一事务轮转下一位候补，按实际通知时段重新判断空位和最短时长；仍不保留座位。
+- `PATCH /admin/change-requests/{requestId}`：同一申请仅能成功审核一次。并发或重复审核中，处理完成后的请求返回 `A0400`，不会再次修改资料或增加审核日志。
+- 座位查询的日期、开始时间、结束时间继续要求同时提供或全部省略。桌面与移动端均提供完整输入，并在发送请求前提示不完整时段。
