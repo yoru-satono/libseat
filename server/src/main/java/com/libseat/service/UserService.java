@@ -23,8 +23,9 @@ import java.util.Base64;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
-public class UserService {
+public class UserService extends com.libseat.common.BusinessTime {
 
     private final UserRepository userRepository;
     private final UserChangeRequestRepository changeRequestRepository;
@@ -41,12 +42,14 @@ public class UserService {
 
     @Transactional
     public UserProfileResponse updateProfile(UUID userId, UpdateProfileRequest req) {
+        userRepository.lockById(userId);
         User user = findUser(userId);
 
         if (req.getEmail() != null && !req.getEmail().equals(user.getEmail())) {
             if (userRepository.existsByEmail(req.getEmail())) {
                 throw new BusinessException(ErrorCode.EMAIL_DUPLICATE);
             }
+            emailTokenRepository.invalidate(userId, TokenType.EMAIL_CHANGE, timestamp());
             user.setPendingEmail(req.getEmail());
 
             String token = generateSecureToken();
@@ -54,7 +57,8 @@ public class UserService {
             et.setUser(user);
             et.setToken(token);
             et.setType(TokenType.EMAIL_CHANGE);
-            et.setExpiresAt(OffsetDateTime.now().plusHours(tokenExpiryHours));
+            et.setTargetEmail(req.getEmail());
+            et.setExpiresAt(timestamp().plusHours(tokenExpiryHours));
             emailTokenRepository.save(et);
             emailService.sendEmailChange(req.getEmail(), user.getRealName(), token);
         }
@@ -85,6 +89,7 @@ public class UserService {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "该字段已有待审核申请");
         }
 
+        validateFieldValue(fieldName, req.getNewValue());
         String oldValue = switch (fieldName) {
             case "userNo" -> user.getUserNo();
             case "realName" -> user.getRealName();
@@ -105,10 +110,15 @@ public class UserService {
 
     public PageResult<ChangeRequestResponse> listMyChangeRequests(UUID userId, int page, int pageSize) {
         Page<UserChangeRequest> pg = changeRequestRepository.findByUserIdOrderByCreatedAtDesc(
-                userId, PageRequest.of(page - 1, pageSize));
+                userId, com.libseat.common.Pages.of(page, pageSize));
         return PageResult.of(
                 pg.getContent().stream().map(UserService::toChangeRequest).toList(),
                 pg.getTotalElements(), page, pageSize);
+    }
+
+    static void validateFieldValue(String field, String value) {
+        int max = switch (field) { case "userNo" -> 20; case "realName" -> 50; case "department" -> 100; default -> 0; };
+        if (value == null || value.isBlank() || value.length() > max) throw new BusinessException(ErrorCode.PARAM_INVALID, "字段长度或内容不合法");
     }
 
     private String generateSecureToken() {

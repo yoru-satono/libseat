@@ -22,8 +22,9 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
-public class WaitlistService {
+public class WaitlistService extends com.libseat.common.BusinessTime {
 
     private final WaitlistRepository waitlistRepository;
     private final SeatRepository seatRepository;
@@ -43,15 +44,9 @@ public class WaitlistService {
         LocalTime startTime = req.getStartTime();
         LocalTime endTime = req.getEndTime();
 
-        if (!date.isAfter(LocalDate.now().minusDays(1))) {
-            // 过去的日期不受理（允许今天）
-            if (date.isBefore(LocalDate.now())) {
-                throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "不能对过去的日期加入等待队列");
-            }
-        }
-        if (!startTime.isBefore(endTime)) {
-            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "开始时间必须早于结束时间");
-        }
+        if (locks != null) locks.acquire(userId, seat.getId());
+        checkUserCanReserve(user);
+        reservationService.validateSlot(user, seat, date, startTime, endTime, true);
 
         boolean alreadyWaiting = waitlistRepository
                 .existsByUserIdAndSeatIdAndDateAndStartTimeAndEndTimeAndStatusIn(
@@ -68,8 +63,8 @@ public class WaitlistService {
         w.setStartTime(startTime);
         w.setEndTime(endTime);
         w.setStatus(WaitlistStatus.WAITING);
-        w.setExpiresAt(LocalDateTime.of(date, startTime)
-                .atOffset(OffsetDateTime.now().getOffset()));
+        w.setExpiresAt(LocalDateTime.of(date, endTime).minusMinutes(reservationService.rulesFor(seat.getLibrary().getId()).getSingleMinMinutes())
+                .atOffset(timestamp().getOffset()));
         waitlistRepository.save(w);
 
         return toResponse(w);
@@ -77,7 +72,7 @@ public class WaitlistService {
 
     public PageResult<WaitlistResponse> listMyWaitlist(
             UUID userId, WaitlistStatus status, int page, int pageSize) {
-        PageRequest pageable = PageRequest.of(page - 1, pageSize);
+        PageRequest pageable = com.libseat.common.Pages.of(page, pageSize);
         Page<Waitlist> pg = status != null
                 ? waitlistRepository.findByUserIdAndStatusOrderByCreatedAtDesc(userId, status, pageable)
                 : waitlistRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
@@ -93,6 +88,7 @@ public class WaitlistService {
         if (!w.getUser().getId().equals(userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
+        if (locks != null) { locks.acquire(userId, w.getSeat().getId()); locks.refresh(w); }
         if (!EnumSet.of(WaitlistStatus.WAITING, WaitlistStatus.NOTIFIED).contains(w.getStatus())) {
             throw new BusinessException(ErrorCode.WAITLIST_NOT_CANCELLABLE);
         }
@@ -105,34 +101,75 @@ public class WaitlistService {
      */
     @Transactional
     public void notifyNextInQueue(UUID seatId, LocalDate date, LocalTime startTime, LocalTime endTime) {
-        List<Waitlist> queue = waitlistRepository.findWaitingQueue(seatId, date, startTime, endTime);
-        if (queue.isEmpty()) return;
+        seatRepository.lockById(seatId);
+        var queue = waitlistRepository.findWaitingQueue(seatId, date, startTime, endTime);
+        var notified = waitlistRepository.findBySeatIdAndDateAndStatusIn(seatId, date, EnumSet.of(WaitlistStatus.NOTIFIED));
+        for (var existing : notified) {
+            if (existing.getExpiresAt().isAfter(timestamp()) && existing.getOfferedStartTime() != null
+                && existing.getOfferedStartTime().isBefore(endTime) && existing.getOfferedEndTime().isAfter(startTime)) return;
+        }
+        for (var first : queue) {
+            try { checkUserCanReserve(first.getUser()); } catch (BusinessException e) { first.setStatus(WaitlistStatus.EXPIRED); continue; }
+            var seat = first.getSeat();
+            int min = reservationService.rulesFor(seat.getLibrary().getId()).getSingleMinMinutes();
+            LocalDateTime from = LocalDateTime.of(date, first.getStartTime().isAfter(startTime) ? first.getStartTime() : startTime);
+            var earliest = com.libseat.common.BusinessTime.ceilMinute(now());
+            if (from.isBefore(earliest)) from = earliest;
+            LocalTime until = first.getEndTime().isBefore(endTime) ? first.getEndTime() : endTime;
+            var stop = LocalDateTime.of(date, until);
+            // Find the earliest genuinely free continuous portion, including overlapping releases.
+            var conflicts = reservationService.conflicts(seatId, date, first.getStartTime(), until).stream()
+                .sorted(java.util.Comparator.comparing(Reservation::getStartTime)).toList();
+            LocalDateTime offerEnd = stop;
+            for (var r : conflicts) {
+                var rs = LocalDateTime.of(date, r.getStartTime()); var re = LocalDateTime.of(date, r.getEndTime());
+                if (!re.isAfter(from)) continue;
+                if (java.time.Duration.between(from, rs).toMinutes() >= min) { offerEnd = rs.isBefore(stop) ? rs : stop; break; }
+                if (re.isAfter(from)) from = re;
+            }
+            if (java.time.Duration.between(from, offerEnd).toMinutes() < min) continue;
+            first.setStatus(WaitlistStatus.NOTIFIED); first.setNotifiedAt(timestamp());
+            first.setOfferedStartTime(from.toLocalTime()); first.setOfferedEndTime(offerEnd.toLocalTime());
+            var deadline = offerEnd.minusMinutes(min).atZone(clock.getZone()).toOffsetDateTime();
+            if (!deadline.isAfter(timestamp())) { first.setStatus(WaitlistStatus.WAITING); first.setNotifiedAt(null); first.setOfferedStartTime(null); first.setOfferedEndTime(null); continue; }
+            first.setExpiresAt(timestamp().plusMinutes(5).isBefore(deadline) ? timestamp().plusMinutes(5) : deadline);
+            Notification notif = new Notification(); notif.setUser(first.getUser()); notif.setType(NotificationType.WAITLIST_AVAILABLE);
+            notif.setTitle("等待的座位已可预约");
+            notif.setContent(String.format("座位 %s（%s %s–%s）可预约。请在 5 分钟内确认，不保留座位，以提交成功为准。", seat.getSeatNo(), date, from.toLocalTime(), offerEnd.toLocalTime()));
+            notif.setRelatedId(first.getId()); notificationRepository.save(notif); return;
+        }
+    }
 
-        Waitlist first = queue.get(0);
-        first.setStatus(WaitlistStatus.NOTIFIED);
-        first.setNotifiedAt(OffsetDateTime.now());
+    @org.springframework.beans.factory.annotation.Autowired @org.springframework.context.annotation.Lazy
+    private ReservationService reservationService;
+    @org.springframework.beans.factory.annotation.Autowired private com.libseat.common.BookingLocks locks;
 
-        Seat seat = first.getSeat();
-        Notification notif = new Notification();
-        notif.setUser(first.getUser());
-        notif.setType(NotificationType.WAITLIST_AVAILABLE);
-        notif.setTitle("等待的座位已可预约");
-        notif.setContent(String.format("您等待的座位 %s（%s %s %s–%s）现已可预约，请尽快完成预约。",
-                seat.getSeatNo(), seat.getLibrary().getName(), date, startTime, endTime));
-        notif.setRelatedId(first.getId());
-        notificationRepository.save(notif);
+    @Transactional
+    public com.libseat.dto.reservation.ReservationResponse convert(UUID userId, UUID id) {
+        var w = waitlistRepository.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        if (!w.getUser().getId().equals(userId)) throw new BusinessException(ErrorCode.FORBIDDEN);
+        if (locks != null) { locks.acquire(userId, w.getSeat().getId()); locks.refresh(w); }
+        if (w.getStatus() != WaitlistStatus.NOTIFIED || !w.getExpiresAt().isAfter(timestamp())) throw new BusinessException(ErrorCode.PARAM_INVALID, "候补通知已失效");
+        var start = LocalDateTime.of(w.getDate(), w.getOfferedStartTime());
+        var earliest = com.libseat.common.BusinessTime.ceilMinute(now()); if (earliest.isAfter(start)) start = earliest;
+        var req = new com.libseat.dto.reservation.CreateReservationRequest(); req.setSeatId(w.getSeat().getId()); req.setDate(w.getDate());
+        req.setStartTime(start.toLocalTime()); req.setEndTime(w.getOfferedEndTime());
+        var result = reservationService.createReservation(userId, req); w.setStatus(WaitlistStatus.CONVERTED); return result;
+    }
+
+    @Transactional
+    public void expire(UUID id) {
+        var snapshot = waitlistRepository.findById(id).orElse(null); if (snapshot == null) return;
+        seatRepository.lockById(snapshot.getSeat().getId());
+        var w = waitlistRepository.lockById(id).orElseThrow();
+        if (locks != null) locks.refresh(w);
+        if (!EnumSet.of(WaitlistStatus.WAITING, WaitlistStatus.NOTIFIED).contains(w.getStatus()) || w.getExpiresAt().isAfter(timestamp())) return;
+        w.setStatus(WaitlistStatus.EXPIRED); waitlistRepository.flush();
+        notifyNextInQueue(w.getSeat().getId(), w.getDate(), w.getOfferedStartTime() == null ? w.getStartTime() : w.getOfferedStartTime(), w.getOfferedEndTime() == null ? w.getEndTime() : w.getOfferedEndTime());
     }
 
     private void checkUserCanReserve(User user) {
-        if (user.getStatus() == UserStatus.INACTIVE) {
-            throw new BusinessException(ErrorCode.ACCOUNT_INACTIVE);
-        }
-        if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new BusinessException(ErrorCode.ACCOUNT_SUSPENDED);
-        }
-        if (user.getSuspendedUntil() != null && user.getSuspendedUntil().isAfter(OffsetDateTime.now())) {
-            throw new BusinessException(ErrorCode.ACCOUNT_SUSPENDED);
-        }
+        com.libseat.common.AccountPolicy.reserve(user, timestamp());
     }
 
     private static WaitlistResponse toResponse(Waitlist w) {
@@ -140,6 +177,6 @@ public class WaitlistService {
         return new WaitlistResponse(
                 w.getId(), seat.getId(), seat.getSeatNo(), seat.getLibrary().getName(),
                 seat.getFloor(), seat.getArea(), w.getDate(), w.getStartTime(), w.getEndTime(),
-                w.getStatus(), w.getNotifiedAt(), w.getExpiresAt(), w.getCreatedAt());
+                w.getStatus(), w.getNotifiedAt(), w.getExpiresAt(), w.getCreatedAt(), w.getOfferedStartTime(), w.getOfferedEndTime());
     }
 }

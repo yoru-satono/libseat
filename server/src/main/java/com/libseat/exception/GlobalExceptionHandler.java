@@ -63,6 +63,15 @@ public class GlobalExceptionHandler {
         return Result.fail(ErrorCode.RESOURCE_NOT_FOUND);
     }
 
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public Result<?> handleIntegrity(org.springframework.dao.DataIntegrityViolationException e) {
+        if (e.getMostSpecificCause().getMessage().contains("seat_no")) return Result.fail(ErrorCode.SEAT_NO_DUPLICATE);
+        return Result.fail(ErrorCode.PARAM_INVALID, "数据重复或仍被其他记录引用，无法完成操作");
+    }
+    @ExceptionHandler({java.time.DateTimeException.class, IllegalArgumentException.class, org.springframework.web.HttpRequestMethodNotSupportedException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
+    public Result<?> handleBadRequest(Exception e) { return Result.fail(ErrorCode.PARAM_FORMAT_ERROR); }
+
     /** 兜底：记录完整堆栈，返回服务端错误，不向客户端泄露内部信息 */
     @ExceptionHandler(Exception.class)
     public Result<?> handleException(Exception e) {

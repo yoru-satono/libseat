@@ -44,6 +44,7 @@ class ReservationServiceTest {
 
     @BeforeEach
     void setUp() {
+        org.springframework.test.util.ReflectionTestUtils.setField(reservationService, "clock", java.time.Clock.fixed(java.time.LocalDate.now().atTime(8, 0).atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant(), java.time.ZoneId.of("Asia/Shanghai")));
         userId = UUID.randomUUID();
         seatId = UUID.randomUUID();
         reservationId = UUID.randomUUID();
@@ -80,12 +81,12 @@ class ReservationServiceTest {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(seatRepository.findById(seatId)).thenReturn(Optional.of(seat));
         when(systemRulesRepository.findByLibraryId(any())).thenReturn(Optional.of(rules));
-        when(reservationRepository.findByUserIdAndDate(userId, LocalDate.now())).thenReturn(List.of());
+        when(reservationRepository.findByUserIdAndDate(userId, reservationService.today())).thenReturn(List.of());
         when(reservationRepository.findConflicting(any(), any(), any(), any(), any())).thenReturn(List.of());
         when(reservationRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         CreateReservationRequest req = new CreateReservationRequest();
-        req.setSeatId(seatId); req.setDate(LocalDate.now());
+        req.setSeatId(seatId); req.setDate(reservationService.today());
         req.setStartTime(LocalTime.of(9, 0)); req.setEndTime(LocalTime.of(11, 0));
 
         ReservationResponse resp = reservationService.createReservation(userId, req);
@@ -100,14 +101,14 @@ class ReservationServiceTest {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(seatRepository.findById(seatId)).thenReturn(Optional.of(seat));
         when(systemRulesRepository.findByLibraryId(any())).thenReturn(Optional.of(rules));
-        when(reservationRepository.findByUserIdAndDate(userId, LocalDate.now())).thenReturn(List.of());
+        when(reservationRepository.findByUserIdAndDate(userId, reservationService.today())).thenReturn(List.of());
 
         Reservation existing = new Reservation();
         when(reservationRepository.findConflicting(any(), any(), any(), any(), any()))
                 .thenReturn(List.of(existing));
 
         CreateReservationRequest req = new CreateReservationRequest();
-        req.setSeatId(seatId); req.setDate(LocalDate.now());
+        req.setSeatId(seatId); req.setDate(reservationService.today());
         req.setStartTime(LocalTime.of(9, 0)); req.setEndTime(LocalTime.of(11, 0));
 
         assertThatThrownBy(() -> reservationService.createReservation(userId, req))
@@ -124,12 +125,13 @@ class ReservationServiceTest {
         // 已预约 7 小时（420 分钟），再预约 2 小时超出每日 8 小时上限
         Reservation existing = new Reservation();
         existing.setStatus(ReservationStatus.ACTIVE);
+        existing.setDate(reservationService.today());
         existing.setStartTime(LocalTime.of(7, 0)); existing.setEndTime(LocalTime.of(14, 0));
-        when(reservationRepository.findByUserIdAndDate(userId, LocalDate.now()))
+        when(reservationRepository.findByUserIdAndDate(userId, reservationService.today()))
                 .thenReturn(List.of(existing));
 
         CreateReservationRequest req = new CreateReservationRequest();
-        req.setSeatId(seatId); req.setDate(LocalDate.now());
+        req.setSeatId(seatId); req.setDate(reservationService.today());
         req.setStartTime(LocalTime.of(15, 0)); req.setEndTime(LocalTime.of(17, 0));
 
         assertThatThrownBy(() -> reservationService.createReservation(userId, req))
@@ -144,7 +146,7 @@ class ReservationServiceTest {
         when(systemRulesRepository.findByLibraryId(any())).thenReturn(Optional.of(rules));
 
         CreateReservationRequest req = new CreateReservationRequest();
-        req.setSeatId(seatId); req.setDate(LocalDate.now());
+        req.setSeatId(seatId); req.setDate(reservationService.today());
         req.setStartTime(LocalTime.of(9, 0)); req.setEndTime(LocalTime.of(9, 15)); // 15 min < 30
 
         assertThatThrownBy(() -> reservationService.createReservation(userId, req))
@@ -159,8 +161,8 @@ class ReservationServiceTest {
         when(systemRulesRepository.findByLibraryId(any())).thenReturn(Optional.of(rules));
 
         CreateReservationRequest req = new CreateReservationRequest();
-        req.setSeatId(seatId); req.setDate(LocalDate.now());
-        req.setStartTime(LocalTime.of(6, 0)); req.setEndTime(LocalTime.of(8, 0)); // 开始时间 < 7:00
+        req.setSeatId(seatId); req.setDate(reservationService.today());
+        req.setDate(reservationService.today().plusDays(1)); req.setStartTime(LocalTime.of(6, 0)); req.setEndTime(LocalTime.of(8, 0)); // 开始时间 < 7:00
 
         assertThatThrownBy(() -> reservationService.createReservation(userId, req))
                 .isInstanceOf(BusinessException.class)
@@ -171,7 +173,7 @@ class ReservationServiceTest {
 
     @Test
     void cancelReservation_success() {
-        Reservation r = activeReservation(LocalDate.now().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0));
+        Reservation r = activeReservation(reservationService.today().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0));
         when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(r));
 
         reservationService.cancelReservation(userId, reservationId, null);
@@ -182,7 +184,7 @@ class ReservationServiceTest {
 
     @Test
     void cancelReservation_withReason_savesCancelReason() {
-        Reservation r = activeReservation(LocalDate.now().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0));
+        Reservation r = activeReservation(reservationService.today().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0));
         when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(r));
 
         CancelReservationRequest req = new CancelReservationRequest();
@@ -195,7 +197,7 @@ class ReservationServiceTest {
     @Test
     void cancelReservation_alreadyStarted_throws() {
         // 昨天的预约：时间已远超开始前30分钟
-        Reservation r = activeReservation(LocalDate.now().minusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0));
+        Reservation r = activeReservation(reservationService.today().minusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0));
         when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(r));
 
         assertThatThrownBy(() -> reservationService.cancelReservation(userId, reservationId, null))
@@ -206,8 +208,8 @@ class ReservationServiceTest {
     @Test
     void cancelReservation_withinThirtyMinutes_throws() {
         // 今天、10分钟后开始：在30分钟截止窗口内
-        LocalTime start = LocalTime.now().plusMinutes(10).withSecond(0).withNano(0);
-        Reservation r = activeReservation(LocalDate.now(), start, start.plusHours(2));
+        LocalTime start = reservationService.now().toLocalTime().plusMinutes(10).withSecond(0).withNano(0);
+        Reservation r = activeReservation(reservationService.today(), start, start.plusHours(2));
         when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(r));
 
         assertThatThrownBy(() -> reservationService.cancelReservation(userId, reservationId, null))
@@ -217,7 +219,7 @@ class ReservationServiceTest {
 
     @Test
     void cancelReservation_notActive_throws() {
-        Reservation r = activeReservation(LocalDate.now().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0));
+        Reservation r = activeReservation(reservationService.today().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0));
         r.setStatus(ReservationStatus.CANCELLED);
         when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(r));
 
@@ -228,7 +230,7 @@ class ReservationServiceTest {
 
     @Test
     void cancelReservation_wrongUser_throws() {
-        Reservation r = activeReservation(LocalDate.now().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0));
+        Reservation r = activeReservation(reservationService.today().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0));
         r.getUser().setId(UUID.randomUUID()); // 不同 userId
         when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(r));
 
@@ -242,8 +244,8 @@ class ReservationServiceTest {
     @Test
     void checkIn_success() {
         // Use now as start time so the check-in window (start-10min to start+15min) always includes now
-        LocalTime start = LocalTime.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
-        Reservation r = activeReservation(LocalDate.now(), start, start.plusHours(1));
+        LocalTime start = reservationService.now().toLocalTime().truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        Reservation r = activeReservation(reservationService.today(), start, start.plusHours(1));
         when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(r));
         when(systemRulesRepository.findByLibraryId(any())).thenReturn(Optional.of(rules));
 
@@ -256,7 +258,7 @@ class ReservationServiceTest {
 
     @Test
     void checkIn_wrongQrToken_throws() {
-        Reservation r = activeReservation(LocalDate.now(), LocalTime.now().minusMinutes(5), LocalTime.now().plusHours(1));
+        Reservation r = activeReservation(reservationService.today(), reservationService.now().toLocalTime().minusMinutes(5), reservationService.now().toLocalTime().plusHours(1));
         when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(r));
 
         CheckInRequest req = new CheckInRequest(); req.setQrToken("wrong");
@@ -268,7 +270,7 @@ class ReservationServiceTest {
     @Test
     void checkIn_outsideWindow_throws() {
         // 预约开始时间 1 小时后，还未到签到窗口
-        Reservation r = activeReservation(LocalDate.now(), LocalTime.now().plusHours(1), LocalTime.now().plusHours(3));
+        Reservation r = activeReservation(reservationService.today(), reservationService.now().toLocalTime().plusHours(1), reservationService.now().toLocalTime().plusHours(3));
         when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(r));
         when(systemRulesRepository.findByLibraryId(any())).thenReturn(Optional.of(rules));
 
@@ -282,12 +284,13 @@ class ReservationServiceTest {
 
     @Test
     void renew_success() {
-        LocalTime end = LocalTime.now().plusMinutes(10); // 还有 10 分钟结束，在续约窗口内
-        Reservation r = checkedInReservation(LocalDate.now(), LocalTime.now().minusHours(1), end);
+        LocalTime end = reservationService.now().toLocalTime().plusMinutes(10).withSecond(0).withNano(0); // 还有 10 分钟结束，在续约窗口内
+        Reservation r = checkedInReservation(reservationService.today(), reservationService.now().toLocalTime().minusHours(1), end);
         when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(r));
         when(reservationRepository.findConflicting(any(), any(), any(), any(), any())).thenReturn(List.of());
         when(reservationRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
+        when(systemRulesRepository.findByLibraryId(any())).thenReturn(Optional.of(rules));
         RenewRequest req = new RenewRequest(); req.setNewEndTime(end.plusHours(1));
         ReservationResponse resp = reservationService.renew(userId, reservationId, req);
 
@@ -297,8 +300,8 @@ class ReservationServiceTest {
     @Test
     void renew_outsideWindow_throws() {
         // 距结束还有 30 分钟，不在续约窗口（< 15 分钟前）
-        LocalTime end = LocalTime.now().plusMinutes(30);
-        Reservation r = activeReservation(LocalDate.now(), LocalTime.now().minusHours(1), end);
+        LocalTime end = reservationService.now().toLocalTime().plusMinutes(30);
+        Reservation r = activeReservation(reservationService.today(), reservationService.now().toLocalTime().minusHours(1), end);
         when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(r));
 
         RenewRequest req = new RenewRequest(); req.setNewEndTime(end.plusHours(1));
@@ -320,7 +323,7 @@ class ReservationServiceTest {
     private Reservation checkedInReservation(LocalDate date, LocalTime start, LocalTime end) {
         Reservation r = activeReservation(date, start, end);
         r.setStatus(ReservationStatus.CHECKED_IN);
-        r.setCheckinAt(OffsetDateTime.now());
+        r.setCheckinAt(reservationService.timestamp());
         return r;
     }
 }

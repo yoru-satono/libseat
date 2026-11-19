@@ -32,16 +32,33 @@ public class AdminController {
     private final AdminService adminService;
     private final LibraryService libraryService;
     private final ExcelExportService excelExportService;
+    private final com.libseat.service.SeatService seatService;
+
+    @GetMapping("/seats")
+    public Result<com.libseat.dto.PageResult<com.libseat.dto.seat.SeatResponse>> seats(
+        @RequestParam(required=false) UUID libraryId, @RequestParam(required=false) com.libseat.entity.SeatStatus status,
+        @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int pageSize) {
+        return Result.success(seatService.listSeats(libraryId, null, null, null, null, null, null, null, null, false, true, status, page, pageSize));
+    }
+    @GetMapping("/seats/{id}/qr-token")
+    public Result<java.util.Map<String,String>> qrToken(@PathVariable UUID id) { return Result.success(java.util.Map.of("qrToken", seatService.qrToken(id))); }
+    @GetMapping("/libraries/{id}/system-rules")
+    public Result<SystemRulesResponse> libraryRules(@PathVariable UUID id) { return Result.success(adminService.getLibraryRules(id)); }
+    @PutMapping("/libraries/{id}/system-rules")
+    public Result<SystemRulesResponse> libraryRules(@AuthenticationPrincipal User user, @PathVariable UUID id, @Valid @RequestBody UpdateSystemRulesRequest req) { return Result.success(adminService.updateRules(user.getId(), id, req)); }
+    @DeleteMapping("/libraries/{id}/system-rules")
+    public Result<Void> deleteLibraryRules(@AuthenticationPrincipal User user, @PathVariable UUID id) { adminService.deleteLibraryRules(user.getId(), id); return Result.success(); }
 
     // ── 用户管理 ───────────────────────────────────────────────────────────
 
     @GetMapping("/users")
     public Result<PageResult<AdminUserResponse>> listUsers(
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) UserRole role,
             @RequestParam(required = false) UserStatus status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
-        return Result.success(adminService.listUsers(role, status, page, pageSize));
+        return Result.success(keyword == null || keyword.isBlank() ? adminService.listUsers(role, status, page, pageSize) : adminService.listUsers(role, status, keyword, page, pageSize));
     }
 
     @GetMapping("/users/{userId}")
@@ -102,7 +119,7 @@ public class AdminController {
     }
 
     @PatchMapping("/change-requests/{requestId}")
-    public Result<ChangeRequestResponse> handleChangeRequest(
+    public Result<AdminChangeRequestResponse> handleChangeRequest(
             @AuthenticationPrincipal User currentUser,
             @PathVariable UUID requestId,
             @Valid @RequestBody HandleChangeRequestRequest req) {
@@ -158,11 +175,19 @@ public class AdminController {
             @RequestParam(required = false) UUID adminId,
             @RequestParam(required = false) String targetType,
             @RequestParam(required = false) String targetId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) java.time.OffsetDateTime dateFrom,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) java.time.OffsetDateTime dateTo,
+            @RequestParam(required = false) String dateFrom,
+            @RequestParam(required = false) String dateTo,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         return Result.success(adminService.listAuditLogs(
-                adminId, targetType, targetId, dateFrom, dateTo, page, pageSize));
+                adminId, targetType == null ? null : targetType.toLowerCase(java.util.Locale.ROOT), targetId, auditDate(dateFrom, false), auditDate(dateTo, true), page, pageSize));
+    }
+    private static java.time.OffsetDateTime auditDate(String value, boolean end) {
+        if (value == null) return null;
+        if (value.length() == 10) {
+            var date = java.time.LocalDate.parse(value);
+            return (end ? date.plusDays(1).atStartOfDay().minusNanos(1) : date.atStartOfDay()).atZone(java.time.ZoneId.of("Asia/Shanghai")).toOffsetDateTime();
+        }
+        return java.time.OffsetDateTime.parse(value);
     }
 }

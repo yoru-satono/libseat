@@ -21,6 +21,7 @@ public class LibraryService {
 
     private final LibraryRepository libraryRepository;
     private final SeatRepository seatRepository;
+    @org.springframework.beans.factory.annotation.Autowired private com.libseat.repository.SystemRulesRepository rules;
 
     public List<LibraryResponse> listLibraries() {
         return libraryRepository.findAll().stream()
@@ -64,6 +65,7 @@ public class LibraryService {
         if (seatRepository.existsByLibraryId(id)) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "该图书馆下仍有座位，无法删除");
         }
+        if (rules.findByLibraryId(id).isPresent()) throw new BusinessException(ErrorCode.PARAM_INVALID, "请先移除图书馆级规则");
         libraryRepository.delete(lib);
     }
 

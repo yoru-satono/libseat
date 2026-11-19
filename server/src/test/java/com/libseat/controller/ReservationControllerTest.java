@@ -97,6 +97,14 @@ class ReservationControllerTest extends ControllerTestBase {
     }
 
     @Test
+    void checkoutRouteRequiresLoginAndReturnsUpdatedReservation() throws Exception {
+        UUID id = UUID.randomUUID(); when(reservationService.checkout(TEST_USER_ID, id)).thenReturn(reservationResp());
+        mockMvc.perform(post("/v1/reservations/{id}/checkout", id).with(authentication(userAuth())))
+            .andExpect(jsonPath("$.code").value("00000")).andExpect(jsonPath("$.data.seatNo").value("3F-001"));
+        mockMvc.perform(post("/v1/reservations/{id}/checkout", id)).andExpect(jsonPath("$.code").value("A0100"));
+    }
+
+    @Test
     void export_authenticated_returnsExcelFile() throws Exception {
         when(reservationService.listMyReservationsForExport(any(), any(), any(), any()))
                 .thenReturn(List.of());

@@ -26,13 +26,13 @@ public class ExcelExportService {
     private static final String[] USER_HEADERS = {
             "序号", "图书馆", "座位号", "楼层", "区域",
             "预约日期", "开始时间", "结束时间", "时长（分钟）", "状态",
-            "签到时间", "取消时间", "取消原因", "创建时间"
+            "签到时间", "取消时间", "取消原因", "创建时间", "完成时间"
     };
 
     private static final String[] ADMIN_HEADERS = {
             "序号", "学号/工号", "姓名", "图书馆", "座位号", "楼层", "区域",
             "预约日期", "开始时间", "结束时间", "时长（分钟）", "状态",
-            "签到时间", "取消时间", "取消原因", "创建时间"
+            "签到时间", "取消时间", "取消原因", "创建时间", "完成时间"
     };
 
     public byte[] exportReservations(List<ReservationResponse> rows) {
@@ -60,7 +60,8 @@ public class ExcelExportService {
                 cell(row, col++, formatDateTime(r.checkinAt()));
                 cell(row, col++, formatDateTime(r.cancelledAt()));
                 cell(row, col++, r.cancelReason() != null ? r.cancelReason() : "");
-                cell(row, col,   formatDateTime(r.createdAt()));
+                cell(row, col++, formatDateTime(r.createdAt()));
+                cell(row, col, formatDateTime(r.completedAt()));
                 rowIdx++;
             }
 
@@ -97,8 +98,9 @@ public class ExcelExportService {
                 cell(row, col++, translateStatus(r.status()));
                 cell(row, col++, formatDateTime(r.checkinAt()));
                 cell(row, col++, formatDateTime(r.cancelledAt()));
-                cell(row, col++, "");
-                cell(row, col,   formatDateTime(r.createdAt()));
+                cell(row, col++, r.cancelReason() != null ? r.cancelReason() : "");
+                cell(row, col++, formatDateTime(r.createdAt()));
+                cell(row, col, formatDateTime(r.completedAt()));
                 rowIdx++;
             }
 

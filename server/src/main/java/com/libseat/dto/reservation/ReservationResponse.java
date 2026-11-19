@@ -22,5 +22,23 @@ public record ReservationResponse(
         OffsetDateTime checkinAt,
         OffsetDateTime cancelledAt,
         String cancelReason,
-        OffsetDateTime createdAt
-) {}
+        OffsetDateTime createdAt,
+        OffsetDateTime completedAt, UUID parentId, boolean canCancel, boolean canCheckin, boolean canRenew, boolean canCheckout
+) {
+    public ReservationResponse(UUID id,
+        UUID seatId,
+        String seatNo,
+        String libraryName,
+        short floor,
+        SeatArea area,
+        LocalDate date,
+        LocalTime startTime,
+        LocalTime endTime,
+        ReservationStatus status,
+        OffsetDateTime checkinAt,
+        OffsetDateTime cancelledAt,
+        String cancelReason,
+        OffsetDateTime createdAt) {
+        this(id, seatId, seatNo, libraryName, floor, area, date, startTime, endTime, status, checkinAt, cancelledAt, cancelReason, createdAt, null, null, false, false, false, false);
+    }
+}

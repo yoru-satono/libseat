@@ -21,8 +21,11 @@ import java.util.Base64;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
-public class AuthService {
+public class AuthService extends com.libseat.common.BusinessTime {
+
+    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager em;
 
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final int LOCK_MINUTES = 30;
@@ -62,7 +65,7 @@ public class AuthService {
         et.setUser(user);
         et.setToken(token);
         et.setType(TokenType.ACTIVATION);
-        et.setExpiresAt(OffsetDateTime.now().plusHours(tokenExpiryHours));
+        et.setExpiresAt(timestamp().plusHours(tokenExpiryHours));
         emailTokenRepository.save(et);
 
         emailService.sendActivation(user.getEmail(), user.getRealName(), token);
@@ -74,13 +77,13 @@ public class AuthService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.TOKEN_INVALID));
         validateEmailToken(et, TokenType.ACTIVATION);
 
-        et.setUsedAt(OffsetDateTime.now());
+        et.setUsedAt(timestamp());
         User user = et.getUser();
         user.setStatus(UserStatus.ACTIVE);
-        user.setEmailVerifiedAt(OffsetDateTime.now());
+        user.setEmailVerifiedAt(timestamp());
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public TokenPairResponse login(LoginRequest req) {
         User user = userRepository.findByUserNo(req.getUserNo())
                 .orElseThrow(() -> new BusinessException(ErrorCode.WRONG_CREDENTIALS));
@@ -88,13 +91,10 @@ public class AuthService {
         if (user.getStatus() == UserStatus.INACTIVE) {
             throw new BusinessException(ErrorCode.ACCOUNT_INACTIVE);
         }
-        if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new BusinessException(ErrorCode.ACCOUNT_SUSPENDED);
-        }
         if (user.getStatus() == UserStatus.LOCKED) {
             throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
         }
-        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(OffsetDateTime.now())) {
+        if (user.getLockedUntil() != null && user.getLockedUntil().isAfter(timestamp())) {
             throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
         }
 
@@ -102,7 +102,7 @@ public class AuthService {
             short failed = (short) (user.getFailedLoginCount() + 1);
             user.setFailedLoginCount(failed);
             if (failed >= MAX_FAILED_ATTEMPTS) {
-                user.setLockedUntil(OffsetDateTime.now().plusMinutes(LOCK_MINUTES));
+                user.setLockedUntil(timestamp().plusMinutes(LOCK_MINUTES));
                 user.setFailedLoginCount((short) 0);
                 Notification notif = new Notification();
                 notif.setUser(user);
@@ -117,7 +117,7 @@ public class AuthService {
 
         user.setFailedLoginCount((short) 0);
         user.setLockedUntil(null);
-        user.setLastLoginAt(OffsetDateTime.now());
+        user.setLastLoginAt(timestamp());
 
         return buildTokenPair(user);
     }
@@ -126,7 +126,7 @@ public class AuthService {
         Claims claims;
         try {
             claims = jwtService.parse(req.getRefreshToken());
-        } catch (JwtException e) {
+        } catch (JwtException | IllegalArgumentException e) {
             throw new BusinessException(ErrorCode.TOKEN_INVALID);
         }
         if (!"refresh".equals(claims.get("tokenType", String.class))) {
@@ -137,6 +137,8 @@ public class AuthService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.TOKEN_INVALID));
 
+        var error = com.libseat.common.AccountPolicy.loginError(user, timestamp());
+        if (error != null) throw new BusinessException(error);
         return buildTokenPair(user);
     }
 
@@ -148,7 +150,7 @@ public class AuthService {
             et.setUser(user);
             et.setToken(token);
             et.setType(TokenType.PASSWORD_RESET);
-            et.setExpiresAt(OffsetDateTime.now().plusHours(tokenExpiryHours));
+            et.setExpiresAt(timestamp().plusHours(tokenExpiryHours));
             emailTokenRepository.save(et);
             emailService.sendPasswordReset(user.getEmail(), user.getRealName(), token);
         });
@@ -160,7 +162,7 @@ public class AuthService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.TOKEN_INVALID));
         validateEmailToken(et, TokenType.PASSWORD_RESET);
 
-        et.setUsedAt(OffsetDateTime.now());
+        et.setUsedAt(timestamp());
         et.getUser().setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
     }
 
@@ -171,12 +173,17 @@ public class AuthService {
         validateEmailToken(et, TokenType.EMAIL_CHANGE);
 
         User user = et.getUser();
-        if (user.getPendingEmail() == null) {
+        userRepository.lockById(user.getId());
+        if (em != null) { em.refresh(user); em.refresh(et); }
+        validateEmailToken(et, TokenType.EMAIL_CHANGE);
+        if (et.getTargetEmail() == null || !et.getTargetEmail().equals(user.getPendingEmail())) {
             throw new BusinessException(ErrorCode.TOKEN_INVALID);
         }
 
-        et.setUsedAt(OffsetDateTime.now());
-        user.setEmail(user.getPendingEmail());
+        et.setUsedAt(timestamp());
+        if (userRepository.existsByEmail(et.getTargetEmail())) throw new BusinessException(ErrorCode.EMAIL_DUPLICATE);
+        user.setEmail(et.getTargetEmail());
+        user.setEmailVerifiedAt(timestamp());
         user.setPendingEmail(null);
     }
 
@@ -184,7 +191,7 @@ public class AuthService {
         if (et.getType() != expectedType || et.getUsedAt() != null) {
             throw new BusinessException(ErrorCode.TOKEN_INVALID);
         }
-        if (et.getExpiresAt().isBefore(OffsetDateTime.now())) {
+        if (et.getExpiresAt().isBefore(timestamp())) {
             throw new BusinessException(ErrorCode.TOKEN_EXPIRED);
         }
     }

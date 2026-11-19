@@ -20,6 +20,10 @@ public interface EmailTokenRepository extends JpaRepository<EmailToken, UUID> {
     Optional<EmailToken> findFirstByUserIdAndTypeAndUsedAtIsNullOrderByCreatedAtDesc(
             UUID userId, TokenType type);
 
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE EmailToken t SET t.usedAt = :now WHERE t.user.id = :userId AND t.type = :type AND t.usedAt IS NULL")
+    int invalidate(@Param("userId") UUID userId, @Param("type") TokenType type, @Param("now") OffsetDateTime now);
+
     /** 清理过期且未使用的令牌（定时任务调用） */
     @Transactional
     @Modifying

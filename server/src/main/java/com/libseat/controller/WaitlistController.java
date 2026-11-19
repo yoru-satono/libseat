@@ -38,6 +38,11 @@ public class WaitlistController {
                 currentUser.getId(), status, page, pageSize));
     }
 
+    @PostMapping("/{waitlistId}/convert")
+    public Result<com.libseat.dto.reservation.ReservationResponse> convert(@AuthenticationPrincipal User currentUser, @PathVariable UUID waitlistId) {
+        return Result.success(waitlistService.convert(currentUser.getId(), waitlistId));
+    }
+
     @DeleteMapping("/{id}")
     public Result<Void> cancel(
             @AuthenticationPrincipal User currentUser,

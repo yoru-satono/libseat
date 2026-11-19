@@ -21,29 +21,41 @@ import java.time.LocalTime;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class SeatService {
 
     private final SeatRepository seatRepository;
     private final LibraryRepository libraryRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired private com.libseat.repository.ReservationRepository reservations;
+    @org.springframework.beans.factory.annotation.Autowired private com.libseat.repository.WaitlistRepository waitlists;
+
     public PageResult<SeatResponse> listSeats(Short floor, SeatArea area,
                                               Boolean hasComputer, Boolean hasPower,
                                               LocalDate date, LocalTime startTime, LocalTime endTime,
                                               int page, int pageSize) {
-        Specification<Seat> spec = Specification
-                .where(SeatSpecifications.withStatus(SeatStatus.AVAILABLE))
-                .and(SeatSpecifications.withFloor(floor))
-                .and(SeatSpecifications.withArea(area))
-                .and(SeatSpecifications.hasComputer(hasComputer))
-                .and(SeatSpecifications.hasPower(hasPower))
-                .and(SeatSpecifications.availableAt(date, startTime, endTime));
-
-        Page<Seat> pg = seatRepository.findAll(spec, PageRequest.of(page - 1, pageSize, Sort.by("floor", "seatNo")));
-        return PageResult.of(
-                pg.getContent().stream().map(SeatService::toResponse).toList(),
-                pg.getTotalElements(), page, pageSize);
+        return listSeats(null, floor, area, hasComputer, hasPower, null, date, startTime, endTime, true, false, null, page, pageSize);
     }
+    public PageResult<SeatResponse> listSeats(UUID libraryId, Short floor, SeatArea area, Boolean computer, Boolean power, Boolean window,
+        LocalDate date, LocalTime start, LocalTime end, boolean availableOnly, boolean admin, SeatStatus status, int page, int size) {
+        int count = (date == null ? 0 : 1) + (start == null ? 0 : 1) + (end == null ? 0 : 1);
+        if (count != 0 && count != 3 || start != null && !start.isBefore(end)) throw new BusinessException(ErrorCode.PARAM_INVALID, "日期和完整时间段须同时提供");
+        Specification<Seat> spec = Specification.where(SeatSpecifications.withStatus(admin ? status : SeatStatus.AVAILABLE))
+            .and(SeatSpecifications.withFloor(floor)).and(SeatSpecifications.withArea(area))
+            .and(SeatSpecifications.hasComputer(computer)).and(SeatSpecifications.hasPower(power));
+        if (libraryId != null) spec = spec.and(SeatSpecifications.inLibrary(libraryId));
+        if (window != null) spec = spec.and((r,q,cb) -> cb.equal(r.get("hasWindow"), window));
+        if (availableOnly) spec = spec.and(SeatSpecifications.availableAt(date, start, end));
+        var pg = seatRepository.findAll(spec, com.libseat.common.Pages.of(page, size, Sort.by("floor", "seatNo")));
+        var rows = pg.getContent().stream().map(seat -> {
+            var r = toResponse(seat);
+            Boolean free = date == null ? null : reservations.findConflicting(seat.getId(), date, start, end, java.util.EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.COMPLETED)).isEmpty();
+            return new SeatResponse(r.id(), r.libraryId(), r.libraryName(), r.seatNo(), r.floor(), r.area(), r.hasComputer(), r.hasPower(), r.hasWindow(), r.status(), r.posX(), r.posY(), free);
+        }).toList();
+        return PageResult.of(rows, pg.getTotalElements(), page, size);
+    }
+    public String qrToken(UUID id) { return findSeat(id).getQrToken(); }
 
     public SeatResponse getSeat(UUID seatId) {
         return toResponse(findSeat(seatId));
@@ -65,14 +77,19 @@ public class SeatService {
         seat.setStatus(SeatStatus.AVAILABLE);
         seat.setPosX(req.getPosX());
         seat.setPosY(req.getPosY());
-        seatRepository.save(seat);
+        byte[] token = new byte[32]; new java.security.SecureRandom().nextBytes(token);
+        seat.setQrToken(java.util.HexFormat.of().formatHex(token));
+        if (seatRepository.existsByLibraryIdAndSeatNo(seat.getLibrary().getId(), seat.getSeatNo())) throw new BusinessException(ErrorCode.SEAT_NO_DUPLICATE);
+        seatRepository.saveAndFlush(seat);
 
         return toResponse(seat);
     }
 
     @Transactional
     public SeatResponse updateSeat(UUID seatId, UpdateSeatRequest req) {
+        seatRepository.lockById(seatId);
         Seat seat = findSeat(seatId);
+        if (req.getSeatNo() != null && !req.getSeatNo().equals(seat.getSeatNo()) && seatRepository.existsByLibraryIdAndSeatNo(seat.getLibrary().getId(), req.getSeatNo())) throw new BusinessException(ErrorCode.SEAT_NO_DUPLICATE);
 
         if (req.getSeatNo() != null) seat.setSeatNo(req.getSeatNo());
         if (req.getFloor() != null) seat.setFloor(req.getFloor());
@@ -90,6 +107,8 @@ public class SeatService {
     @Transactional
     public void deleteSeat(UUID seatId) {
         Seat seat = findSeat(seatId);
+        seatRepository.lockById(seatId);
+        if (reservations.existsBySeatId(seatId) || waitlists.existsBySeatId(seatId)) throw new BusinessException(ErrorCode.PARAM_INVALID, "座位存在预约或候补历史，请改为停用");
         seatRepository.delete(seat);
     }
 

@@ -56,6 +56,7 @@ services:
       MAIL_USERNAME: ""
       MAIL_PASSWORD: ""
       MAIL_FROM: noreply@libseat.local
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
 
   web:

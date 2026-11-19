@@ -94,7 +94,7 @@ class AdminServiceTest {
         HandleChangeRequestRequest req = new HandleChangeRequestRequest();
         req.setAction(ChangeRequestStatus.APPROVED);
 
-        ChangeRequestResponse resp = adminService.handleChangeRequest(cr.getId(), adminId, req);
+        var resp = adminService.handleChangeRequest(cr.getId(), adminId, req);
 
         assertThat(resp.status()).isEqualTo(ChangeRequestStatus.APPROVED);
         assertThat(user.getRealName()).isEqualTo("李四");

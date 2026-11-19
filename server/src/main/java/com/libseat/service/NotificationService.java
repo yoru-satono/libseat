@@ -16,14 +16,15 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
-public class NotificationService {
+public class NotificationService extends com.libseat.common.BusinessTime {
 
     private final NotificationRepository notificationRepository;
 
     public PageResult<NotificationResponse> listNotifications(
             UUID userId, Boolean isRead, int page, int pageSize) {
-        PageRequest pageable = PageRequest.of(page - 1, pageSize);
+        PageRequest pageable = com.libseat.common.Pages.of(page, pageSize);
         Page<Notification> pg = (isRead != null)
                 ? notificationRepository.findByUserIdAndIsReadOrderByCreatedAtDesc(userId, isRead, pageable)
                 : notificationRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
@@ -45,13 +46,13 @@ public class NotificationService {
         }
         if (!Boolean.TRUE.equals(n.getIsRead())) {
             n.setIsRead(true);
-            n.setReadAt(OffsetDateTime.now());
+            n.setReadAt(timestamp());
         }
     }
 
     @Transactional
     public void markAllRead(UUID userId) {
-        notificationRepository.markAllRead(userId, OffsetDateTime.now());
+        notificationRepository.markAllRead(userId, timestamp());
     }
 
     @Transactional

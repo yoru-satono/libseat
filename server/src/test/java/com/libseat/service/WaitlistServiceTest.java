@@ -32,6 +32,7 @@ class WaitlistServiceTest {
     @Mock SeatRepository seatRepository;
     @Mock UserRepository userRepository;
     @Mock NotificationRepository notificationRepository;
+    @Mock ReservationService reservationService;
     @InjectMocks WaitlistService waitlistService;
 
     private UUID userId, seatId, waitlistId;
@@ -40,6 +41,14 @@ class WaitlistServiceTest {
 
     @BeforeEach
     void setUp() {
+        org.springframework.test.util.ReflectionTestUtils.setField(waitlistService, "clock", java.time.Clock.fixed(java.time.LocalDate.now().atTime(8, 0).atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant(), java.time.ZoneId.of("Asia/Shanghai")));
+        lenient().when(reservationService.rulesFor(any())).thenReturn(new SystemRules());
+        lenient().doAnswer(i -> {
+            var date = i.getArgument(2, java.time.LocalDate.class); var start = i.getArgument(3, LocalTime.class); var end = i.getArgument(4, LocalTime.class);
+            if (date.isBefore(waitlistService.today()) || !start.isBefore(end)) throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR);
+            return null;
+        }).when(reservationService).validateSlot(any(), any(), any(), any(), any(), anyBoolean());
+        org.springframework.test.util.ReflectionTestUtils.setField(waitlistService, "reservationService", reservationService);
         userId     = UUID.randomUUID();
         seatId     = UUID.randomUUID();
         waitlistId = UUID.randomUUID();

@@ -51,6 +51,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             UUID userId = jwtService.extractUserId(token);
             if (SecurityContextHolder.getContext().getAuthentication() == null) {
                 userRepository.findById(userId).ifPresent(user -> {
+                    var accountError = com.libseat.common.AccountPolicy.loginError(user, java.time.OffsetDateTime.now(java.time.ZoneId.of("Asia/Shanghai")));
+                    if (accountError != null) { request.setAttribute(ATTR_JWT_ERROR, accountError); return; }
                     var auth = new UsernamePasswordAuthenticationToken(
                             user,
                             null,
@@ -61,7 +63,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         } catch (ExpiredJwtException e) {
             request.setAttribute(ATTR_JWT_ERROR, ErrorCode.TOKEN_EXPIRED);
-        } catch (JwtException e) {
+        } catch (JwtException | IllegalArgumentException e) {
             request.setAttribute(ATTR_JWT_ERROR, ErrorCode.TOKEN_INVALID);
         }
 

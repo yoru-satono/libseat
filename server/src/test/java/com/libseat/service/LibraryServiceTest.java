@@ -28,6 +28,7 @@ class LibraryServiceTest {
 
     @Mock LibraryRepository libraryRepository;
     @Mock SeatRepository seatRepository;
+    @Mock com.libseat.repository.SystemRulesRepository rules;
     @InjectMocks LibraryService libraryService;
 
     private UUID libraryId;
@@ -35,6 +36,7 @@ class LibraryServiceTest {
 
     @BeforeEach
     void setUp() {
+        org.springframework.test.util.ReflectionTestUtils.setField(libraryService, "rules", rules);
         libraryId = UUID.randomUUID();
         library = new Library();
         library.setId(libraryId);

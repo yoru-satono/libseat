@@ -47,6 +47,11 @@ public class Waitlist {
     @Column(nullable = false, columnDefinition = "waitlist_status")
     private WaitlistStatus status = WaitlistStatus.WAITING;
 
+    @Column(name = "offered_start_time")
+    private LocalTime offeredStartTime;
+    @Column(name = "offered_end_time")
+    private LocalTime offeredEndTime;
+
     @Column(name = "notified_at")
     private OffsetDateTime notifiedAt;
 

@@ -43,6 +43,7 @@ class AdminControllerTest extends ControllerTestBase {
     @Autowired MockMvc mockMvc;
 
     @MockitoBean AdminService adminService;
+    @MockitoBean com.libseat.service.SeatService seatService;
     @MockitoBean LibraryService libraryService;
     @MockitoBean ExcelExportService excelExportService;
     @MockitoBean JwtService jwtService;
@@ -79,6 +80,16 @@ class AdminControllerTest extends ControllerTestBase {
         mockMvc.perform(get("/v1/admin/users").with(authentication(userAuth())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("A0301"));
+    }
+
+    @Test
+    void auditDatesAcceptDateOnlyAndReviewRejectsPending() throws Exception {
+        mockMvc.perform(get("/v1/admin/audit-logs").param("dateFrom", "2026-11-19").param("dateTo", "2026-11-19").with(authentication(adminAuth())))
+            .andExpect(jsonPath("$.code").value("00000"));
+        org.mockito.Mockito.verify(adminService).listAuditLogs(any(), any(), any(), org.mockito.ArgumentMatchers.eq(OffsetDateTime.parse("2026-11-19T00:00:00+08:00")), org.mockito.ArgumentMatchers.eq(OffsetDateTime.parse("2026-11-19T23:59:59.999999999+08:00")), any(int.class), any(int.class));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/v1/admin/change-requests/" + UUID.randomUUID())
+            .with(authentication(adminAuth())).contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"action\":\"PENDING\"}"))
+            .andExpect(jsonPath("$.code").value("A0400"));
     }
 
     // ── libraries ─────────────────────────────────────────────────────────

@@ -24,8 +24,9 @@ import java.util.List;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
-public class ReservationService {
+public class ReservationService extends com.libseat.common.BusinessTime {
 
     private final ReservationRepository reservationRepository;
     private final SeatRepository seatRepository;
@@ -43,9 +44,9 @@ public class ReservationService {
                 .and(ReservationSpecifications.fromDate(dateFrom))
                 .and(ReservationSpecifications.toDate(dateTo));
         Page<Reservation> pg = reservationRepository.findAll(
-                spec, PageRequest.of(page - 1, pageSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+                spec, com.libseat.common.Pages.of(page, pageSize, Sort.by(Sort.Direction.DESC, "createdAt")));
         return PageResult.of(
-                pg.getContent().stream().map(ReservationService::toResponse).toList(),
+                pg.getContent().stream().map(this::toResponse).toList(),
                 pg.getTotalElements(), page, pageSize);
     }
 
@@ -57,11 +58,11 @@ public class ReservationService {
                 .and(ReservationSpecifications.fromDate(dateFrom))
                 .and(ReservationSpecifications.toDate(dateTo));
         List<Reservation> rows = reservationRepository.findAll(
-                spec, Sort.by(Sort.Direction.DESC, "createdAt"));
+                spec, PageRequest.of(0, 5001, Sort.by(Sort.Direction.DESC, "createdAt"))).getContent();
         if (rows.size() > 5000) {
             throw new BusinessException(ErrorCode.EXPORT_LIMIT_EXCEEDED);
         }
-        return rows.stream().map(ReservationService::toResponse).toList();
+        return rows.stream().map(this::toResponse).toList();
     }
 
     public ReservationResponse getReservation(UUID userId, UUID reservationId) {
@@ -76,10 +77,10 @@ public class ReservationService {
     public ReservationResponse createReservation(UUID userId, CreateReservationRequest req) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        checkUserCanReserve(user);
-
         Seat seat = seatRepository.findById(req.getSeatId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "座位不存在"));
+        lock(user, seat);
+        checkUserCanReserve(user);
         if (seat.getStatus() != SeatStatus.AVAILABLE) {
             throw new BusinessException(ErrorCode.SEAT_UNAVAILABLE);
         }
@@ -91,6 +92,7 @@ public class ReservationService {
             throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "开始时间必须早于结束时间");
         }
 
+        validateSlot(user, seat, date, startTime, endTime, true);
         SystemRules rules = loadRules(seat.getLibrary().getId());
 
         validateAdvanceDays(date, rules);
@@ -100,7 +102,7 @@ public class ReservationService {
 
         List<Reservation> conflicts = reservationRepository.findConflicting(
                 seat.getId(), date, startTime, endTime,
-                EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW));
+                EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.COMPLETED));
         if (!conflicts.isEmpty()) {
             throw new BusinessException(ErrorCode.RESERVATION_CONFLICT);
         }
@@ -123,12 +125,13 @@ public class ReservationService {
         notif.setRelatedId(reservation.getId());
         notificationRepository.save(notif);
 
+        convertMatching(reservation);
         return toResponse(reservation);
     }
 
     @Transactional
     public void cancelReservation(UUID userId, UUID reservationId, CancelReservationRequest req) {
-        Reservation r = findReservation(reservationId);
+        Reservation r = ownedLocked(userId, reservationId);
         if (!r.getUser().getId().equals(userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
@@ -136,14 +139,14 @@ public class ReservationService {
             throw new BusinessException(ErrorCode.RESERVATION_ALREADY_STARTED);
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = now();
         LocalDateTime startDateTime = LocalDateTime.of(r.getDate(), r.getStartTime());
-        if (!now.isBefore(startDateTime.minusMinutes(30))) {
+        if (now.isAfter(startDateTime.minusMinutes(30))) {
             throw new BusinessException(ErrorCode.RESERVATION_CANCEL_TOO_LATE);
         }
 
         r.setStatus(ReservationStatus.CANCELLED);
-        r.setCancelledAt(OffsetDateTime.now());
+        r.setCancelledAt(timestamp());
         if (req != null && req.getCancelReason() != null) {
             r.setCancelReason(req.getCancelReason());
         }
@@ -158,13 +161,12 @@ public class ReservationService {
         notif.setRelatedId(r.getId());
         notificationRepository.save(notif);
 
-        waitlistService.notifyNextInQueue(
-                r.getSeat().getId(), r.getDate(), r.getStartTime(), r.getEndTime());
+        release(r, r.getStartTime(), r.getEndTime());
     }
 
     @Transactional
     public void checkIn(UUID userId, UUID reservationId, CheckInRequest req) {
-        Reservation r = findReservation(reservationId);
+        Reservation r = ownedLocked(userId, reservationId);
         if (!r.getUser().getId().equals(userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
@@ -181,42 +183,39 @@ public class ReservationService {
         LocalDateTime startDt = LocalDateTime.of(r.getDate(), r.getStartTime());
         LocalDateTime windowStart = startDt.minusMinutes(rules.getCheckinEarlyMinutes());
         LocalDateTime windowEnd = startDt.plusMinutes(rules.getCheckinLateMinutes());
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = now();
 
         if (now.isBefore(windowStart) || now.isAfter(windowEnd)) {
             throw new BusinessException(ErrorCode.CHECKIN_WINDOW_CLOSED);
         }
 
         r.setStatus(ReservationStatus.CHECKED_IN);
-        r.setCheckinAt(OffsetDateTime.now());
+        r.setCheckinAt(timestamp());
     }
 
     @Transactional
     public ReservationResponse renew(UUID userId, UUID reservationId, RenewRequest req) {
-        Reservation current = findReservation(reservationId);
+        Reservation current = ownedLocked(userId, reservationId);
         if (!current.getUser().getId().equals(userId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
-        if (!EnumSet.of(ReservationStatus.ACTIVE, ReservationStatus.CHECKED_IN, ReservationStatus.IN_USE)
-                .contains(current.getStatus())) {
-            throw new BusinessException(ErrorCode.RENEW_WINDOW_CLOSED);
-        }
-
-        LocalDateTime endDt = LocalDateTime.of(current.getDate(), current.getEndTime());
-        LocalDateTime renewWindow = endDt.minusMinutes(15);
-        if (LocalDateTime.now().isBefore(renewWindow)) {
-            throw new BusinessException(ErrorCode.RENEW_WINDOW_CLOSED);
-        }
+        if (!canRenew(current)) throw new BusinessException(ErrorCode.RENEW_WINDOW_CLOSED);
 
         LocalTime newEndTime = req.getNewEndTime();
         if (!current.getEndTime().isBefore(newEndTime)) {
             throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "续约结束时间必须晚于当前结束时间");
         }
 
+        validateSlot(current.getUser(), current.getSeat(), current.getDate(), current.getEndTime(), newEndTime, true);
+        var rules = loadRules(current.getSeat().getLibrary().getId());
+        validateDailyLimit(userId, current.getDate(), current.getEndTime(), newEndTime, rules);
+        Reservation root = current; while (root.getParent() != null) root = root.getParent();
+        if (Duration.between(root.getStartTime(), newEndTime).toMinutes() > rules.getSingleMaxHours() * 60L) throw new BusinessException(ErrorCode.RESERVATION_DURATION_INVALID);
+
         List<Reservation> conflicts = reservationRepository.findConflicting(
                 current.getSeat().getId(), current.getDate(),
                 current.getEndTime(), newEndTime,
-                EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW));
+                EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.COMPLETED));
         if (!conflicts.isEmpty()) {
             throw new BusinessException(ErrorCode.RENEW_SEAT_OCCUPIED);
         }
@@ -227,7 +226,8 @@ public class ReservationService {
         renewed.setDate(current.getDate());
         renewed.setStartTime(current.getEndTime());
         renewed.setEndTime(newEndTime);
-        renewed.setStatus(ReservationStatus.ACTIVE);
+        renewed.setStatus(ReservationStatus.CHECKED_IN);
+        renewed.setCheckinAt(timestamp());
         renewed.setParent(current);
         reservationRepository.save(renewed);
 
@@ -244,16 +244,122 @@ public class ReservationService {
         return toResponse(renewed);
     }
 
-    private void checkUserCanReserve(User user) {
-        if (user.getStatus() == UserStatus.INACTIVE) throw new BusinessException(ErrorCode.ACCOUNT_INACTIVE);
-        if (user.getStatus() == UserStatus.SUSPENDED) throw new BusinessException(ErrorCode.ACCOUNT_SUSPENDED);
-        if (user.getSuspendedUntil() != null && user.getSuspendedUntil().isAfter(OffsetDateTime.now())) {
-            throw new BusinessException(ErrorCode.ACCOUNT_SUSPENDED);
+    private static final EnumSet<ReservationStatus> OCCUPYING = EnumSet.of(ReservationStatus.ACTIVE, ReservationStatus.CHECKED_IN, ReservationStatus.IN_USE);
+    @org.springframework.beans.factory.annotation.Autowired private com.libseat.common.BookingLocks locks;
+    @org.springframework.beans.factory.annotation.Autowired private com.libseat.repository.WaitlistRepository waitlists;
+    private void lock(User user, Seat seat) { if (locks != null) locks.acquire(user.getId(), seat.getId()); }
+    private Reservation ownedLocked(UUID userId, UUID id) {
+        Reservation r = findReservation(id);
+        if (!r.getUser().getId().equals(userId)) throw new BusinessException(ErrorCode.FORBIDDEN);
+        lock(r.getUser(), r.getSeat());
+        if (locks != null) locks.refresh(r);
+        return r;
+    }
+    private boolean checked(Reservation r) { return r.getStatus() == ReservationStatus.CHECKED_IN || r.getStatus() == ReservationStatus.IN_USE; }
+    private boolean canCheckout(Reservation r) {
+        return checked(r) && (r.getParent() == null || !now().isBefore(LocalDateTime.of(r.getDate(), r.getStartTime())));
+    }
+    private boolean canRenew(Reservation r) {
+        if (r.getSeat().getStatus() != SeatStatus.AVAILABLE) return false;
+        try { checkUserCanReserve(r.getUser()); } catch (BusinessException e) { return false; }
+        var end = LocalDateTime.of(r.getDate(), r.getEndTime());
+        return checked(r) && !now().isBefore(end.minusMinutes(15)) && now().isBefore(end)
+            && !reservationRepository.existsByParentIdAndStatusIn(r.getId(), OCCUPYING);
+    }
+    private boolean canCheckin(Reservation r) {
+        if (r.getStatus() != ReservationStatus.ACTIVE) return false;
+        var rules = loadRules(r.getSeat().getLibrary().getId());
+        var start = LocalDateTime.of(r.getDate(), r.getStartTime());
+        return !now().isBefore(start.minusMinutes(rules.getCheckinEarlyMinutes())) && !now().isAfter(start.plusMinutes(rules.getCheckinLateMinutes()));
+    }
+    public SystemRules rulesFor(UUID libraryId) { return loadRules(libraryId); }
+    public void validateSlot(User user, Seat seat, LocalDate date, LocalTime start, LocalTime end, boolean requireFuture) {
+        checkUserCanReserve(user);
+        if (seat.getStatus() != SeatStatus.AVAILABLE) throw new BusinessException(ErrorCode.SEAT_UNAVAILABLE);
+        if (!start.isBefore(end) || start.getSecond() != 0 || end.getSecond() != 0 || start.getNano() != 0 || end.getNano() != 0)
+            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "时段必须为整分钟且开始早于结束");
+        if (requireFuture && LocalDateTime.of(date, start).isBefore(now())) throw new BusinessException(ErrorCode.PARAM_INVALID, "不能预约过去的时间");
+        var rules = loadRules(seat.getLibrary().getId());
+        validateAdvanceDays(date, rules); validateOpenHours(start, end, rules); validateDuration(start, end, rules);
+    }
+    public List<Reservation> conflicts(UUID seat, LocalDate date, LocalTime start, LocalTime end) {
+        return reservationRepository.findConflicting(seat, date, start, end, EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.COMPLETED));
+    }
+    public boolean available(UUID seat, LocalDate date, LocalTime start, LocalTime end) {
+        return reservationRepository.findConflicting(seat, date, start, end, EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.COMPLETED)).isEmpty();
+    }
+    private void convertMatching(Reservation r) {
+        if (waitlists == null) return;
+        for (var w : waitlists.findBySeatIdAndDateAndStatusIn(r.getSeat().getId(), r.getDate(), EnumSet.of(WaitlistStatus.WAITING, WaitlistStatus.NOTIFIED))) {
+            if (w.getUser().getId().equals(r.getUser().getId()) && !r.getStartTime().isBefore(w.getStartTime()) && !r.getEndTime().isAfter(w.getEndTime())) w.setStatus(WaitlistStatus.CONVERTED);
+        }
+    }
+    public void release(Reservation r, LocalTime start, LocalTime end) {
+        reservationRepository.flush();
+        if (start.isBefore(end)) waitlistService.notifyNextInQueue(r.getSeat().getId(), r.getDate(), start, end);
+    }
+    @Transactional
+    public ReservationResponse checkout(UUID userId, UUID id) {
+        Reservation r = ownedLocked(userId, id);
+        if (r.getStatus() == ReservationStatus.COMPLETED) return toResponse(r);
+        if (!canCheckout(r)) throw new BusinessException(ErrorCode.CHECKOUT_INVALID);
+        var at = timestamp();
+        var end = LocalDateTime.of(r.getDate(), r.getEndTime());
+        r.setStatus(ReservationStatus.COMPLETED);
+        r.setCompletedAt(now().isAfter(end) ? end.atZone(clock.getZone()).toOffsetDateTime() : at);
+        cancelDescendants(r, at);
+        release(r, r.getStartTime(), r.getEndTime());
+        return toResponse(r);
+    }
+    @Transactional
+    public void processExpiry(UUID id) {
+        var snapshot = findReservation(id);
+        var r = ownedLocked(snapshot.getUser().getId(), id);
+        var rules = loadRules(r.getSeat().getLibrary().getId());
+        var start = LocalDateTime.of(r.getDate(), r.getStartTime());
+        var end = LocalDateTime.of(r.getDate(), r.getEndTime());
+        if (r.getStatus() == ReservationStatus.ACTIVE && now().isAfter(start.plusMinutes(rules.getCheckinLateMinutes()))) {
+            r.setStatus(ReservationStatus.NO_SHOW);
+            var user = r.getUser(); user.setNoShowCount((short)(user.getNoShowCount() + 1));
+            Notification n = new Notification(); n.setUser(user); n.setRelatedId(id); n.setType(NotificationType.NO_SHOW_WARNING); n.setTitle("爽约提醒"); n.setContent("您的预约未在签到窗口内签到，已标记为爽约。"); notificationRepository.save(n);
+            if (user.getNoShowCount() >= rules.getNoShowThreshold()) {
+                user.setNoShowCount((short)0); user.setSuspendedUntil(timestamp().plusDays(rules.getSuspendDays()));
+                Notification blocked = new Notification(); blocked.setUser(user); blocked.setRelatedId(id); blocked.setType(NotificationType.ACCOUNT_SUSPENDED); blocked.setTitle("预约权限已暂停"); blocked.setContent("因累计爽约，预约权限暂停至 " + user.getSuspendedUntil()); notificationRepository.save(blocked);
+            }
+            release(r, r.getStartTime(), r.getEndTime());
+        } else if (checked(r) && !now().isBefore(end)) {
+            r.setStatus(ReservationStatus.COMPLETED); r.setCompletedAt(end.atZone(clock.getZone()).toOffsetDateTime());
         }
     }
 
+    private void cancelDescendants(Reservation parent, OffsetDateTime at) {
+        for (var child : reservationRepository.findByParentId(parent.getId())) {
+            if (OCCUPYING.contains(child.getStatus())) {
+                if (LocalDateTime.of(child.getDate(), child.getStartTime()).isBefore(now())) {
+                    child.setStatus(ReservationStatus.COMPLETED);
+                    var end = LocalDateTime.of(child.getDate(), child.getEndTime()).atZone(clock.getZone()).toOffsetDateTime();
+                    child.setCompletedAt(at.isBefore(end) ? at : end);
+                } else { child.setStatus(ReservationStatus.CANCELLED); child.setCancelledAt(at); child.setCancelReason("签退取消未使用续约"); }
+                cancelDescendants(child, at); release(child, child.getStartTime(), child.getEndTime());
+            }
+        }
+    }
+    @Transactional
+    public void adminCancel(UUID id) {
+        var snapshot = findReservation(id);
+        var r = ownedLocked(snapshot.getUser().getId(), id);
+        if (r.getStatus() != ReservationStatus.ACTIVE) throw new BusinessException(ErrorCode.RESERVATION_ALREADY_STARTED);
+        r.setStatus(ReservationStatus.CANCELLED); r.setCancelledAt(timestamp()); r.setCancelReason("管理员取消");
+        Notification n = new Notification(); n.setUser(r.getUser()); n.setType(NotificationType.RESERVATION_CANCELLED); n.setTitle("预约已取消"); n.setContent("您的预约已由管理员取消"); n.setRelatedId(id); notificationRepository.save(n);
+        release(r, r.getStartTime(), r.getEndTime());
+    }
+
+    private void checkUserCanReserve(User user) {
+        com.libseat.common.AccountPolicy.reserve(user, timestamp());
+    }
+
     private void validateAdvanceDays(LocalDate date, SystemRules rules) {
-        long daysAhead = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), date);
+        long daysAhead = java.time.temporal.ChronoUnit.DAYS.between(today(), date);
         if (daysAhead < 0 || daysAhead > rules.getAdvanceDaysMax()) {
             throw new BusinessException(ErrorCode.RESERVATION_TOO_EARLY);
         }
@@ -280,13 +386,15 @@ public class ReservationService {
     private void validateDailyLimit(UUID userId, LocalDate date,
                                     LocalTime startTime, LocalTime endTime, SystemRules rules) {
         List<Reservation> existing = reservationRepository.findByUserIdAndDate(userId, date);
-        long usedMinutes = existing.stream()
-                .filter(r -> EnumSet.of(ReservationStatus.ACTIVE,
-                        ReservationStatus.CHECKED_IN, ReservationStatus.IN_USE).contains(r.getStatus()))
-                .mapToLong(r -> Duration.between(r.getStartTime(), r.getEndTime()).toMinutes())
-                .sum();
-        long newMinutes = Duration.between(startTime, endTime).toMinutes();
-        if (usedMinutes + newMinutes > (long) rules.getDailyMaxHours() * 60) {
+        long usedSeconds = existing.stream().mapToLong(r -> {
+            if (r.getStatus() == ReservationStatus.CANCELLED || r.getStatus() == ReservationStatus.NO_SHOW) return 0;
+            LocalDateTime start = LocalDateTime.of(r.getDate(), r.getStartTime());
+            LocalDateTime end = LocalDateTime.of(r.getDate(), r.getEndTime());
+            if (r.getStatus() == ReservationStatus.COMPLETED && r.getCompletedAt() != null && r.getCompletedAt().atZoneSameInstant(clock.getZone()).toLocalDateTime().isBefore(end)) end = r.getCompletedAt().atZoneSameInstant(clock.getZone()).toLocalDateTime();
+            return Math.max(0, Duration.between(start, end).toSeconds());
+        }).sum();
+        long newSeconds = Duration.between(startTime, endTime).toSeconds();
+        if (usedSeconds + newSeconds > (long) rules.getDailyMaxHours() * 3600) {
             throw new BusinessException(ErrorCode.DAILY_LIMIT_EXCEEDED);
         }
     }
@@ -302,7 +410,7 @@ public class ReservationService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "预约不存在"));
     }
 
-    static ReservationResponse toResponse(Reservation r) {
+    public ReservationResponse toResponse(Reservation r) {
         Seat seat = r.getSeat();
         return new ReservationResponse(
                 r.getId(),
@@ -318,6 +426,8 @@ public class ReservationService {
                 r.getCheckinAt(),
                 r.getCancelledAt(),
                 r.getCancelReason(),
-                r.getCreatedAt());
+                r.getCreatedAt(), r.getCompletedAt(), r.getParent() == null ? null : r.getParent().getId(),
+                r.getStatus() == ReservationStatus.ACTIVE && !now().isAfter(LocalDateTime.of(r.getDate(), r.getStartTime()).minusMinutes(30)),
+                canCheckin(r), canRenew(r), canCheckout(r));
     }
 }

@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.UUID;
 
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -46,7 +46,7 @@ class SeatControllerTest extends ControllerTestBase {
 
     @Test
     void listSeats_anonymousCanAccess() throws Exception {
-        when(seatService.listSeats(any(), any(), any(), any(), any(), any(), any(), any(int.class), any(int.class)))
+        when(seatService.listSeats(any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any(), anyInt(), anyInt()))
                 .thenReturn(new PageResult<>(List.of(seatResp()), 1, 1, 20, 1));
 
         mockMvc.perform(get("/v1/seats"))
@@ -75,6 +75,23 @@ class SeatControllerTest extends ControllerTestBase {
                         .content("{}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("A0100"));
+    }
+
+    @Test
+    void studentCannotWriteSeats() throws Exception {
+        for (var request : java.util.List.of(post("/v1/seats"), put("/v1/seats/" + UUID.randomUUID()), delete("/v1/seats/" + UUID.randomUUID()))) {
+            mockMvc.perform(request.with(authentication(userAuth())).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(jsonPath("$.code").value("A0301"));
+        }
+        org.mockito.Mockito.verifyNoInteractions(seatService);
+    }
+    @Test
+    void seatFiltersReachTheService() throws Exception {
+        var library = UUID.randomUUID();
+        when(seatService.listSeats(any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), any(), anyInt(), anyInt())).thenReturn(new PageResult<>(List.of(),0,1,20,0));
+        mockMvc.perform(get("/v1/seats").param("libraryId",library.toString()).param("hasWindow","true").param("availableOnly","false"))
+            .andExpect(jsonPath("$.code").value("00000"));
+        org.mockito.Mockito.verify(seatService).listSeats(eq(library), isNull(), isNull(), isNull(), isNull(), eq(true), isNull(), isNull(), isNull(), eq(false), eq(false), isNull(), eq(1), eq(20));
     }
 
     @Test

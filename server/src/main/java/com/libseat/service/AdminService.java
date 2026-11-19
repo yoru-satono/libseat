@@ -22,8 +22,9 @@ import java.util.Map;
 import java.util.UUID;
 
 @Service
+@Transactional(readOnly = true)
 @RequiredArgsConstructor
-public class AdminService {
+public class AdminService extends com.libseat.common.BusinessTime {
 
     private final UserRepository userRepository;
     private final ReservationRepository reservationRepository;
@@ -31,12 +32,15 @@ public class AdminService {
     private final SystemRulesRepository systemRulesRepository;
     private final AuditLogRepository auditLogRepository;
     private final PasswordEncoder passwordEncoder;
+    @org.springframework.beans.factory.annotation.Autowired private ReservationService booking;
+    @org.springframework.beans.factory.annotation.Autowired private LibraryRepository libraries;
+
 
     // ── 用户管理 ───────────────────────────────────────────────────────────
 
     public PageResult<AdminUserResponse> listUsers(UserRole role, UserStatus status, int page, int pageSize) {
         Page<User> pg;
-        PageRequest pageable = PageRequest.of(page - 1, pageSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+        PageRequest pageable = com.libseat.common.Pages.of(page, pageSize, Sort.by(Sort.Direction.DESC, "createdAt"));
         if (role != null && status != null) {
             pg = userRepository.findByRoleAndStatus(role, status, pageable);
         } else if (role != null) {
@@ -49,6 +53,18 @@ public class AdminService {
         return PageResult.of(
                 pg.getContent().stream().map(AdminService::toAdminUser).toList(),
                 pg.getTotalElements(), page, pageSize);
+    }
+
+    public PageResult<AdminUserResponse> listUsers(UserRole role, UserStatus status, String keyword, int page, int size) {
+        Specification<User> spec = (r,q,cb) -> cb.conjunction();
+        if (role != null) spec = spec.and((r,q,cb) -> cb.equal(r.get("role"), role));
+        if (status != null) spec = spec.and((r,q,cb) -> cb.equal(r.get("status"), status));
+        if (keyword != null && !keyword.isBlank()) {
+            String pattern = "%" + keyword.trim().toLowerCase(java.util.Locale.ROOT) + "%";
+            spec = spec.and((r,q,cb) -> cb.or(cb.like(cb.lower(r.get("userNo")), pattern), cb.like(cb.lower(r.get("realName")), pattern)));
+        }
+        var pg = userRepository.findAll(spec, com.libseat.common.Pages.of(page,size,Sort.by(Sort.Direction.DESC,"createdAt")));
+        return PageResult.of(pg.getContent().stream().map(AdminService::toAdminUser).toList(), pg.getTotalElements(), page,size);
     }
 
     public AdminUserResponse getUser(UUID userId) {
@@ -98,7 +114,7 @@ public class AdminService {
                 .and(ReservationSpecifications.fromDate(dateFrom))
                 .and(ReservationSpecifications.toDate(dateTo));
         Page<Reservation> pg = reservationRepository.findAll(
-                spec, PageRequest.of(page - 1, pageSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+                spec, com.libseat.common.Pages.of(page, pageSize, Sort.by(Sort.Direction.DESC, "createdAt")));
         return PageResult.of(
                 pg.getContent().stream().map(AdminService::toAdminReservation).toList(),
                 pg.getTotalElements(), page, pageSize);
@@ -114,7 +130,7 @@ public class AdminService {
             spec = spec.and(ReservationSpecifications.forUser(userId));
         }
         java.util.List<Reservation> rows = reservationRepository.findAll(
-                spec, Sort.by(Sort.Direction.DESC, "createdAt"));
+                spec, PageRequest.of(0, 5001, Sort.by(Sort.Direction.DESC, "createdAt"))).getContent();
         if (rows.size() > 5000) {
             throw new BusinessException(ErrorCode.EXPORT_LIMIT_EXCEEDED);
         }
@@ -129,14 +145,7 @@ public class AdminService {
 
     @Transactional
     public void adminCancelReservation(UUID adminId, UUID reservationId) {
-        Reservation r = reservationRepository.findById(reservationId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "预约不存在"));
-        if (r.getStatus() != ReservationStatus.ACTIVE) {
-            throw new BusinessException(ErrorCode.RESERVATION_ALREADY_STARTED, "仅可取消状态为 ACTIVE 的预约");
-        }
-        r.setStatus(ReservationStatus.CANCELLED);
-        r.setCancelledAt(OffsetDateTime.now());
-        r.setCancelReason("管理员取消");
+        booking.adminCancel(reservationId);
 
         writeAuditLog(findUser(adminId), "CANCEL_RESERVATION", "reservation",
                 reservationId.toString(), Map.of("cancelledBy", "admin"));
@@ -147,15 +156,16 @@ public class AdminService {
     public PageResult<AdminChangeRequestResponse> listPendingChangeRequests(int page, int pageSize) {
         Page<UserChangeRequest> pg = changeRequestRepository.findByStatusOrderByCreatedAtDesc(
                 ChangeRequestStatus.PENDING,
-                PageRequest.of(page - 1, pageSize));
+                com.libseat.common.Pages.of(page, pageSize));
         return PageResult.of(
                 pg.getContent().stream().map(AdminService::toAdminChangeRequest).toList(),
                 pg.getTotalElements(), page, pageSize);
     }
 
     @Transactional
-    public ChangeRequestResponse handleChangeRequest(UUID requestId, UUID adminId,
+    public AdminChangeRequestResponse handleChangeRequest(UUID requestId, UUID adminId,
                                                      HandleChangeRequestRequest req) {
+        if (req.getAction() != ChangeRequestStatus.APPROVED && req.getAction() != ChangeRequestStatus.REJECTED) throw new BusinessException(ErrorCode.PARAM_INVALID, "只允许批准或拒绝");
         UserChangeRequest cr = changeRequestRepository.findById(requestId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "申请不存在"));
         if (cr.getStatus() != ChangeRequestStatus.PENDING) {
@@ -166,7 +176,7 @@ public class AdminService {
         cr.setStatus(req.getAction());
         cr.setHandledBy(admin);
         cr.setHandleNote(req.getHandleNote());
-        cr.setHandledAt(OffsetDateTime.now());
+        cr.setHandledAt(timestamp());
 
         if (req.getAction() == ChangeRequestStatus.APPROVED) {
             applyFieldChange(cr.getUser(), cr.getFieldName(), cr.getNewValue());
@@ -177,10 +187,11 @@ public class AdminService {
                         "oldValue", cr.getOldValue() != null ? cr.getOldValue() : "",
                         "newValue", cr.getNewValue()));
 
-        return UserService.toChangeRequest(cr);
+        return toAdminChangeRequest(cr);
     }
 
     private void applyFieldChange(User user, String fieldName, String newValue) {
+        UserService.validateFieldValue(fieldName, newValue);
         switch (fieldName) {
             case "userNo" -> {
                 if (userRepository.existsByUserNo(newValue)) {
@@ -204,8 +215,22 @@ public class AdminService {
 
     @Transactional
     public SystemRulesResponse updateSystemRules(UUID adminId, UpdateSystemRulesRequest req) {
-        SystemRules rules = systemRulesRepository.findByLibraryIsNull()
-                .orElseGet(SystemRules::new);
+        return updateRules(adminId, null, req);
+    }
+    public SystemRulesResponse getLibraryRules(UUID libraryId) {
+        if (!libraries.existsById(libraryId)) throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+        return toRulesResponse(booking.rulesFor(libraryId));
+    }
+    @Transactional
+    public void deleteLibraryRules(UUID adminId, UUID libraryId) {
+        var r = systemRulesRepository.findByLibraryId(libraryId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        systemRulesRepository.delete(r); writeAuditLog(findUser(adminId), "DELETE_SYSTEM_RULES", "rule", libraryId.toString(), Map.of());
+    }
+    @Transactional
+    public SystemRulesResponse updateRules(UUID adminId, UUID libraryId, UpdateSystemRulesRequest req) {
+        if (!req.getOpenTimeStart().isBefore(req.getOpenTimeEnd()) || req.getSingleMinMinutes() > req.getSingleMaxHours() * 60 || req.getSingleMaxHours() > req.getDailyMaxHours()) throw new BusinessException(ErrorCode.PARAM_INVALID, "开放时间或时长规则不合理");
+        SystemRules rules = (libraryId == null ? systemRulesRepository.findByLibraryIsNull() : systemRulesRepository.findByLibraryId(libraryId)).orElseGet(SystemRules::new);
+        if (libraryId != null) rules.setLibrary(libraries.findById(libraryId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)));
 
         rules.setOpenTimeStart(req.getOpenTimeStart());
         rules.setOpenTimeEnd(req.getOpenTimeEnd());
@@ -254,7 +279,7 @@ public class AdminService {
             spec = spec.and((r, q, cb) -> cb.lessThanOrEqualTo(r.get("createdAt"), dateTo));
         }
         Page<AuditLog> pg = auditLogRepository.findAll(
-                spec, PageRequest.of(page - 1, pageSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+                spec, com.libseat.common.Pages.of(page, pageSize, Sort.by(Sort.Direction.DESC, "createdAt")));
         return PageResult.of(
                 pg.getContent().stream().map(AdminService::toAuditLogResponse).toList(),
                 pg.getTotalElements(), page, pageSize);
@@ -270,6 +295,8 @@ public class AdminService {
     private void writeAuditLog(User admin, String actionType, String targetType,
                                String targetId, Map<String, Object> detail) {
         AuditLog log = new AuditLog();
+        var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes request) log.setIpAddress(request.getRequest().getRemoteAddr());
         log.setAdmin(admin);
         log.setActionType(actionType);
         log.setTargetType(targetType);
@@ -284,7 +311,7 @@ public class AdminService {
                 u.getPhone(), u.getDepartment(), u.getRole(), u.getStatus(),
                 u.getFailedLoginCount(), u.getNoShowCount(),
                 u.getLockedUntil(), u.getSuspendedUntil(),
-                u.getLastLoginAt(), u.getCreatedAt());
+                u.getLastLoginAt(), u.getCreatedAt(), u.getEmailVerifiedAt());
     }
 
     static AdminReservationResponse toAdminReservation(Reservation r) {
@@ -296,7 +323,7 @@ public class AdminService {
                 seat.getId(), seat.getSeatNo(), seat.getLibrary().getName(),
                 seat.getFloor(), r.getDate(), r.getStartTime(), r.getEndTime(),
                 seat.getArea(), r.getStatus(),
-                r.getCheckinAt(), r.getCancelledAt(), r.getCreatedAt());
+                r.getCheckinAt(), r.getCancelledAt(), r.getCreatedAt(), r.getCancelReason(), r.getCompletedAt(), r.getParent() == null ? null : r.getParent().getId());
     }
 
     static AdminChangeRequestResponse toAdminChangeRequest(UserChangeRequest cr) {

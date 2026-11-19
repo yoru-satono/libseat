@@ -26,16 +26,23 @@ public interface WaitlistRepository extends JpaRepository<Waitlist, UUID> {
             SELECT w FROM Waitlist w
             WHERE w.seat.id   = :seatId
               AND w.date       = :date
-              AND w.startTime  = :startTime
-              AND w.endTime    = :endTime
+              AND w.startTime  < :endTime
+              AND w.endTime    > :startTime
               AND w.status     = 'WAITING'
-            ORDER BY w.createdAt ASC
+            ORDER BY w.createdAt ASC, w.id ASC
             """)
     List<Waitlist> findWaitingQueue(
             @Param("seatId")    UUID seatId,
             @Param("date")      LocalDate date,
             @Param("startTime") LocalTime startTime,
             @Param("endTime")   LocalTime endTime);
+
+    List<Waitlist> findBySeatIdAndDateAndStatusIn(UUID seatId, LocalDate date, Collection<WaitlistStatus> statuses);
+    List<Waitlist> findByStatusInAndExpiresAtLessThanEqual(Collection<WaitlistStatus> statuses, java.time.OffsetDateTime now);
+    boolean existsBySeatId(UUID seatId);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT w FROM Waitlist w WHERE w.id = :id")
+    java.util.Optional<Waitlist> lockById(@Param("id") UUID id);
 
     /** 用户是否已在该时段的等待队列中 */
     boolean existsByUserIdAndSeatIdAndDateAndStartTimeAndEndTimeAndStatusIn(

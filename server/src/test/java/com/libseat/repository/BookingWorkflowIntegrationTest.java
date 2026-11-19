@@ -1,0 +1,242 @@
+package com.libseat.repository;
+
+import com.libseat.common.ErrorCode;
+import com.libseat.dto.auth.*;
+import com.libseat.dto.reservation.*;
+import com.libseat.dto.seat.CreateSeatRequest;
+import com.libseat.dto.user.UpdateProfileRequest;
+import com.libseat.dto.waitlist.JoinWaitlistRequest;
+import com.libseat.entity.*;
+import com.libseat.exception.BusinessException;
+import com.libseat.service.*;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.*;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
+import static org.assertj.core.api.Assertions.*;
+
+/** Real committed transactions, separate connections, no sleeps or shared seed accounts. */
+@Import(BookingWorkflowIntegrationTest.TimeConfiguration.class)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class BookingWorkflowIntegrationTest extends RepositoryTestBase {
+    static class MutableClock extends Clock {
+        final AtomicReference<Instant> current = new AtomicReference<>();
+        void at(String time) { current.set(LocalDate.of(2026, 11, 19).atTime(LocalTime.parse(time)).atZone(getZone()).toInstant()); }
+        public ZoneId getZone() { return ZoneId.of("Asia/Shanghai"); }
+        public Clock withZone(ZoneId zone) { return Clock.fixed(instant(), zone); }
+        public Instant instant() { return current.get(); }
+    }
+    @TestConfiguration static class TimeConfiguration {
+        @Bean @Primary MutableClock mutableClock() { var c = new MutableClock(); c.at("10:00"); return c; }
+    }
+    @Autowired MutableClock time;
+    @Autowired ReservationService booking;
+    @Autowired WaitlistService queue;
+    @Autowired AuthService auth;
+    @Autowired UserService profiles;
+    @Autowired SeatService seatService;
+    @Autowired UserRepository users;
+    @Autowired LibraryRepository libraries;
+    @Autowired SystemRulesRepository rules;
+    @Autowired ReservationRepository reservations;
+    @Autowired WaitlistRepository waitlists;
+    @Autowired EmailTokenRepository tokens;
+    @Autowired PlatformTransactionManager manager;
+    @Autowired JdbcTemplate jdbc;
+    @MockitoBean EmailService email;
+    User owner, guest;
+    UUID libraryId, seatId;
+    String qr;
+    final LocalDate date = LocalDate.of(2026, 11, 19);
+
+    @BeforeEach void seed() {
+        time.at("10:00");
+        new TransactionTemplate(manager).executeWithoutResult(tx -> {
+            var lib = new Library(); lib.setName("integration-" + UUID.randomUUID()); libraries.saveAndFlush(lib); libraryId = lib.getId();
+            owner = user(); guest = user();
+            var rule = new SystemRules(); rule.setLibrary(lib); rules.save(rule);
+            var req = new CreateSeatRequest(); req.setLibraryId(libraryId); req.setSeatNo("01"); req.setFloor((short)1); req.setArea(SeatArea.QUIET);
+            seatId = seatService.createSeat(req).id(); qr = seatService.qrToken(seatId);
+        });
+    }
+    User user() {
+        var u = new User(); u.setUserNo(UUID.randomUUID().toString().substring(0, 18)); u.setRealName("测试");
+        u.setEmail(UUID.randomUUID()+"@example.test"); u.setPasswordHash(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("Password123"));
+        u.setStatus(UserStatus.ACTIVE); u.setRole(UserRole.STUDENT); return users.saveAndFlush(u);
+    }
+    @AfterEach void cleanup() {
+        if (owner == null) return;
+        new TransactionTemplate(manager).executeWithoutResult(tx -> {
+            jdbc.update("DELETE FROM notifications WHERE user_id IN (?,?)", owner.getId(), guest.getId());
+            jdbc.update("DELETE FROM waitlists WHERE user_id IN (?,?)", owner.getId(), guest.getId());
+            jdbc.update("DELETE FROM reservations WHERE user_id IN (?,?)", owner.getId(), guest.getId());
+            jdbc.update("DELETE FROM system_rules WHERE library_id=?", libraryId);
+            jdbc.update("DELETE FROM seats WHERE library_id=?", libraryId);
+            jdbc.update("DELETE FROM libraries WHERE library_id=?", libraryId);
+            jdbc.update("DELETE FROM users WHERE user_id IN (?,?)", owner.getId(), guest.getId());
+        });
+    }
+    ReservationResponse reserve(User u, String start, String end) {
+        var req = new CreateReservationRequest(); req.setSeatId(seatId); req.setDate(date); req.setStartTime(LocalTime.parse(start)); req.setEndTime(LocalTime.parse(end));
+        return booking.createReservation(u.getId(), req);
+    }
+    void checkin(User u, UUID id) { var req = new CheckInRequest(); req.setQrToken(qr); booking.checkIn(u.getId(), id, req); }
+    void error(Runnable call, ErrorCode code) { assertThatThrownBy(call::run).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", code); }
+    void changeRules(java.util.function.Consumer<SystemRules> change) {
+        new TransactionTemplate(manager).executeWithoutResult(tx -> change.accept(rules.findByLibraryId(libraryId).orElseThrow()));
+    }
+
+    @Test void newSeatHasUsablePrivateQrToken() {
+        assertThat(qr).matches("[0-9a-f]{64}");
+        var r = reserve(owner, "10:00", "11:00"); checkin(owner, r.id());
+        assertThat(booking.getReservation(owner.getId(), r.id()).status()).isEqualTo(ReservationStatus.CHECKED_IN);
+    }
+    @Test void checkoutIsIdempotentAndReleasesTheUnusedInterval() {
+        var r = reserve(owner, "10:00", "12:00"); checkin(owner, r.id()); time.at("10:30");
+        var result = booking.checkout(owner.getId(), r.id());
+        assertThat(result.status()).isEqualTo(ReservationStatus.COMPLETED);
+        assertThat(result.startTime()).isEqualTo(LocalTime.of(10,0)); assertThat(result.endTime()).isEqualTo(LocalTime.of(12,0));
+        assertThat(booking.checkout(owner.getId(), r.id()).completedAt()).isEqualTo(result.completedAt());
+        assertThat(reserve(guest, "10:30", "12:00").status()).isEqualTo(ReservationStatus.ACTIVE);
+    }
+    @Test void checkoutRequiresOwnershipAndCheckin() {
+        var r = reserve(owner, "10:00", "12:00");
+        error(() -> booking.checkout(guest.getId(), r.id()), ErrorCode.FORBIDDEN);
+        error(() -> booking.checkout(owner.getId(), r.id()), ErrorCode.CHECKOUT_INVALID);
+    }
+    @Test void checkoutRefundsOnlyUnusedQuota() {
+        changeRules(r -> { r.setSingleMaxHours((short)2); r.setDailyMaxHours((short)2); });
+        var r = reserve(owner, "10:00", "12:00"); checkin(owner, r.id()); time.at("10:30"); booking.checkout(owner.getId(), r.id());
+        reserve(owner, "13:00", "14:30");
+        error(() -> reserve(owner, "15:00", "15:30"), ErrorCode.DAILY_LIMIT_EXCEEDED);
+    }
+    @Test void renewalInheritsCheckinAndCheckoutCancelsFutureContinuation() {
+        var r = reserve(owner, "10:00", "11:00"); checkin(owner, r.id()); time.at("10:50");
+        var req = new RenewRequest(); req.setNewEndTime(LocalTime.of(12,0)); var next = booking.renew(owner.getId(), r.id(), req);
+        assertThat(next.status()).isEqualTo(ReservationStatus.CHECKED_IN); assertThat(next.parentId()).isEqualTo(r.id());
+        assertThat(booking.getReservation(owner.getId(), r.id()).canRenew()).isFalse();
+        booking.checkout(owner.getId(), r.id());
+        assertThat(booking.getReservation(owner.getId(), next.id()).status()).isEqualTo(ReservationStatus.CANCELLED);
+        reserve(guest, "11:00", "12:00");
+    }
+    @Test void unCheckedOrExpiredReservationsCannotRenew() {
+        var r = reserve(owner, "10:00", "11:00"); time.at("10:50");
+        var req = new RenewRequest(); req.setNewEndTime(LocalTime.of(12,0));
+        error(() -> booking.renew(owner.getId(), r.id(), req), ErrorCode.RENEW_WINDOW_CLOSED);
+        time.at("10:00"); checkin(owner, r.id()); time.at("11:00");
+        error(() -> booking.renew(owner.getId(), r.id(), req), ErrorCode.RENEW_WINDOW_CLOSED);
+    }
+    @Test void signupFailuresReallyCommitAndFifthFailureLocksAccount() {
+        var req = new LoginRequest(); req.setUserNo(owner.getUserNo()); req.setPassword("incorrect");
+        for (int i = 1; i <= 5; i++) {
+            error(() -> auth.login(req), ErrorCode.WRONG_CREDENTIALS);
+            var stored = users.findById(owner.getId()).orElseThrow();
+            assertThat(stored.getFailedLoginCount()).isEqualTo((short)(i == 5 ? 0 : i));
+        }
+        assertThat(users.findById(owner.getId()).orElseThrow().getLockedUntil()).isNotNull();
+        req.setPassword("Password123"); error(() -> auth.login(req), ErrorCode.ACCOUNT_LOCKED);
+    }
+    @Test void oldEmailTokenCannotConfirmAnotherTarget() {
+        var req = new UpdateProfileRequest(); req.setEmail("first-"+UUID.randomUUID()+"@example.test"); profiles.updateProfile(owner.getId(), req);
+        var old = tokens.findFirstByUserIdAndTypeAndUsedAtIsNullOrderByCreatedAtDesc(owner.getId(), TokenType.EMAIL_CHANGE).orElseThrow();
+        req.setEmail("second-"+UUID.randomUUID()+"@example.test"); profiles.updateProfile(owner.getId(), req);
+        error(() -> auth.confirmEmailChange(old.getToken()), ErrorCode.TOKEN_INVALID);
+        var current = tokens.findFirstByUserIdAndTypeAndUsedAtIsNullOrderByCreatedAtDesc(owner.getId(), TokenType.EMAIL_CHANGE).orElseThrow();
+        auth.confirmEmailChange(current.getToken()); assertThat(users.findById(owner.getId()).orElseThrow().getEmail()).isEqualTo(req.getEmail());
+    }
+    @Test void concurrentBookingHasExactlyOneWinner() throws Exception {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var barrier = new CyclicBarrier(2);
+            var jobs = List.of(owner, guest).stream().map(u -> pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                try { reserve(u, "11:00", "12:00"); return "ok"; } catch (BusinessException e) { return e.getErrorCode().getCode(); }
+            })).toList();
+            assertThat(List.of(jobs.get(0).get(20, TimeUnit.SECONDS), jobs.get(1).get(20, TimeUnit.SECONDS))).containsExactlyInAnyOrder("ok", "B0200");
+        }
+    }
+    @Test void checkoutOffersRemainingTimeAndConfirmConvertsQueue() {
+        var r = reserve(owner, "10:00", "12:00");
+        var req = new JoinWaitlistRequest(); req.setSeatId(seatId); req.setDate(date); req.setStartTime(LocalTime.of(10,0)); req.setEndTime(LocalTime.of(12,0));
+        var w = queue.joinWaitlist(guest.getId(), req); checkin(owner, r.id()); time.at("10:30"); booking.checkout(owner.getId(), r.id());
+        var notified = waitlists.findById(w.id()).orElseThrow();
+        assertThat(notified.getStatus()).isEqualTo(WaitlistStatus.NOTIFIED); assertThat(notified.getOfferedStartTime()).isEqualTo(LocalTime.of(10,30));
+        var converted = queue.convert(guest.getId(), w.id()); assertThat(converted.startTime()).isEqualTo(LocalTime.of(10,30));
+        assertThat(waitlists.findById(w.id()).orElseThrow().getStatus()).isEqualTo(WaitlistStatus.CONVERTED);
+        error(() -> queue.convert(guest.getId(), w.id()), ErrorCode.PARAM_INVALID);
+    }
+    @Test void notifiedUserHasNoExclusiveHoldAndOfferExpires() {
+        var r = reserve(owner, "11:00", "12:00");
+        var req = new JoinWaitlistRequest(); req.setSeatId(seatId); req.setDate(date); req.setStartTime(LocalTime.of(11,0)); req.setEndTime(LocalTime.of(12,0));
+        var w = queue.joinWaitlist(guest.getId(), req); booking.cancelReservation(owner.getId(), r.id(), null);
+        assertThat(waitlists.findById(w.id()).orElseThrow().getStatus()).isEqualTo(WaitlistStatus.NOTIFIED);
+        reserve(owner, "11:00", "12:00"); error(() -> queue.convert(guest.getId(), w.id()), ErrorCode.RESERVATION_CONFLICT);
+        time.at("10:06"); queue.expire(w.id()); assertThat(waitlists.findById(w.id()).orElseThrow().getStatus()).isEqualTo(WaitlistStatus.EXPIRED);
+    }
+    @Test void libraryCheckinGraceOverridesGlobalForNoShow() {
+        changeRules(r -> r.setCheckinLateMinutes((short)30)); var r = reserve(owner, "10:00", "12:00"); time.at("10:20");
+        booking.processExpiry(r.id()); assertThat(booking.getReservation(owner.getId(), r.id()).status()).isEqualTo(ReservationStatus.ACTIVE);
+        time.at("10:31"); booking.processExpiry(r.id()); assertThat(booking.getReservation(owner.getId(), r.id()).status()).isEqualTo(ReservationStatus.NO_SHOW);
+    }
+    @Test void migrationCanRunTwiceAndBackfillsLegacySeatTokens() {
+        jdbc.update("UPDATE seats SET qr_token=NULL WHERE seat_id=?", seatId);
+        var source = jdbc.getDataSource();
+        var script = new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(new org.springframework.core.io.ClassPathResource("db/migrations/20261119_api_fixes.sql"));
+        script.execute(source); var first = seatService.qrToken(seatId); script.execute(source);
+        assertThat(first).matches("[0-9a-f]{64}"); assertThat(seatService.qrToken(seatId)).isEqualTo(first);
+    }
+    @Test void lockedAccountCannotRefreshPreviouslyIssuedToken() {
+        var login = new LoginRequest(); login.setUserNo(owner.getUserNo()); login.setPassword("Password123");
+        var token = auth.login(login).refreshToken();
+        new TransactionTemplate(manager).executeWithoutResult(tx -> users.findById(owner.getId()).orElseThrow().setStatus(UserStatus.LOCKED));
+        var req = new RefreshTokenRequest(); req.setRefreshToken(token);
+        error(() -> auth.refresh(req), ErrorCode.ACCOUNT_LOCKED);
+    }
+    @Test void renewalCannotExceedDailyQuota() {
+        changeRules(r -> { r.setSingleMaxHours((short)2); r.setDailyMaxHours((short)2); });
+        var original = reserve(owner, "10:00", "11:00"); checkin(owner, original.id()); time.at("10:50");
+        var req = new RenewRequest(); req.setNewEndTime(LocalTime.of(13,0));
+        error(() -> booking.renew(owner.getId(), original.id(), req), ErrorCode.DAILY_LIMIT_EXCEEDED);
+        assertThat(reservations.findByParentId(original.id())).isEmpty();
+    }
+    @Test void concurrentReservationsShareOneUserQuotaAcrossSeats() throws Exception {
+        changeRules(r -> { r.setSingleMaxHours((short)1); r.setDailyMaxHours((short)1); });
+        var req = new CreateSeatRequest(); req.setLibraryId(libraryId); req.setSeatNo("02"); req.setFloor((short)1); req.setArea(SeatArea.QUIET);
+        var second = seatService.createSeat(req).id();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var barrier = new CyclicBarrier(2);
+            var jobs = java.util.stream.IntStream.range(0,2).mapToObj(i -> pool.submit(() -> {
+                var create = new CreateReservationRequest(); create.setSeatId(i==0 ? seatId : second); create.setDate(date);
+                create.setStartTime(LocalTime.of(13 + i*2,0)); create.setEndTime(LocalTime.of(14 + i*2,0));
+                barrier.await(10, TimeUnit.SECONDS);
+                try { booking.createReservation(owner.getId(), create); return "ok"; } catch (BusinessException e) { return e.getErrorCode().getCode(); }
+            })).toList();
+            assertThat(List.of(jobs.get(0).get(20, TimeUnit.SECONDS),jobs.get(1).get(20, TimeUnit.SECONDS))).containsExactlyInAnyOrder("ok", "B0210");
+        }
+    }
+    @Test void concurrentRenewalCreatesOnlyOneContinuation() throws Exception {
+        var r = reserve(owner,"10:00","11:00"); checkin(owner,r.id()); time.at("10:50");
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var barrier = new CyclicBarrier(2);
+            var jobs = java.util.stream.IntStream.range(0,2).mapToObj(i -> pool.submit(() -> {
+                var req = new RenewRequest(); req.setNewEndTime(LocalTime.of(12,0)); barrier.await(10,TimeUnit.SECONDS);
+                try { booking.renew(owner.getId(),r.id(),req); return "ok"; } catch(BusinessException e) { return e.getErrorCode().getCode(); }
+            })).toList();
+            assertThat(List.of(jobs.get(0).get(20,TimeUnit.SECONDS),jobs.get(1).get(20,TimeUnit.SECONDS))).containsExactlyInAnyOrder("ok","B0501");
+        }
+        assertThat(reservations.findByParentId(r.id())).hasSize(1);
+    }
+    @Test void pastTimesAndInvalidPagesAreBusinessErrors() {
+        error(() -> reserve(owner, "09:00", "10:00"), ErrorCode.PARAM_INVALID);
+        error(() -> booking.listMyReservations(owner.getId(), null, null, null, 0, 20), ErrorCode.PARAM_INVALID);
+        error(() -> booking.listMyReservations(owner.getId(), null, null, null, 1, 101), ErrorCode.PARAM_INVALID);
+    }
+}

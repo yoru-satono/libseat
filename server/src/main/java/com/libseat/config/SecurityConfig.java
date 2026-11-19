@@ -57,6 +57,10 @@ public class SecurityConfig {
                 // 座位/图书馆浏览：匿名可读
                 .requestMatchers(HttpMethod.GET, "/v1/seats", "/v1/seats/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/v1/libraries", "/v1/libraries/**").permitAll()
+                // 座位写操作与后台管理仅 ADMIN
+                .requestMatchers(HttpMethod.POST, "/v1/seats").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PUT, "/v1/seats/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/v1/seats/**").hasRole("ADMIN")
                 // 后台管理：仅 ADMIN
                 .requestMatchers("/v1/admin/**").hasRole("ADMIN")
                 // 其余均需登录

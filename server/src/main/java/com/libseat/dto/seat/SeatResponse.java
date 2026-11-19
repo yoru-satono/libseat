@@ -18,5 +18,21 @@ public record SeatResponse(
         boolean hasWindow,
         SeatStatus status,
         BigDecimal posX,
-        BigDecimal posY
-) {}
+        BigDecimal posY,
+        Boolean availableForPeriod
+) {
+    public SeatResponse(UUID id,
+        UUID libraryId,
+        String libraryName,
+        String seatNo,
+        short floor,
+        SeatArea area,
+        boolean hasComputer,
+        boolean hasPower,
+        boolean hasWindow,
+        SeatStatus status,
+        BigDecimal posX,
+        BigDecimal posY) {
+        this(id, libraryId, libraryName, seatNo, floor, area, hasComputer, hasPower, hasWindow, status, posX, posY, null);
+    }
+}

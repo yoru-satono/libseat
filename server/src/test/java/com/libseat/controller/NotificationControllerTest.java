@@ -40,7 +40,7 @@ class NotificationControllerTest extends ControllerTestBase {
         NotificationResponse resp = new NotificationResponse(
                 UUID.randomUUID(), NotificationType.RESERVATION_SUCCESS,
                 "预约成功", "内容", null, false, null, OffsetDateTime.now());
-        when(notificationService.listNotifications(eq(TEST_USER_ID), anyBoolean(), anyInt(), anyInt()))
+        when(notificationService.listNotifications(eq(TEST_USER_ID), nullable(Boolean.class), anyInt(), anyInt()))
                 .thenReturn(new PageResult<>(List.of(resp), 1, 1, 20, 1));
 
         mockMvc.perform(get("/v1/notifications").with(authentication(userAuth())))
@@ -59,14 +59,14 @@ class NotificationControllerTest extends ControllerTestBase {
 
     @Test
     void list_unreadOnly_passesFilterToService() throws Exception {
-        when(notificationService.listNotifications(eq(TEST_USER_ID), eq(true), anyInt(), anyInt()))
+        when(notificationService.listNotifications(eq(TEST_USER_ID), eq(false), anyInt(), anyInt()))
                 .thenReturn(new PageResult<>(List.of(), 0, 1, 20, 0));
 
-        mockMvc.perform(get("/v1/notifications?unreadOnly=true").with(authentication(userAuth())))
+        mockMvc.perform(get("/v1/notifications?isRead=false").with(authentication(userAuth())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("00000"));
 
-        verify(notificationService).listNotifications(eq(TEST_USER_ID), eq(true), anyInt(), anyInt());
+        verify(notificationService).listNotifications(eq(TEST_USER_ID), eq(false), anyInt(), anyInt());
     }
 
     @Test
@@ -81,7 +81,7 @@ class NotificationControllerTest extends ControllerTestBase {
 
     @Test
     void markAllRead_authenticated_returnsSuccess() throws Exception {
-        mockMvc.perform(patch("/v1/notifications/mark-all-read").with(authentication(userAuth())))
+        mockMvc.perform(patch("/v1/notifications/read-all").with(authentication(userAuth())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("00000"));
 

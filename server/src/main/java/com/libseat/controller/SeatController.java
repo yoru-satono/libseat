@@ -23,6 +23,9 @@ public class SeatController {
 
     @GetMapping
     public Result<PageResult<SeatResponse>> listSeats(
+            @RequestParam(required = false) UUID libraryId,
+            @RequestParam(required = false) Boolean hasWindow,
+            @RequestParam(defaultValue = "true") boolean availableOnly,
             @RequestParam(required = false) Short floor,
             @RequestParam(required = false) SeatArea area,
             @RequestParam(required = false) Boolean hasComputer,
@@ -33,7 +36,7 @@ public class SeatController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
         return Result.success(seatService.listSeats(
-                floor, area, hasComputer, hasPower, date, startTime, endTime, page, pageSize));
+                libraryId, floor, area, hasComputer, hasPower, hasWindow, date, startTime, endTime, availableOnly, false, null, page, pageSize));
     }
 
     @GetMapping("/{seatId}")

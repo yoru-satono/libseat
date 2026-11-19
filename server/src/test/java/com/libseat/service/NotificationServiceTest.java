@@ -51,7 +51,7 @@ class NotificationServiceTest {
                 .thenReturn(new PageImpl<>(List.of(n)));
 
         PageResult<NotificationResponse> result =
-                notificationService.listNotifications(userId, false, 1, 20);
+                notificationService.listNotifications(userId, null, 1, 20);
 
         assertThat(result.items()).hasSize(1);
         assertThat(result.items().get(0).isRead()).isFalse();
@@ -65,7 +65,7 @@ class NotificationServiceTest {
                 .thenReturn(new PageImpl<>(List.of(n)));
 
         PageResult<NotificationResponse> result =
-                notificationService.listNotifications(userId, true, 1, 20);
+                notificationService.listNotifications(userId, false, 1, 20);
 
         assertThat(result.items()).hasSize(1);
         verify(notificationRepository).findByUserIdAndIsReadOrderByCreatedAtDesc(eq(userId), eq(false), any());

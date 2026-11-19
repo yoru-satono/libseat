@@ -80,6 +80,11 @@ public class ReservationController {
         return Result.success();
     }
 
+    @PostMapping("/{reservationId}/checkout")
+    public Result<ReservationResponse> checkout(@AuthenticationPrincipal User currentUser, @PathVariable UUID reservationId) {
+        return Result.success(reservationService.checkout(currentUser.getId(), reservationId));
+    }
+
     @PostMapping("/{reservationId}/renew")
     public Result<ReservationResponse> renew(@AuthenticationPrincipal User currentUser,
                                              @PathVariable UUID reservationId,

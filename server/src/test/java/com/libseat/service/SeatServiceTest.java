@@ -26,6 +26,8 @@ import static org.mockito.Mockito.*;
 class SeatServiceTest {
 
     @Mock SeatRepository seatRepository;
+    @Mock com.libseat.repository.ReservationRepository reservations;
+    @Mock com.libseat.repository.WaitlistRepository waitlists;
     @Mock LibraryRepository libraryRepository;
     @InjectMocks SeatService seatService;
 
@@ -35,6 +37,8 @@ class SeatServiceTest {
 
     @BeforeEach
     void setUp() {
+        org.springframework.test.util.ReflectionTestUtils.setField(seatService, "reservations", reservations);
+        org.springframework.test.util.ReflectionTestUtils.setField(seatService, "waitlists", waitlists);
         seatId = UUID.randomUUID();
         library = new Library();
         library.setId(UUID.randomUUID()); library.setName("总馆");
@@ -77,7 +81,7 @@ class SeatServiceTest {
     @Test
     void createSeat_success() {
         when(libraryRepository.findById(library.getId())).thenReturn(Optional.of(library));
-        when(seatRepository.save(any())).thenReturn(seat);
+        when(seatRepository.saveAndFlush(any())).thenReturn(seat);
 
         CreateSeatRequest req = new CreateSeatRequest();
         req.setLibraryId(library.getId()); req.setSeatNo("3F-001");
@@ -85,7 +89,7 @@ class SeatServiceTest {
 
         SeatResponse resp = seatService.createSeat(req);
         assertThat(resp).isNotNull();
-        verify(seatRepository).save(any(Seat.class));
+        verify(seatRepository).saveAndFlush(any(Seat.class));
     }
 
     @Test

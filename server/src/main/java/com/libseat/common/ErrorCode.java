@@ -43,6 +43,9 @@ public enum ErrorCode {
     WAITLIST_DUPLICATE("B0600", "已在该时段等待队列中"),
     WAITLIST_NOT_CANCELLABLE("B0601", "等待记录状态不可取消"),
 
+    SEAT_NO_DUPLICATE("A0503", "座位编号已存在"),
+    CHECKOUT_INVALID("B0700", "仅已签到的预约可以签退"),
+
     // ── C0 服务端错误 ──────────────────────────────────────────────────────
     INTERNAL_ERROR("C0001", "服务器内部错误"),
     SERVICE_UNAVAILABLE("C0002", "服务暂时不可用");

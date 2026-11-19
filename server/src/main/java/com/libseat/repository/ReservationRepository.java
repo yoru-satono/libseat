@@ -16,6 +16,10 @@ import java.util.List;
 import java.util.UUID;
 
 public interface ReservationRepository extends JpaRepository<Reservation, UUID>, JpaSpecificationExecutor<Reservation> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select e from Reservation e where e.id = :id")
+    java.util.Optional<Reservation> lockById(@org.springframework.data.repository.query.Param("id") UUID id);
+
 
     Page<Reservation> findByUserIdOrderByCreatedAtDesc(UUID userId, Pageable pageable);
 
@@ -23,6 +27,10 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID>,
             UUID userId, ReservationStatus status, Pageable pageable);
 
     List<Reservation> findByUserIdAndDate(UUID userId, LocalDate date);
+
+    boolean existsByParentIdAndStatusIn(UUID parentId, Collection<ReservationStatus> statuses);
+    List<Reservation> findByParentId(UUID parentId);
+    boolean existsBySeatId(UUID seatId);
 
     /** 同一座位在指定日期时间段内是否存在冲突预约（用于可用性校验） */
     @Query("""

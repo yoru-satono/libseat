@@ -38,6 +38,9 @@ public class EmailToken {
     @Column(name = "expires_at", nullable = false)
     private OffsetDateTime expiresAt;
 
+    @Column(name = "target_email", length = 100)
+    private String targetEmail;
+
     @Column(name = "used_at")
     private OffsetDateTime usedAt;
 

@@ -213,6 +213,7 @@ class AuthServiceTest {
         EmailToken et = new EmailToken();
         et.setUser(user); et.setToken("tok");
         et.setType(TokenType.EMAIL_CHANGE);
+        et.setTargetEmail("new@b.com");
         et.setExpiresAt(OffsetDateTime.now().plusHours(1));
 
         when(emailTokenRepository.findByToken("tok")).thenReturn(Optional.of(et));
@@ -231,6 +232,7 @@ class AuthServiceTest {
         EmailToken et = new EmailToken();
         et.setUser(user); et.setToken("tok");
         et.setType(TokenType.EMAIL_CHANGE);
+        et.setTargetEmail("new@b.com");
         et.setExpiresAt(OffsetDateTime.now().minusHours(1));
 
         when(emailTokenRepository.findByToken("tok")).thenReturn(Optional.of(et));
@@ -246,6 +248,7 @@ class AuthServiceTest {
         EmailToken et = new EmailToken();
         et.setUser(user); et.setToken("tok");
         et.setType(TokenType.EMAIL_CHANGE);
+        et.setTargetEmail("new@b.com");
         et.setExpiresAt(OffsetDateTime.now().plusHours(1));
 
         when(emailTokenRepository.findByToken("tok")).thenReturn(Optional.of(et));
