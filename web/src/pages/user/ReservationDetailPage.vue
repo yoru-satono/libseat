@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeftIcon, CalendarIcon, ClockIcon, MapPinIcon } from '@heroicons/vue/24/outline'
 import UserLayout from '@/layouts/UserLayout.vue'
@@ -15,13 +15,16 @@ const router = useRouter()
 const toast = useToast()
 const reservation = ref<Reservation | null>(null)
 const loading = ref(true)
+const checkoutModal = ref(false)
+const checkoutLoading = ref(false)
 const cancelModal = ref(false)
 const cancelReason = ref('')
 const renewModal = ref(false)
 const renewTime = ref('')
 const renewLoading = ref(false)
 
-onMounted(async () => {
+watch(() => route.params.id, async () => {
+  loading.value = true
   try {
     const res = await reservationsApi.get(route.params.id as string)
     reservation.value = res.data.data
@@ -31,7 +34,15 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
-})
+}, { immediate: true })
+
+async function doCheckout() {
+  if (!reservation.value) return
+  checkoutLoading.value = true
+  try { const res = await reservationsApi.checkout(reservation.value.id); reservation.value = res.data.data; checkoutModal.value = false; toast.success('签退成功，剩余时段和额度已释放') }
+  catch (e: any) { toast.error(e?.message || '签退失败') }
+  finally { checkoutLoading.value = false }
+}
 
 async function doCancel() {
   if (!reservation.value) return
@@ -119,14 +130,20 @@ const AREA_LABEL: Record<string, string> = { QUIET: '安静区', DISCUSSION: '�
           </div>
         </div>
 
+        <p v-if="reservation.completedAt" class="px-5 pb-3 text-sm">完成时间：{{ reservation.completedAt }}</p>
         <!-- 操作按钮 -->
-        <div v-if="reservation.status === 'ACTIVE'" class="px-5 pb-5 flex gap-2 border-t border-surface-100 pt-4">
-          <AppButton variant="accent" class="flex-1" @click="renewModal = true">续约</AppButton>
-          <AppButton variant="danger" class="flex-1" @click="cancelModal = true">取消预约</AppButton>
+        <div v-if="reservation.canCancel || reservation.canRenew || reservation.canCheckout" class="px-5 pb-5 flex gap-2 border-t border-surface-100 pt-4">
+          <AppButton v-if="reservation.canCheckout" variant="secondary" class="flex-1" @click="checkoutModal = true">签退</AppButton>
+          <AppButton v-if="reservation.canRenew" variant="accent" class="flex-1" @click="renewModal = true">续约</AppButton>
+          <AppButton v-if="reservation.canCancel" variant="danger" class="flex-1" @click="cancelModal = true">取消预约</AppButton>
         </div>
       </div>
     </div>
 
+    <AppModal :open="checkoutModal" title="确认签退" @close="checkoutModal = false">
+      <p>结束本次使用及后续续约，释放剩余时段和未使用额度。</p>
+      <template #footer><AppButton :loading="checkoutLoading" @click="doCheckout">确认签退</AppButton></template>
+    </AppModal>
     <!-- 取消弹窗 -->
     <AppModal :open="cancelModal" title="取消预约" @close="cancelModal = false">
       <div class="space-y-3">

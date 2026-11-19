@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import { CalendarIcon, ClockIcon } from '@heroicons/vue/24/outline'
 import UserLayout from '@/layouts/UserLayout.vue'
 import AppBadge from '@/components/common/AppBadge.vue'
@@ -30,8 +30,17 @@ async function fetchWaitlists() {
   loading.value = false
 }
 
-onMounted(fetchWaitlists)
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => { fetchWaitlists(); timer = setInterval(fetchWaitlists, 30_000) })
+onUnmounted(() => clearInterval(timer))
 
+const converting = ref<string | null>(null)
+async function convertWait(id: string) {
+  converting.value = id
+  try { await waitlistsApi.convert(id); toast.success('候补预约成功'); await fetchWaitlists() }
+  catch (e: any) { toast.error(e?.message || '预约失败，座位可能已被预约') }
+  finally { converting.value = null }
+}
 async function cancelWait(id: string) {
   try {
     await waitlistsApi.cancel(id)
@@ -78,6 +87,8 @@ async function cancelWait(id: string) {
             <ClockIcon class="w-4 h-4 text-surface-400" />{{ w.startTime }} – {{ w.endTime }}
           </span>
         </div>
+        <p v-if="w.status === 'NOTIFIED'" class="text-sm text-primary-700 mb-2">可预约 {{ w.offeredStartTime }}–{{ w.offeredEndTime }}；截止 {{ w.expiresAt }}，不保留座位。</p>
+        <AppButton v-if="w.status === 'NOTIFIED'" :loading="converting === w.id" @click="convertWait(w.id)">确认预约剩余时段</AppButton>
         <AppButton
           v-if="w.status === 'WAITING' || w.status === 'NOTIFIED'"
           variant="ghost"

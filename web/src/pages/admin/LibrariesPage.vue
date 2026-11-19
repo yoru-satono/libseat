@@ -14,7 +14,7 @@ const libraries = ref<Library[]>([])
 const loading = ref(false)
 const modal = ref(false)
 const editTarget = ref<Library | null>(null)
-const form = ref({ name: '', address: '' })
+const form = ref({ name: '', address: '', logoUrl: '' })
 
 async function fetchLibraries() {
   loading.value = true
@@ -27,8 +27,8 @@ async function fetchLibraries() {
 
 onMounted(fetchLibraries)
 
-function openCreate() { editTarget.value = null; form.value = { name: '', address: '' }; modal.value = true }
-function openEdit(lib: Library) { editTarget.value = lib; form.value = { name: lib.name, address: lib.address || '' }; modal.value = true }
+function openCreate() { editTarget.value = null; form.value = { name: '', address: '', logoUrl: '' }; modal.value = true }
+function openEdit(lib: Library) { editTarget.value = lib; form.value = { name: lib.name, address: lib.address || '', logoUrl: lib.logoUrl || '' }; modal.value = true }
 
 async function save() {
   try {
@@ -108,6 +108,7 @@ async function remove(id: string, name: string) {
           <input id="lib-address" v-model="form.address" type="text" class="input-field" />
         </div>
       </div>
+      <label class="block mt-3">Logo URL<input v-model="form.logoUrl" type="url" maxlength="500" class="input-field" /></label>
       <template #footer>
         <div class="flex gap-3">
           <AppButton variant="secondary" class="flex-1" @click="modal = false">取消</AppButton>

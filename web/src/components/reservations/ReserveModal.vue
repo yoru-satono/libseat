@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppButton from '@/components/common/AppButton.vue'
+import { waitlistsApi } from '@/api/waitlists'
 import { reservationsApi } from '@/api/reservations'
 import { useToast } from 'vue-toastification'
 import type { Seat } from '@/types/api'
 
-const props = defineProps<{ seat: Seat | null }>()
+const props = defineProps<{ seat: Seat | null; initialDate?: string; initialStartTime?: string; initialEndTime?: string }>()
 const emit = defineEmits<{ close: []; success: [] }>()
 const toast = useToast()
 
@@ -15,12 +16,27 @@ const startTime = ref('09:00')
 const endTime = ref('11:00')
 const loading = ref(false)
 const error = ref('')
+const conflict = ref(false)
+watch(() => props.seat, () => {
+  date.value = props.initialDate || ''
+  startTime.value = props.initialStartTime || '09:00'
+  endTime.value = props.initialEndTime || '11:00'
+  error.value = ''; conflict.value = false
+}, { immediate: true })
+async function joinQueue() {
+  if (!props.seat) return
+  loading.value = true
+  try { await waitlistsApi.join({ seatId: props.seat.id, date: date.value, startTime: startTime.value, endTime: endTime.value }); toast.success('已加入候补，空位释放后将通知您'); emit('close') }
+  catch (e: any) { error.value = e?.message || '加入候补失败' }
+  finally { loading.value = false }
+}
 
 async function submit() {
   if (!props.seat || !date.value) return
   error.value = ''
   loading.value = true
   try {
+    conflict.value = false
     await reservationsApi.create({
       seatId: props.seat.id,
       date: date.value,
@@ -31,6 +47,7 @@ async function submit() {
     emit('success')
     emit('close')
   } catch (e: any) {
+    conflict.value = e?.code === 'B0200'
     error.value = e?.message || '预约失败，请重试'
   } finally {
     loading.value = false
@@ -53,7 +70,7 @@ async function submit() {
           <input
             v-model="date"
             type="date"
-            :min="new Date().toISOString().slice(0,10)"
+            :min="new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })"
             class="input-field"
           />
         </div>
@@ -79,7 +96,8 @@ async function submit() {
     <template #footer>
       <div class="flex gap-3">
         <AppButton variant="secondary" class="flex-1" @click="emit('close')">取消</AppButton>
-        <AppButton variant="primary" class="flex-1" :loading="loading" :disabled="!date" @click="submit">确认预约</AppButton>
+        <AppButton v-if="conflict || seat?.availableForPeriod === false" variant="accent" :loading="loading" :disabled="!date" @click="joinQueue">加入候补</AppButton>
+        <AppButton v-else variant="primary" class="flex-1" :loading="loading" :disabled="!date" @click="submit">确认预约</AppButton>
       </div>
     </template>
   </AppModal>

@@ -8,6 +8,11 @@ export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string | null>(localStorage.getItem('accessToken'))
   const refreshToken = ref<string | null>(localStorage.getItem('refreshToken'))
   const currentUser = ref<UserProfile | null>(null)
+  window.addEventListener('auth:changed', () => {
+    accessToken.value = localStorage.getItem('accessToken')
+    refreshToken.value = localStorage.getItem('refreshToken')
+    if (!accessToken.value) currentUser.value = null
+  })
 
   const isAuthenticated = computed(() => !!accessToken.value)
   const isAdmin = computed(() => currentUser.value?.role === 'ADMIN')

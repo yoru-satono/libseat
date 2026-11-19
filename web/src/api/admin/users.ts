@@ -2,7 +2,7 @@ import http from '../http'
 import type { ApiResponse, PageResult, AdminUser } from '@/types/api'
 
 export const adminUsersApi = {
-  list(params: { role?: string; status?: string; page?: number; pageSize?: number } = {}) {
+  list(params: { keyword?: string; role?: string; status?: string; page?: number; pageSize?: number } = {}) {
     return http.get<ApiResponse<PageResult<AdminUser>>>('/admin/users', { params })
   },
   get(userId: string) {

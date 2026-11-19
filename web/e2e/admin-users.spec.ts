@@ -1,118 +1,26 @@
 import { test, expect } from '@playwright/test'
 import { loginAs } from './helpers/auth'
-
-test.beforeEach(async ({ page }) => {
-  await loginAs(page, 'A000001')
+import { call, createUser } from './helpers/fixtures'
+test.beforeEach(async ({ page }) => { await loginAs(page, 'A000001') })
+test('用户列表正常加载', async ({ page }) => { await page.goto('/admin/users'); await expect(page.locator('tbody tr').first()).toBeVisible() })
+test('搜索用户只返回匹配记录', async ({ page, request }) => {
+  const user = await createUser(request); await page.goto('/admin/users'); await page.getByPlaceholder('搜索学号/姓名').fill(user.userNo)
+  await page.getByRole('button', { name: '查询', exact: true }).click(); await expect(page.locator('tbody tr')).toHaveCount(1); await expect(page.locator('tbody tr')).toContainText(user.userNo)
 })
-
-test('用户列表正常加载', async ({ page }) => {
-  await page.goto('/admin/users')
-  await expect(page.getByText('S202401001').or(page.getByText(/用户/)).first()).toBeVisible({ timeout: 5000 })
+test('锁定独立测试用户且不影响其他用例', async ({ page, request }) => {
+  const user = await createUser(request); await page.goto('/admin/users'); await page.getByPlaceholder('搜索学号/姓名').fill(user.userNo); await page.getByRole('button', { name: '查询', exact: true }).click()
+  const row = page.locator('tbody tr').filter({ hasText: user.userNo }); await row.getByRole('button', { name: '编辑', exact: true }).click()
+  const dialog = page.getByRole('dialog'); await dialog.locator('select').selectOption('LOCKED'); await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(row).toContainText('已锁定'); const profile = await call(request, 'GET', `/admin/users/${user.id}`, user.admin); expect(profile.status).toBe('LOCKED')
 })
-
-test('搜索用户 S202401001 → 只显示匹配行', async ({ page }) => {
-  await page.goto('/admin/users')
-
-  const searchInput = page.locator('input[placeholder*="搜索"], input[type="search"]').first()
-  await expect(searchInput).toBeVisible({ timeout: 5000 })
-  await searchInput.fill('S202401001')
-
-  // 触发搜索
-  await searchInput.press('Enter')
-  const searchBtn = page.getByRole('button', { name: /搜索|查询/ })
-  if (await searchBtn.isVisible({ timeout: 500 }).catch(() => false)) {
-    await searchBtn.click()
-  }
-
-  await page.waitForTimeout(500)
-  await expect(page.getByText('S202401001').first()).toBeVisible({ timeout: 5000 })
-})
-
-test('通过编辑弹窗将用户状态改为锁定', async ({ page }) => {
-  await page.goto('/admin/users')
-
-  // 验证第一个 S202401001 用户单元格可见
-  const userCell = page.getByText('S202401001').first()
-  if (!(await userCell.isVisible({ timeout: 3000 }).catch(() => false))) {
-    test.skip()
-    return
-  }
-
-  // 找到该行中的「编辑」按钮
-  const userRow = userCell.locator('..')
-  const editBtn = userRow.getByRole('button', { name: /编辑/ })
-  if (!(await editBtn.isVisible({ timeout: 2000 }).catch(() => false))) {
-    // 移动端：编辑按钮在卡片底部
-    test.skip()
-    return
-  }
-
-  await editBtn.click()
-
-  // 在编辑弹窗中切换状态为 LOCKED
-  const statusSelect = page.locator('select').first()
-  if (!(await statusSelect.isVisible({ timeout: 2000 }).catch(() => false))) {
-    test.skip()
-    return
-  }
-  await statusSelect.selectOption('LOCKED')
-
-  // 点击保存
-  const saveBtn = page.getByRole('button', { name: /保存/ })
-  await saveBtn.click()
-
-  // 等待页面更新
-  await page.waitForTimeout(1000)
-})
-
-test('待审核申请列表正常加载', async ({ page }) => {
-  await page.goto('/admin/change-requests')
-  await expect(
-    page.getByText(/待审核|修改申请|暂无/).first()
-  ).toBeVisible({ timeout: 5000 })
-})
-
-test('审核批准修改申请 → 状态变 APPROVED', async ({ page }) => {
-  await page.goto('/admin/change-requests')
-
-  const approveBtn = page.getByRole('button', { name: /批准|通过/ }).first()
-  if (!(await approveBtn.isVisible({ timeout: 3000 }).catch(() => false))) {
-    test.skip()
-    return
-  }
-
-  await approveBtn.click()
-
-  // 确认弹窗
-  const confirmBtn = page.getByRole('button', { name: /确认|批准/ })
-  if (await confirmBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
-    await confirmBtn.click()
-  }
-
-  await expect(page.getByText(/已批准|APPROVED/).first()).toBeVisible({ timeout: 5000 })
-})
-
-test('审核拒绝修改申请 → 状态变 REJECTED', async ({ page }) => {
-  await page.goto('/admin/change-requests')
-
-  const rejectBtn = page.getByRole('button', { name: /拒绝/ }).first()
-  if (!(await rejectBtn.isVisible({ timeout: 3000 }).catch(() => false))) {
-    test.skip()
-    return
-  }
-
-  await rejectBtn.click()
-
-  // 填写拒绝原因
-  const reasonInput = page.locator('textarea, input[placeholder*="原因"]').first()
-  if (await reasonInput.isVisible({ timeout: 1000 }).catch(() => false)) {
-    await reasonInput.fill('信息不符')
-  }
-
-  const confirmBtn = page.getByRole('button', { name: /确认|拒绝/ })
-  if (await confirmBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
-    await confirmBtn.click()
-  }
-
-  await expect(page.getByText(/已拒绝|REJECTED/).first()).toBeVisible({ timeout: 5000 })
-})
+test('待审核申请列表正常加载', async ({ page }) => { await page.goto('/admin/change-requests'); await expect(page.getByText('信息修改申请', { exact: true }).last()).toBeVisible() })
+for (const [action, button, confirm, toast] of [['APPROVED', '批准', '确认批准', '已批准'], ['REJECTED', '拒绝', '确认拒绝', '已拒绝']] as const) {
+  test(`审核独立申请 ${action}`, async ({ page, request }) => {
+    const user = await createUser(request), value = `新姓名${Date.now()}`
+    const record = await call(request, 'POST', '/users/me/change-requests', user.token, { fieldName: 'realName', newValue: value })
+    await page.goto('/admin/change-requests'); await page.locator('.card').filter({ hasText: value }).getByRole('button', { name: button, exact: true }).click()
+    const dialog = page.getByRole('dialog'); await dialog.locator('textarea').fill('浏览器测试'); await dialog.getByRole('button', { name: confirm, exact: true }).click()
+    await expect(page.getByText(toast, { exact: true }).first()).toBeVisible()
+    const records = await call(request, 'GET', '/users/me/change-requests', user.token); expect(records.items.find((entry: { id: string }) => entry.id === record.id).status).toBe(action)
+  })
+}

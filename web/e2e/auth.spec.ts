@@ -17,7 +17,7 @@ test('普通用户登录成功 → 跳转 /，底部 Tab 可见', async ({ page 
 
 test('密码错误 → 显示错误提示', async ({ page }) => {
   await page.goto('/login')
-  await page.getByLabel('学号 / 工号').fill('S202401001')
+  await page.getByLabel('学号 / 工号').fill('UNKNOWN_E2E')
   await page.getByLabel('密码').fill('wrongpassword')
   await page.getByRole('button', { name: '登录' }).click()
   await expect(page.getByText(/密码错误|账号或密码|WRONG_CREDENTIALS/)).toBeVisible()

@@ -6,13 +6,12 @@ import AppButton from '@/components/common/AppButton.vue'
 import type { Reservation } from '@/types/api'
 
 const props = defineProps<{ reservation: Reservation }>()
-const emit = defineEmits<{ cancel: [id: string]; checkin: [id: string]; renew: [id: string] }>()
+const emit = defineEmits<{ cancel: [id: string]; checkin: [id: string]; renew: [id: string]; checkout: [id: string] }>()
 
-const canCancel = computed(() => props.reservation.status === 'ACTIVE')
-const canCheckin = computed(() => props.reservation.status === 'ACTIVE')
-const canRenew = computed(
-  () => props.reservation.status === 'ACTIVE' || props.reservation.status === 'CHECKED_IN' || props.reservation.status === 'IN_USE',
-)
+const canCancel = computed(() => props.reservation.canCancel ?? props.reservation.status === 'ACTIVE')
+const canCheckin = computed(() => props.reservation.canCheckin ?? props.reservation.status === 'ACTIVE')
+const canRenew = computed(() => props.reservation.canRenew ?? false)
+const canCheckout = computed(() => props.reservation.canCheckout ?? ['CHECKED_IN', 'IN_USE'].includes(props.reservation.status))
 
 const AREA_LABEL: Record<string, string> = {
   QUIET: '安静区', DISCUSSION: '讨论区', COMPUTER: '电脑区',
@@ -57,7 +56,7 @@ const statusColor = computed(() => {
       </div>
 
       <!-- 操作按钮 -->
-      <div v-if="canCancel || canCheckin || canRenew" class="flex gap-2 pt-3 border-t border-surface-100">
+      <div v-if="canCancel || canCheckin || canRenew || canCheckout" class="flex gap-2 pt-3 border-t border-surface-100">
         <AppButton
           v-if="canCheckin"
           variant="primary"
@@ -72,6 +71,7 @@ const statusColor = computed(() => {
           class="flex-1"
           @click="emit('renew', reservation.id)"
         >续约</AppButton>
+        <AppButton v-if="canCheckout" variant="secondary" size="sm" class="flex-1" @click="emit('checkout', reservation.id)">签退</AppButton>
         <AppButton
           v-if="canCancel"
           variant="ghost"

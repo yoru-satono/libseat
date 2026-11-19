@@ -5,9 +5,12 @@ export const adminSystemApi = {
   getRules() {
     return http.get<ApiResponse<SystemRules>>('/admin/system-rules')
   },
-  updateRules(data: Partial<Omit<SystemRules, 'ruleId' | 'libraryId' | 'updatedAt'>>) {
+  updateRules(data: Omit<SystemRules, 'id' | 'libraryId' | 'libraryName' | 'updatedAt'>) {
     return http.put<ApiResponse<SystemRules>>('/admin/system-rules', data)
   },
+  getLibraryRules(id: string) { return http.get<ApiResponse<SystemRules>>(`/admin/libraries/${id}/system-rules`) },
+  updateLibraryRules(id: string, data: Omit<SystemRules, 'id' | 'libraryId' | 'libraryName' | 'updatedAt'>) { return http.put<ApiResponse<SystemRules>>(`/admin/libraries/${id}/system-rules`, data) },
+  deleteLibraryRules(id: string) { return http.delete<ApiResponse<null>>(`/admin/libraries/${id}/system-rules`) },
   listChangeRequests(params: { page?: number; pageSize?: number } = {}) {
     return http.get<ApiResponse<PageResult<AdminChangeRequest>>>('/admin/change-requests', {
       params,

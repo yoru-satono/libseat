@@ -59,7 +59,7 @@ const areaColor = computed(() => {
         size="sm"
         full-width
         @click="emit('reserve', seat)"
-      >预约</AppButton>
+      >{{ seat.availableForPeriod === false ? '候补' : '预约' }}</AppButton>
       <div
         v-else
         class="w-full py-1.5 text-sm text-center text-surface-400 border border-dashed border-surface-200 rounded-button"

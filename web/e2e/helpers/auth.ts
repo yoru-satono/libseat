@@ -1,10 +1,12 @@
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 export async function loginAs(page: Page, userNo: string, password = 'password') {
   await page.goto('/login')
   await page.getByLabel('学号 / 工号').fill(userNo)
   await page.getByLabel('密码').fill(password)
-  await page.getByRole('button', { name: '登录' }).click()
+  const response = page.waitForResponse(res => res.url().endsWith('/auth/login') && res.request().method() === 'POST')
+  await page.getByRole('button', { name: '登录', exact: true }).click()
+  expect((await (await response).json()).code).toBe('00000')
   await page.waitForURL(url => {
     const pathname = new URL(url).pathname
     return userNo.startsWith('A') ? pathname.startsWith('/admin') : pathname === '/'

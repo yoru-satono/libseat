@@ -72,6 +72,7 @@ export interface Seat {
   status: SeatStatus
   posX: number | null
   posY: number | null
+  availableForPeriod?: boolean | null
 }
 
 // Reservation
@@ -98,6 +99,11 @@ export interface Reservation {
   cancelledAt: string | null
   cancelReason: string | null
   completedAt: string | null
+  parentId?: string | null
+  canCancel?: boolean
+  canCheckin?: boolean
+  canRenew?: boolean
+  canCheckout?: boolean
   createdAt: string
 }
 
@@ -119,6 +125,8 @@ export interface Waitlist {
   startTime: string
   endTime: string
   status: WaitlistStatus
+  offeredStartTime?: string | null
+  offeredEndTime?: string | null
   notifiedAt: string | null
   expiresAt: string
   createdAt: string
@@ -157,7 +165,8 @@ export interface AdminUser extends UserProfile {
 
 // System rules
 export interface SystemRules {
-  ruleId: number
+  id: number
+  libraryName: string | null
   libraryId: string | null
   openTimeStart: string
   openTimeEnd: string
@@ -174,7 +183,7 @@ export interface SystemRules {
 
 // Audit log
 export interface AuditLog {
-  logId: number
+  id: number
   adminId: string
   adminName: string
   actionType: string

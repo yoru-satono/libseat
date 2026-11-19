@@ -6,6 +6,7 @@ import AppButton from '@/components/common/AppButton.vue'
 import { adminSystemApi } from '@/api/admin/system'
 import type { AuditLog } from '@/types/api'
 
+const error = ref('')
 const items = ref<AuditLog[]>([])
 const total = ref(0)
 const totalPages = ref(1)
@@ -15,6 +16,7 @@ const pageSize = 20
 const filter = reactive({ dateFrom: '', dateTo: '', targetType: '' })
 
 async function fetchItems() {
+  error.value = ""
   loading.value = true
   try {
     const res = await adminSystemApi.listAuditLogs({
@@ -26,7 +28,7 @@ async function fetchItems() {
     items.value = res.data.data.items
     total.value = res.data.data.total
     totalPages.value = res.data.data.totalPages
-  } catch {}
+  } catch (e: any) { error.value = e?.message || "查询失败" }
   loading.value = false
 }
 
@@ -35,6 +37,7 @@ onMounted(fetchItems)
 
 <template>
 
+    <p v-if="error" role="alert" class="text-danger-600 mb-3">{{ error }}</p>
     <!-- 筛选栏 -->
     <div class="flex flex-wrap gap-2 mb-4 items-center">
       <input v-model="filter.dateFrom" type="date" class="input-field w-36 py-2" />
@@ -64,7 +67,7 @@ onMounted(fetchItems)
           </tr>
         </thead>
         <tbody class="divide-y divide-surface-50">
-          <tr v-for="log in items" :key="log.logId" class="hover:bg-surface-50 transition-colors">
+          <tr v-for="log in items" :key="log.id" class="hover:bg-surface-50 transition-colors">
             <td class="px-4 py-3 text-surface-500 text-xs whitespace-nowrap">{{ log.createdAt.slice(0,16).replace('T',' ') }}</td>
             <td class="px-4 py-3 text-surface-900 font-medium">{{ log.adminName }}</td>
             <td class="px-4 py-3 text-surface-700">{{ log.actionType }}</td>
@@ -76,7 +79,7 @@ onMounted(fetchItems)
 
       <!-- 移动端 -->
       <div class="md:hidden divide-y divide-surface-100">
-        <div v-for="log in items" :key="log.logId" class="px-4 py-3">
+        <div v-for="log in items" :key="log.id" class="px-4 py-3">
           <p class="text-sm font-semibold text-surface-900">{{ log.adminName }} · <span class="text-surface-600 font-normal">{{ log.actionType }}</span></p>
           <p class="text-xs text-surface-500 mt-0.5">{{ log.targetType }} · {{ log.createdAt.slice(0,16).replace('T',' ') }}</p>
         </div>

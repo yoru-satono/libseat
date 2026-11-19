@@ -66,6 +66,7 @@ const iconColor = computed(() => {
         {{ notification.title }}
       </p>
       <p class="text-xs text-surface-500 mt-0.5 line-clamp-2">{{ notification.content }}</p>
+      <RouterLink v-if="notification.type === 'WAITLIST_AVAILABLE'" to="/waitlists" class="text-xs text-primary-700 underline" @click.stop>查看并确认候补</RouterLink>
       <p class="text-[11px] text-surface-400 mt-1.5">{{ fromNow(notification.createdAt) }}</p>
     </div>
 

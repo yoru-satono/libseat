@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { ReservationStatus, SeatStatus, WaitlistStatus } from '@/types/api'
 
 type UserStatus = 'INACTIVE' | 'ACTIVE' | 'LOCKED' | 'SUSPENDED'
@@ -31,7 +32,7 @@ const MAP: Record<string, { label: string; cls: string }> = {
   SUSPENDED:   { label: '已暂停',  cls: 'bg-warning-50 text-warning-700' },
 }
 
-const info = MAP[props.status] ?? { label: props.status, cls: 'bg-surface-100 text-surface-600' }
+const info = computed(() => MAP[props.status] ?? { label: props.status, cls: 'bg-surface-100 text-surface-600' })
 </script>
 
 <template>

@@ -27,10 +27,11 @@ onMounted(async () => {
 
 // 编辑资料
 const editModal = ref(false)
-const editForm = ref({ phone: '', oldPassword: '', newPassword: '' })
+const editForm = ref({ email: '', phone: '', oldPassword: '', newPassword: '' })
 async function saveProfile() {
   try {
     const data: Record<string, string> = {}
+    if (editForm.value.email) data.email = editForm.value.email
     if (editForm.value.phone) data.phone = editForm.value.phone
     if (editForm.value.newPassword) {
       data.oldPassword = editForm.value.oldPassword
@@ -38,7 +39,7 @@ async function saveProfile() {
     }
     await usersApi.updateMe(data)
     await auth.fetchCurrentUser()
-    toast.success('已保存')
+    toast.success(data.email ? '已保存，请在新邮箱中确认变更' : '已保存')
     editModal.value = false
   } catch (e: any) {
     toast.error(e?.message || '保存失败')
@@ -71,7 +72,7 @@ async function exportReservations() {
     const url = URL.createObjectURL(res.data as Blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `reservations-${new Date().toISOString().slice(0,10)}.xlsx`
+    a.download = `reservations-${new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })}.xlsx`
     a.click()
     URL.revokeObjectURL(url)
   } catch (e: any) {
@@ -154,6 +155,7 @@ async function exportReservations() {
     <!-- 编辑弹窗 -->
     <AppModal :open="editModal" title="编辑资料" @close="editModal = false">
       <div class="space-y-4">
+        <label class="block text-sm">新邮箱（留空则不修改）<input v-model="editForm.email" type="email" maxlength="100" class="input-field" /></label>
         <div>
           <label class="block text-sm font-medium text-surface-700 mb-1">手机号</label>
           <input v-model="editForm.phone" type="tel" :placeholder="auth.currentUser?.phone || '请输入手机号'" class="input-field" />

@@ -25,7 +25,10 @@ export const reservationsApi = {
     })
   },
   checkin(id: string, qrToken: string) {
-    return http.post<ApiResponse<Reservation>>(`/reservations/${id}/checkin`, { qrToken })
+    return http.post<ApiResponse<null>>(`/reservations/${id}/checkin`, { qrToken })
+  },
+  checkout(id: string) {
+    return http.post<ApiResponse<Reservation>>(`/reservations/${id}/checkout`)
   },
   renew(id: string, newEndTime: string) {
     return http.post<ApiResponse<Reservation>>(`/reservations/${id}/renew`, { newEndTime })

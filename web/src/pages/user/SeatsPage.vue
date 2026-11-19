@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { FunnelIcon } from '@heroicons/vue/24/outline'
 import UserLayout from '@/layouts/UserLayout.vue'
 import SeatCard from '@/components/seats/SeatCard.vue'
@@ -22,11 +22,13 @@ const filterOpen = ref(false)
 const reserveSeat = ref<Seat | null>(null)
 
 const filter = reactive({
+  availableOnly: true,
   libraryId: undefined as string | undefined,
   floor: undefined as number | undefined,
   area: undefined as string | undefined,
   hasComputer: undefined as boolean | undefined,
   hasPower: undefined as boolean | undefined,
+  hasWindow: undefined as boolean | undefined,
   date: '',
   startTime: '',
   endTime: '',
@@ -47,12 +49,13 @@ onMounted(async () => {
 async function fetchSeats() {
   loading.value = true
   try {
-    const params: Record<string, unknown> = { page: filter.page, pageSize: filter.pageSize }
+    const params: Record<string, unknown> = { availableOnly: filter.availableOnly, page: filter.page, pageSize: filter.pageSize }
     if (filter.libraryId) params.libraryId = filter.libraryId
     if (filter.floor) params.floor = filter.floor
     if (filter.area) params.area = filter.area
     if (filter.hasComputer) params.hasComputer = true
     if (filter.hasPower) params.hasPower = true
+    if (filter.hasWindow) params.hasWindow = true
     if (filter.date) params.date = filter.date
     if (filter.startTime) params.startTime = filter.startTime
     if (filter.endTime) params.endTime = filter.endTime
@@ -73,7 +76,7 @@ function applyFilter() {
 function resetFilter() {
   Object.assign(filter, {
     libraryId: undefined, floor: undefined, area: undefined,
-    hasComputer: undefined, hasPower: undefined,
+    hasComputer: undefined, hasPower: undefined, hasWindow: undefined,
     date: '', startTime: '', endTime: '', page: 1,
   })
   fetchSeats()
@@ -86,10 +89,10 @@ const areaOptions = [
   { label: '电脑区', value: 'COMPUTER' },
 ]
 
-const libraryOptions = [
+const libraryOptions = computed(() => [
   { label: '全部图书馆', value: undefined },
   ...libraries.value.map(l => ({ label: l.name, value: l.id })),
-]
+])
 </script>
 
 <template>
@@ -116,14 +119,16 @@ const libraryOptions = [
               <label class="flex items-center gap-2 text-sm text-surface-700 cursor-pointer">
                 <input v-model="filter.hasComputer" type="checkbox" class="rounded text-primary-600 focus:ring-primary-400" /> 有电脑
               </label>
+              <label class="flex items-center gap-2 text-sm text-surface-700 cursor-pointer"><input v-model="filter.hasWindow" type="checkbox" class="rounded text-primary-600" /> 靠窗</label>
               <label class="flex items-center gap-2 text-sm text-surface-700 cursor-pointer">
                 <input v-model="filter.hasPower" type="checkbox" class="rounded text-primary-600 focus:ring-primary-400" /> 有电源
               </label>
             </div>
+            <label class="flex items-center gap-2 text-sm"><input v-model="filter.availableOnly" type="checkbox" />仅显示可预约座位（关闭可加入候补）</label>
             <hr class="border-surface-100" />
             <div>
               <label class="block text-xs font-medium text-surface-600 mb-1.5">预约日期</label>
-              <input v-model="filter.date" type="date" :min="new Date().toISOString().slice(0,10)" class="input-field py-2" />
+              <input v-model="filter.date" type="date" :min="new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })" class="input-field py-2" />
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
@@ -195,7 +200,7 @@ const libraryOptions = [
         </div>
         <div>
           <label class="block text-sm font-medium text-surface-700 mb-1.5">预约日期</label>
-          <input v-model="filter.date" type="date" :min="new Date().toISOString().slice(0,10)" class="input-field" />
+          <input v-model="filter.date" type="date" :min="new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })" class="input-field" />
         </div>
       </div>
       <template #footer>
@@ -207,6 +212,6 @@ const libraryOptions = [
     </AppModal>
 
     <!-- 预约弹窗 -->
-    <ReserveModal :seat="reserveSeat" @close="reserveSeat = null" @success="fetchSeats" />
+    <ReserveModal :initial-date="filter.date" :initial-start-time="filter.startTime" :initial-end-time="filter.endTime" :seat="reserveSeat" @close="reserveSeat = null" @success="fetchSeats" />
   </UserLayout>
 </template>

@@ -1,93 +1,62 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import AppBadge from '@/components/common/AppBadge.vue'
+import AppModal from '@/components/common/AppModal.vue'
+import AppButton from '@/components/common/AppButton.vue'
 import AppPagination from '@/components/common/AppPagination.vue'
-import AppEmptyState from '@/components/common/AppEmptyState.vue'
+import AppBadge from '@/components/common/AppBadge.vue'
 import { seatsApi } from '@/api/seats'
-import type { Seat } from '@/types/api'
-
-const seats = ref<Seat[]>([])
-const total = ref(0)
-const totalPages = ref(1)
-const loading = ref(false)
-const page = ref(1)
-const pageSize = 20
-
+import { adminLibrariesApi } from '@/api/admin/libraries'
+import type { Seat, Library, SeatArea } from '@/types/api'
+import { useToast } from 'vue-toastification'
+const toast = useToast()
+const seats = ref<Seat[]>([]), libraries = ref<Library[]>([])
+const page = ref(1), total = ref(0), totalPages = ref(1), status = ref(''), libraryId = ref('')
+const loading = ref(false), saving = ref(false), modal = ref(false), editing = ref<Seat | null>(null)
+const blank = () => ({ libraryId: '', seatNo: '', floor: 1, area: 'QUIET' as SeatArea, hasComputer: false, hasPower: false, hasWindow: false })
+const form = ref(blank())
 async function fetchSeats() {
   loading.value = true
-  try {
-    const res = await seatsApi.list({ page: page.value, pageSize })
-    seats.value = res.data.data.items
-    total.value = res.data.data.total
-    totalPages.value = res.data.data.totalPages
-  } catch {}
-  loading.value = false
+  try { const res = await seatsApi.adminList({ page: page.value, pageSize: 20, status: status.value || undefined, libraryId: libraryId.value || undefined }); seats.value = res.data.data.items; total.value = res.data.data.total; totalPages.value = res.data.data.totalPages }
+  catch (e: any) { toast.error(e?.message || '查询失败') }
+  finally { loading.value = false }
 }
-
-onMounted(fetchSeats)
-
-const AREA_LABEL: Record<string, string> = { QUIET: '安静区', DISCUSSION: '讨论区', COMPUTER: '电脑区' }
-const AREA_DOT: Record<string, string> = { QUIET: 'bg-primary-400', DISCUSSION: 'bg-warning-400', COMPUTER: 'bg-accent-400' }
+onMounted(async () => { try { libraries.value = (await adminLibrariesApi.list()).data.data } catch (e: any) { toast.error(e?.message || '图书馆加载失败') }; fetchSeats() })
+function open(seat?: Seat) { editing.value = seat || null; form.value = seat ? { ...blank(), ...seat } : blank(); modal.value = true }
+async function save() {
+  saving.value = true
+  try { if (editing.value) await seatsApi.update(editing.value.id, form.value); else await seatsApi.create(form.value); modal.value = false; toast.success('已保存'); await fetchSeats() }
+  catch (e: any) { toast.error(e?.message || '保存失败') }
+  finally { saving.value = false }
+}
+async function toggle(seat: Seat) { try { await seatsApi.update(seat.id, { status: seat.status === 'AVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE' }); await fetchSeats() } catch (e: any) { toast.error(e?.message || '操作失败') } }
+async function remove(seat: Seat) { if (!confirm(`删除座位 ${seat.seatNo}？存在历史记录时请停用。`)) return; try { await seatsApi.remove(seat.id); await fetchSeats() } catch (e: any) { toast.error(e?.message || '删除失败') } }
+const token = ref('')
+async function showToken(seat: Seat) { try { token.value = (await seatsApi.qrToken(seat.id)).data.data.qrToken } catch (e: any) { toast.error(e?.message || '获取失败') } }
+async function copyToken() { try { await navigator.clipboard.writeText(token.value); toast.success('已复制') } catch { toast.error('复制失败，请手动选择令牌') } }
 </script>
-
 <template>
-
-    <AppEmptyState v-if="!loading && seats.length === 0" type="seat" title="暂无座位数据" />
-
-    <div v-else>
-      <!-- 桌面端表格 -->
-      <div class="hidden md:block card overflow-hidden">
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-surface-100 bg-surface-50 text-surface-600">
-              <th class="text-left px-4 py-3 font-medium">座位号</th>
-              <th class="text-left px-4 py-3 font-medium">图书馆</th>
-              <th class="text-left px-4 py-3 font-medium">楼层</th>
-              <th class="text-left px-4 py-3 font-medium">区域</th>
-              <th class="text-left px-4 py-3 font-medium">设施</th>
-              <th class="text-left px-4 py-3 font-medium">状态</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-surface-50">
-            <tr v-for="s in seats" :key="s.id" class="hover:bg-surface-50 transition-colors">
-              <td class="px-4 py-3 font-semibold text-surface-900">{{ s.seatNo }}</td>
-              <td class="px-4 py-3 text-surface-700">{{ s.libraryName }}</td>
-              <td class="px-4 py-3 text-surface-700">{{ s.floor }}F</td>
-              <td class="px-4 py-3">
-                <span class="inline-flex items-center gap-1.5 text-surface-700">
-                  <span class="w-2 h-2 rounded-full" :class="AREA_DOT[s.area]" />
-                  {{ AREA_LABEL[s.area] }}
-                </span>
-              </td>
-              <td class="px-4 py-3">
-                <div class="flex gap-1.5">
-                  <span v-if="s.hasComputer" class="px-1.5 py-0.5 text-[10px] bg-success-50 text-success-600 rounded font-medium">💻</span>
-                  <span v-if="s.hasPower" class="px-1.5 py-0.5 text-[10px] bg-warning-50 text-warning-600 rounded font-medium">⚡</span>
-                  <span v-if="s.hasWindow" class="px-1.5 py-0.5 text-[10px] bg-primary-50 text-primary-600 rounded font-medium">🪟</span>
-                  <span v-if="!s.hasComputer && !s.hasPower && !s.hasWindow" class="text-surface-400">—</span>
-                </div>
-              </td>
-              <td class="px-4 py-3"><AppBadge :status="s.status" /></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- 移动端卡片 -->
-      <div class="md:hidden space-y-2">
-        <div v-for="s in seats" :key="s.id" class="card p-3">
-          <div class="flex justify-between mb-1">
-            <p class="font-semibold text-sm">{{ s.seatNo }}</p>
-            <AppBadge :status="s.status" />
-          </div>
-          <p class="text-xs text-surface-500 flex items-center gap-1.5">
-            <span class="w-2 h-2 rounded-full" :class="AREA_DOT[s.area]" />
-            {{ s.libraryName }} · {{ s.floor }}F · {{ AREA_LABEL[s.area] }}
-          </p>
-        </div>
-      </div>
+  <div class="flex flex-wrap gap-3 mb-4">
+    <select v-model="libraryId" class="input-field w-48" @change="page = 1; fetchSeats()"><option value="">全部图书馆</option><option v-for="lib in libraries" :key="lib.id" :value="lib.id">{{ lib.name }}</option></select>
+    <select v-model="status" class="input-field w-36" @change="page = 1; fetchSeats()"><option value="">全部状态</option><option value="AVAILABLE">启用</option><option value="UNAVAILABLE">停用</option></select>
+    <AppButton @click="open()">新增座位</AppButton>
+  </div>
+  <p v-if="loading" class="text-surface-500">正在加载…</p>
+  <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+    <div v-for="seat in seats" :key="seat.id" class="card p-4">
+      <div class="flex justify-between"><div><strong>{{ seat.seatNo }}</strong><p class="text-sm text-surface-500">{{ seat.libraryName }} · {{ seat.floor }}F · {{ seat.area }}</p></div><AppBadge :status="seat.status" /></div>
+      <div class="flex flex-wrap gap-2 mt-4"><AppButton size="sm" @click="open(seat)">编辑</AppButton><AppButton size="sm" variant="secondary" @click="toggle(seat)">{{ seat.status === 'AVAILABLE' ? '停用' : '启用' }}</AppButton><AppButton size="sm" variant="secondary" @click="showToken(seat)">查看签到码</AppButton><AppButton size="sm" variant="danger" @click="remove(seat)">删除</AppButton></div>
     </div>
-
-    <AppPagination v-if="totalPages > 1" :page="page" :total-pages="totalPages" :total="total" :page-size="pageSize"
-      @update:page="p => { page = p; fetchSeats() }" />
+  </div>
+  <AppPagination v-if="totalPages > 1" :page="page" :page-size="20" :total="total" :total-pages="totalPages" @update:page="page = $event; fetchSeats()" />
+  <AppModal :open="modal" :title="editing ? '编辑座位' : '新增座位'" @close="modal = false">
+    <div class="space-y-3">
+      <label class="block">图书馆<select v-model="form.libraryId" :disabled="!!editing" class="input-field"><option disabled value="">请选择</option><option v-for="lib in libraries" :key="lib.id" :value="lib.id">{{ lib.name }}</option></select></label>
+      <label class="block">座位编号<input v-model="form.seatNo" maxlength="20" class="input-field" /></label>
+      <label class="block">楼层<input v-model.number="form.floor" type="number" class="input-field" /></label>
+      <label class="block">区域<select v-model="form.area" class="input-field"><option value="QUIET">安静区</option><option value="DISCUSSION">讨论区</option><option value="COMPUTER">电脑区</option></select></label>
+      <div class="flex gap-4"><label><input v-model="form.hasComputer" type="checkbox" />电脑</label><label><input v-model="form.hasPower" type="checkbox" />电源</label><label><input v-model="form.hasWindow" type="checkbox" />靠窗</label></div>
+    </div>
+    <template #footer><AppButton :loading="saving" :disabled="!form.seatNo || !form.libraryId" @click="save">保存</AppButton></template>
+  </AppModal>
+  <AppModal :open="!!token" title="座位签到令牌" @close="token = ''"><p class="text-sm mb-3">仅管理员可查看，可用于制作座位二维码。</p><code class="block break-all select-all">{{ token }}</code><template #footer><AppButton @click="copyToken">复制令牌</AppButton></template></AppModal>
 </template>

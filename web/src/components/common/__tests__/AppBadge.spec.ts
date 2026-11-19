@@ -3,6 +3,11 @@ import { mount } from '@vue/test-utils'
 import AppBadge from '@/components/common/AppBadge.vue'
 
 describe('AppBadge', () => {
+  it('签退更新状态后立即刷新标签', async () => {
+    const wrapper = mount(AppBadge, { props: { status: 'CHECKED_IN' } })
+    await wrapper.setProps({ status: 'COMPLETED' })
+    expect(wrapper.text()).toBe('已完成')
+  })
   it('ACTIVE → 「待签到」，带 primary 色样式', () => {
     const wrapper = mount(AppBadge, { props: { status: 'ACTIVE' } })
     expect(wrapper.text()).toBe('待签到')

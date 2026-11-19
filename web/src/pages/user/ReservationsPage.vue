@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onUnmounted } from 'vue'
 import UserLayout from '@/layouts/UserLayout.vue'
 import ReservationCard from '@/components/reservations/ReservationCard.vue'
 import AppPagination from '@/components/common/AppPagination.vue'
@@ -22,6 +22,7 @@ const activeTab = ref<ReservationStatus | 'ALL'>('ALL')
 const tabs: { label: string; value: ReservationStatus | 'ALL' }[] = [
   { label: '全部', value: 'ALL' },
   { label: '待签到', value: 'ACTIVE' },
+  { label: '使用中', value: 'CHECKED_IN' },
   { label: '已完成', value: 'COMPLETED' },
   { label: '已取消', value: 'CANCELLED' },
   { label: '爽约', value: 'NO_SHOW' },
@@ -52,7 +53,18 @@ async function fetchReservations() {
   loading.value = false
 }
 
-onMounted(fetchReservations)
+let poll: ReturnType<typeof setInterval> | undefined
+onMounted(() => { fetchReservations(); poll = setInterval(fetchReservations, 60_000) })
+onUnmounted(() => clearInterval(poll))
+const checkoutId = ref<string | null>(null)
+const checkoutLoading = ref(false)
+async function confirmCheckout() {
+  if (!checkoutId.value) return
+  checkoutLoading.value = true
+  try { await reservationsApi.checkout(checkoutId.value); checkoutId.value = null; toast.success('已签退，剩余时段和额度已释放'); await fetchReservations() }
+  catch (e: any) { toast.error(e?.message || '签退失败') }
+  finally { checkoutLoading.value = false }
+}
 
 function switchTab(tab: ReservationStatus | 'ALL') {
   activeTab.value = tab
@@ -150,6 +162,7 @@ async function handleCheckin(id: string) {
         @cancel="openCancel"
         @checkin="handleCheckin"
         @renew="openRenew"
+        @checkout="checkoutId = $event"
       />
     </div>
 
@@ -162,6 +175,10 @@ async function handleCheckin(id: string) {
       @update:page="p => { page = p; fetchReservations() }"
     />
 
+    <AppModal :open="!!checkoutId" title="确认签退" @close="checkoutId = null">
+      <p>签退将结束本次使用及后续续约，并释放剩余时段和未使用额度。</p>
+      <template #footer><AppButton :loading="checkoutLoading" @click="confirmCheckout">确认签退</AppButton></template>
+    </AppModal>
     <!-- 取消弹窗 -->
     <AppModal :open="cancelModal" title="取消预约" @close="cancelModal = false">
       <div class="space-y-3">

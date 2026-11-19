@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import axios from 'axios'
 import MockAdapter from 'axios-mock-adapter'
+import { Blob as NodeBlob } from 'node:buffer'
 
 // http.ts uses module-level state (isRefreshing, failedQueue).
 // We isolate each test by resetting localStorage and the mock adapter.
@@ -166,6 +167,41 @@ describe('HTTP 拦截器', () => {
     it('网络超时直接 reject', async () => {
       mock.onGet('/timeout').networkError()
       await expect(http.get('/timeout')).rejects.toBeDefined()
+    })
+  })
+
+  describe('下载与并发刷新', () => {
+    it('登录锁定和邮件令牌过期由当前页面展示，不跳转或刷新', async () => {
+      mock.onPost('/auth/login').reply(200, { code: 'A0601', message: '账号已锁定' })
+      await expect(http.post('/auth/login')).rejects.toMatchObject({ code: 'A0601' })
+      mock.onPost('/auth/activate').reply(200, { code: 'A0201', message: '邮件令牌过期' })
+      await expect(http.post('/auth/activate')).rejects.toMatchObject({ code: 'A0201' })
+      expect(window.location.href).toBe('')
+      expect(axiosSpy).not.toHaveBeenCalled()
+    })
+
+    it('JSON 错误 Blob 不能当作 Excel 下载', async () => {
+      mock.onGet('/download-error').reply(200,
+        new NodeBlob([JSON.stringify({ code: 'A0420', message: '导出超过上限' })], { type: 'application/json' }),
+        { 'Content-Type': 'application/json' })
+      await expect(http.get('/download-error', { responseType: 'blob' }))
+        .rejects.toMatchObject({ code: 'A0420', message: '导出超过上限' })
+    })
+
+    it('并发过期请求仅刷新一次并全部重试', async () => {
+      localStorage.setItem('accessToken', 'expired')
+      localStorage.setItem('refreshToken', 'valid')
+      for (const path of ['/parallel-a', '/parallel-b']) {
+        mock.onGet(path).replyOnce(200, { code: 'A0201' })
+          .onGet(path).replyOnce(200, { code: '00000', data: path })
+      }
+      let complete!: (value: unknown) => void
+      axiosSpy.mockReturnValueOnce(new Promise(resolve => { complete = resolve }))
+      const results = Promise.all([http.get('/parallel-a'), http.get('/parallel-b')])
+      await vi.waitFor(() => expect(axiosSpy).toHaveBeenCalledTimes(1))
+      complete({ data: { code: '00000', data: { accessToken: 'new', refreshToken: 'new-refresh' } } })
+      expect((await results).map(res => res.data.data)).toEqual(['/parallel-a', '/parallel-b'])
+      expect(axiosSpy).toHaveBeenCalledTimes(1)
     })
   })
 })

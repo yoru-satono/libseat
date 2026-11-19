@@ -1,0 +1,40 @@
+import { test, expect } from '@playwright/test'
+import { loginAs } from './helpers/auth'
+import { call, createSeat } from './helpers/fixtures'
+
+test('后台新增、停用座位并查看签到码', async ({ page, request }) => {
+  const { admin, library } = await createSeat(request)
+  await loginAs(page, 'A000001'); await page.goto('/admin/seats')
+  await page.locator('select').first().selectOption(library.id)
+  await page.getByRole('button', { name: '新增座位', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '新增座位' })
+  await dialog.getByLabel('图书馆').selectOption(library.id)
+  await dialog.getByLabel('座位编号').fill('UI-02')
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  const card = page.locator('.card').filter({ hasText: 'UI-02' })
+  await expect(card).toBeVisible()
+  await card.getByRole('button', { name: '查看签到码' }).click()
+  const tokenDialog = page.getByRole('dialog', { name: '座位签到令牌' })
+  await expect(tokenDialog.locator('code')).toHaveText(/[0-9a-f]{64}/)
+  await tokenDialog.getByRole('button', { name: '关闭弹窗' }).click()
+  await expect(tokenDialog).not.toBeVisible()
+  await card.getByRole('button', { name: '停用', exact: true }).click()
+  await expect(card).toContainText('不可用')
+  const listed = await call(request, 'GET', `/admin/seats?libraryId=${library.id}&status=UNAVAILABLE`, admin)
+  expect(listed.items.some((seat: { seatNo: string }) => seat.seatNo === 'UI-02')).toBe(true)
+})
+
+test('图书馆规则保存后可恢复全局默认', async ({ page, request }) => {
+  const { admin, library } = await createSeat(request)
+  await loginAs(page, 'A000001'); await page.goto('/admin/system-rules')
+  await page.locator('select').selectOption(library.id)
+  await expect(page.getByText(/当前继承全局规则/)).toBeVisible()
+  await page.getByLabel('最大提前预约天数').fill('4')
+  await page.getByRole('button', { name: '保存规则' }).click()
+  await expect(page.getByText('规则已保存', { exact: true })).toBeVisible()
+  expect((await call(request, 'GET', `/admin/libraries/${library.id}/system-rules`, admin)).advanceDaysMax).toBe(4)
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: '恢复全局', exact: true }).click()
+  await expect(page.getByText(/当前继承全局规则/)).toBeVisible()
+  expect((await call(request, 'GET', `/admin/libraries/${library.id}/system-rules`, admin)).libraryId).toBeNull()
+})

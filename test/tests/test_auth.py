@@ -36,8 +36,9 @@ def test_login_locked_account(client):
 
 
 def test_login_suspended_account(client):
+    # Reservation suspension still allows login and reading account/history.
     r = client.post("/auth/login", json={"userNo": USER5_NO, "password": PASSWORD})
-    assert r.json()["code"] == "A0602"
+    assert r.json()["code"] == "00000"
 
 
 def test_login_missing_fields(client):

@@ -28,6 +28,7 @@ async function fetchUsers() {
   loading.value = true
   try {
     const res = await adminUsersApi.list({
+      keyword: filter.keyword || undefined,
       role: filter.role || undefined,
       status: filter.status || undefined,
       page: page.value, pageSize,
@@ -68,7 +69,7 @@ async function saveEdit() {
 
     <!-- 筛选栏 -->
     <div class="flex flex-wrap gap-2 mb-4">
-      <input v-model="filter.keyword" type="text" placeholder="搜索学号/姓名" class="input-field w-44 py-2" />
+      <input v-model="filter.keyword" type="text" placeholder="搜索学号/姓名" @keyup.enter="page = 1; fetchUsers()" class="input-field w-44 py-2" />
       <select v-model="filter.role" class="input-field w-28 py-2">
         <option value="">全部角色</option>
         <option value="STUDENT">学生</option>
