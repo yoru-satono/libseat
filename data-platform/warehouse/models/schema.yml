@@ -1,0 +1,25 @@
+version: 2
+models:
+  - name: quality_base
+    data_tests: [no_critical]
+  - name: quality_chain
+    data_tests: [no_critical]
+  - name: quality_usage
+    data_tests:
+      - no_warnings:
+          config:
+            severity: warn
+  - name: dwd_reservation_segment
+    columns:
+      - name: reservation_id
+        data_tests: [not_null, unique]
+      - name: root_id
+        data_tests: [not_null]
+  - name: dwd_usage_session
+    columns:
+      - name: root_id
+        data_tests: [not_null, unique]
+  - name: dwd_waitlist
+    columns:
+      - name: waitlist_id
+        data_tests: [not_null, unique]

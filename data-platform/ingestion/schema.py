@@ -38,6 +38,13 @@ def migration():
     return ";\n".join(statements) + ";"
 
 
+def validate_versions(versions):
+    from modeling.schema import migration as migration_v2
+    known = [(1, digest(migration().encode())), (2, digest(migration_v2().encode()))]
+    if versions != known[:len(versions)] or len(versions) > len(known):
+        raise ValueError("Unknown or changed warehouse migration; refusing to reset")
+
+
 def initialize(config):
     ddl = migration()
     checksum = digest(ddl.encode())
@@ -50,9 +57,8 @@ def initialize(config):
             raise ValueError("Source and target point to the same physical database")
         conn.execute("create schema if not exists meta")
         conn.execute("create table if not exists meta.schema_migrations(version integer primary key, checksum text not null)")
-        versions = conn.execute("select version, checksum from meta.schema_migrations").fetchall()
-        if versions and versions != [(1, checksum)]:
-            raise ValueError("Unknown or changed M1 migration; refusing to reset")
+        versions = conn.execute("select version, checksum from meta.schema_migrations order by version").fetchall()
+        validate_versions(versions)
         if not versions:
             conn.execute(ddl)
             conn.execute("insert into meta.schema_migrations values (1,%s)", (checksum,))

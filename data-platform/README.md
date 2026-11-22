@@ -1,6 +1,6 @@
-# LibSeat 数据开发：M0 / M1
+# LibSeat 数据开发：M0 / M1 / M2
 
-核对日期：2026-11-22；业务代码基线：`7a0db25`。本目录包含 M0 指标契约/确定性样例与 M1 六表快照采集、对账和修复，尚未实现 M2 业务数仓模型。
+核对日期：2026-11-22；业务代码基线：`7a0db25`。本目录包含 M0 指标契约、M1 六表采集与 M2 分层 SQL 模型、质量检查和原子发布。
 
 ## 阅读入口
 
@@ -8,7 +8,12 @@
 - [架构与字段边界](docs/architecture.md)：主线架构、schema、目录、字段白名单与版本。
 - [M0 验收记录](docs/m0-acceptance.md)：实际执行结果、限制与后续阶段。
 - [M1 操作与采集协议](docs/m1-ingestion.md) · [M1 验收记录](docs/m1-acceptance.md)。
+- [M2 操作与建模协议](docs/m2-modeling.md) · [M2 验收记录](docs/m2-acceptance.md)。
 - [正常样例](fixtures/cases.json) / [异常样例](fixtures/invalid.json)：固定输入与人工预期。
+
+## M2 演示与验证
+
+M1 持久演示数据就绪后，从仓库根目录执行 `./data-platform/scripts/m2-demo.ps1 up`，只启动分析库并构建/发布全量模型；`dirty` 处理待重算日期，`stop` 停止分析库并保留结果。完整隔离验收入口为 `./data-platform/scripts/verify-m2.ps1`，细节见 [M2 说明](docs/m2-modeling.md)。
 
 ## M1 演示与验证
 
@@ -49,4 +54,4 @@ uv run --frozen pytest -q
 
 ## 后续
 
-M1 为独立分析库、ODS、抽取批次与水位、全量/增量及核对修复；下一阶段 M2 才建设业务指标模型。Airflow 属于 M3，CDC/Kafka/Flink 属于 M4。本目录不会自动启动这些后续组件。
+M2 交付离线指标模型；下一阶段 M3 建设 Airflow、分析 API 和管理页面。CDC/Kafka/Flink 属于 M4，本目录不会自动启动这些后续组件。

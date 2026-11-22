@@ -19,4 +19,4 @@ package = false
 testpaths = ["tests"]
 addopts = "-ra"
 pythonpath = ["."]
-markers = ["m1_integration: isolated M1 source and warehouse integration tests"]
+markers = ["m1_integration: isolated M1 source and warehouse integration tests", "m2_integration: isolated M2 model and publication integration tests"]

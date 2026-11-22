@@ -1,0 +1,14 @@
+libseat_warehouse:
+  target: m2
+  outputs:
+    m2:
+      type: postgres
+      host: "{{ env_var('M1_TARGET_HOST') }}"
+      port: "{{ env_var('M1_TARGET_PORT') | int }}"
+      dbname: "{{ env_var('M1_TARGET_DB') }}"
+      user: "{{ env_var('M2_TARGET_USER') }}"
+      password: "{{ env_var('M2_TARGET_PASSWORD') }}"
+      schema: "{{ env_var('M2_WORK_SCHEMA') }}"
+      threads: 2
+      connect_timeout: 5
+      retries: 0
