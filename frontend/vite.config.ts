@@ -9,9 +9,9 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     vue(),
-    vueDevTools(),
+    ...(process.env.VITE_DISABLE_DEVTOOLS === 'true' ? [] : [vueDevTools()]),
   ],
-  server: { proxy: { "/api": "http://localhost:8080" } },
+  server: { proxy: { "/api": process.env.VITE_API_PROXY_TARGET || "http://localhost:8080" } },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))

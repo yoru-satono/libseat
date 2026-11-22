@@ -40,7 +40,8 @@ def migration():
 
 def validate_versions(versions):
     from modeling.schema import migration as migration_v2
-    known = [(1, digest(migration().encode())), (2, digest(migration_v2().encode()))]
+    from orchestration.schema import migration as migration_v3
+    known = [(1, digest(migration().encode())), (2, digest(migration_v2().encode())), (3, digest(migration_v3().encode()))]
     if versions != known[:len(versions)] or len(versions) > len(known):
         raise ValueError("Unknown or changed warehouse migration; refusing to reset")
 

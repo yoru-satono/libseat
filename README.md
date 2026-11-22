@@ -20,7 +20,7 @@
 | `backend/` | Spring Boot 4.0.6、Java 25、PostgreSQL 17；SQL 初始化与迁移 |
 | `frontend/` | Vue 3、TypeScript 6、Vite 8、Tailwind CSS 4、Pinia；pnpm 管理依赖 |
 | `test/` | Python 3.14、pytest、httpx 真实 API 测试 |
-| `data-platform/` | M0 指标契约、M1 采集对账、M2 离线模型与原子发布，见[使用说明](data-platform/README.md) |
+| `data-platform/` | M0–M3 指标契约、采集建模、Airflow 编排与运营分析，见[使用说明](data-platform/README.md) |
 | `docs/` | 操作指南、参考资料、架构与历史归档 |
 
 根目录的 [Docker Compose 配置](docker-compose.yml)提供开发基础设施以及 `prod` profile 的应用容器。开发前端默认使用 `http://localhost:5173`，API 使用 `http://localhost:8080/api/v1`；完整步骤以首次启动指南为准。

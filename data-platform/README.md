@@ -1,6 +1,6 @@
-# LibSeat 数据开发：M0 / M1 / M2
+# LibSeat 数据开发：M0 / M1 / M2 / M3
 
-核对日期：2026-11-22；业务代码基线：`7a0db25`。本目录包含 M0 指标契约、M1 六表采集与 M2 分层 SQL 模型、质量检查和原子发布。
+核对日期：2026-11-22；业务代码基线：`7a0db25`。本目录包含指标契约、六表采集、分层 SQL 模型，以及 M3 Airflow 编排、只读分析接口和管理端运营分析。
 
 ## 阅读入口
 
@@ -9,7 +9,12 @@
 - [M0 验收记录](docs/m0-acceptance.md)：实际执行结果、限制与后续阶段。
 - [M1 操作与采集协议](docs/m1-ingestion.md) · [M1 验收记录](docs/m1-acceptance.md)。
 - [M2 操作与建模协议](docs/m2-modeling.md) · [M2 验收记录](docs/m2-acceptance.md)。
+- [M3 操作与接口协议](docs/m3-orchestration.md) · [M3 验收记录](docs/m3-acceptance.md)。
 - [正常样例](fixtures/cases.json) / [异常样例](fixtures/invalid.json)：固定输入与人工预期。
+
+## M3 完整演示与验证
+
+执行 `./data-platform/scripts/m3-demo.ps1 up` 启动专用演示环境，在 `http://localhost:15173/admin/analytics` 登录查看。Airflow 为 `http://localhost:18080`，账号凭据保存在被忽略的本地环境文件；不在日志输出。日期补算使用 `m3-run.ps1 -From 2026-08-22 -To 2026-08-28 -Wait`，停止使用 `m3-demo.ps1 stop`。完整隔离验收入口为 `verify-m3.ps1`。
 
 ## M2 演示与验证
 
@@ -54,4 +59,4 @@ uv run --frozen pytest -q
 
 ## 后续
 
-M2 交付离线指标模型；下一阶段 M3 建设 Airflow、分析 API 和管理页面。CDC/Kafka/Flink 属于 M4，本目录不会自动启动这些后续组件。
+M3 交付 V1 离线运营分析；CDC/Kafka/Flink 属于下一阶段 M4，本目录不会自动启动实时组件。

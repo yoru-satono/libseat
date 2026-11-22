@@ -7,11 +7,11 @@ import re
 import subprocess
 import sys
 import time
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
 
-from ingestion.config import ROOT, connect
+from ingestion.config import ROOT, connect, connection_values
 from ingestion.contract import LOCK_KEY, TABLES
 from ingestion.runner import BusyError, noop
 from .registry import META, MODELS, SNAPSHOTS
@@ -51,8 +51,9 @@ class Runner:
 
     def build_dbt(self, folder, work, as_of):
         env = os.environ.copy()
+        transport = connection_values(self.config.target)
         env.update(M2_WORK_SCHEMA=work, M2_TARGET_USER=self.config.target["user"], M2_TARGET_PASSWORD=self.config.target["password"],
-                   M1_TARGET_HOST=self.config.target["host"], M1_TARGET_PORT=str(self.config.target["port"]), M1_TARGET_DB=self.config.target["dbname"],
+                   M1_TARGET_HOST=transport["host"], M1_TARGET_PORT=str(transport["port"]), M1_TARGET_DB=self.config.target["dbname"],
                    DBT_SEND_ANONYMOUS_USAGE_STATS="false", DBT_USE_COLORS="false",
                    DBT_TARGET_PATH=str(folder/"target"), DBT_LOG_PATH=str(folder/"logs"))
         executable = Path(sys.executable).with_name("dbt.exe" if os.name == "nt" else "dbt")
@@ -105,9 +106,9 @@ class Runner:
         conn.execute("""delete from meta.dirty_dates d using meta.model_run_dates s
             where s.run_id=%s and d.business_date=s.business_date and d.run_id=s.dirty_version""", (run_id,))
 
-    def build(self, mode="all", from_date=None, to_date=None, as_of=None):
+    def build(self, mode="all", from_date=None, to_date=None, as_of=None, *, business_date=None, expected_input_run_id=None, run_id=None):
         start = time.monotonic()
-        run_id = uuid4()
+        run_id = UUID(str(run_id)) if run_id else uuid4()
         work = "m2_work_"+run_id.hex
         folder = self.config.artifacts/str(run_id)
         folder.mkdir(parents=True, exist_ok=False)
@@ -129,6 +130,8 @@ class Runner:
                     if len(inputs) != 1 or conn.execute("select count(*) from meta.extract_watermarks").fetchone()[0] != 6:
                         raise ValueError("Six consistent M1 watermarks are required")
                     input_id, source_time = inputs[0]
+                    if expected_input_run_id and input_id != UUID(str(expected_input_run_id)):
+                        raise ValueError("ODS input changed after reconciliation; restart the workflow")
                     if conn.execute("select status from meta.pipeline_runs where run_id=%s", (input_id,)).fetchone() != ("SUCCEEDED",):
                         raise ValueError("M1 input batch did not succeed")
                     as_of = aware(as_of) if as_of else source_time
@@ -144,6 +147,8 @@ class Runner:
                         else:
                             query += " union select date from ods.reservations where status in ('CHECKED_IN','IN_USE') union select business_date from meta.model_partitions where as_of < ((business_date+1)::timestamp at time zone 'Asia/Shanghai')"
                         scope = sorted(r[0] for r in conn.execute(query) if r[0] is not None)
+                        if mode == "daily":
+                            scope = sorted(set(scope) | {date.fromisoformat(str(business_date))})
                     conn.execute(f"create schema {work}")
                     conn.execute(f"create table {work}.scope_dates(business_date date primary key)")
                     for day in scope:

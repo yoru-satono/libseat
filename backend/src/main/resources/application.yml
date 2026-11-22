@@ -52,3 +52,9 @@ logging:
   level:
     root: INFO
     com.libseat: DEBUG
+
+analytics:
+  enabled: ${ANALYTICS_ENABLED:false}
+  url: ${ANALYTICS_URL:}
+  user: ${ANALYTICS_USER:}
+  password: ${ANALYTICS_PASSWORD:}

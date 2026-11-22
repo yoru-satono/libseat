@@ -25,6 +25,10 @@ class Config:
                     raise ValueError(f"Missing M1_{prefix}_{key}")
                 result[pgkey] = int(value) if key == "PORT" else value
             result.update(connect_timeout=5, options="-c timezone=UTC", application_name="libseat_m1")
+            for key, pgkey in (("HOST", "host"), ("PORT", "port")):
+                value = os.environ.get(f"M1_{prefix}_CONNECT_{key}")
+                if value:
+                    result["_connect_"+pgkey] = int(value) if key == "PORT" else value
             return result
         source_id = os.environ.get("M1_SOURCE_ID", "")
         if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", source_id):
@@ -46,9 +50,19 @@ class Config:
         return message
 
 
+def connection_values(endpoint):
+    """Explicit transport aliases never replace the declared source identity."""
+    values = endpoint.copy()
+    for key in ("host", "port"):
+        override = values.pop("_connect_"+key, None)
+        if override is not None:
+            values[key] = override
+    return values
+
+
 def connect(endpoint, *, admin=False):
     import psycopg
-    values = endpoint.copy()
+    values = connection_values(endpoint)
     if admin:
         values["user"] = os.environ["M1_TARGET_ADMIN_USER"]
         values["password"] = os.environ["M1_TARGET_ADMIN_PASSWORD"]

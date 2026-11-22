@@ -29,10 +29,10 @@ def request(path, data=None, token=None, *, mail=False, method=None):
     return result
 
 
-def account():
-    label = "M1"+uuid4().hex[:12]
+def account(label=None, password=None):
+    label = label or "M1"+uuid4().hex[:12]
     email = label.lower()+"@example.invalid"
-    password = "M1"+secrets.token_urlsafe(18)+"9"
+    password = password or "M1"+secrets.token_urlsafe(18)+"9"
     request("/auth/register", {"userNo": label, "realName": "M1 API synthetic", "email": email, "password": password})
     deadline = time.monotonic()+30
     activation = None

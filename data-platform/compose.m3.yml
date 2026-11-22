@@ -1,0 +1,83 @@
+name: libseat-data-m3
+x-airflow: &airflow
+  image: libseat-airflow-m3:3.4.0
+  build:
+    context: .
+    dockerfile: airflow/Dockerfile
+  user: "50000:0"
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: '1'
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: ${M3_AIRFLOW_DATABASE_URL:?Missing metadata connection}
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/secrets/passwords.json
+    AIRFLOW__CORE__FERNET_KEY: ${M3_FERNET_KEY:?Missing fernet key}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${M3_JWT_SECRET:?Missing execution signing key}
+    AIRFLOW__API__SECRET_KEY: ${M3_API_SECRET:?Missing api secret}
+    AIRFLOW__WORKERS__EXECUTION_API_SERVER_URL: http://airflow-api:8080/execution/
+    AIRFLOW__API__BASE_URL: http://localhost:18080
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: 'true'
+    AIRFLOW__LOGGING__LOGGING_LEVEL: INFO
+    M3_TEST_ENABLE: ${M3_TEST_ENABLE:-0}
+    M3_TEST_SCHEDULE_AT: ${M3_TEST_SCHEDULE_AT:-}
+    M3_DAG_START_AT: ${M3_DAG_START_AT:?Missing first scheduling date}
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags:ro
+    - ./airflow/check_schedule.py:/opt/airflow/check_schedule.py:ro
+    - ./ingestion:/opt/libseat/ingestion:ro
+    - ./modeling:/opt/libseat/modeling:ro
+    - ./orchestration:/opt/libseat/orchestration:ro
+    - ./m0:/opt/libseat/m0:ro
+    - ./fixtures:/opt/libseat/fixtures:ro
+    - ./warehouse:/opt/libseat/warehouse:ro
+    - ${M3_RUNTIME_ROOT:?Missing runtime directory}:/opt/airflow/libseat-artifacts
+    # SimpleAuthManager opens its pre-generated password file with a+ even when no users are added.
+    - ${M3_SECRETS_ROOT:?Missing secret directory}:/opt/airflow/secrets
+    - airflow_logs:/opt/airflow/logs
+  depends_on:
+    airflow-db:
+      condition: service_healthy
+services:
+  airflow-db:
+    image: postgres:17-alpine@sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: airflow
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${M3_AIRFLOW_DB_PASSWORD:?Missing metadata password}
+    volumes: [airflow_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U airflow -d airflow]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+  airflow-api:
+    <<: *airflow
+    mem_limit: 768m
+    command: api-server --workers 1
+    ports: ["127.0.0.1:18080:8080"]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8080/api/v2/monitor/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 45
+  airflow-scheduler:
+    <<: *airflow
+    mem_limit: 2048m
+    command: scheduler
+    env_file: ["${M3_WORKER_ENV:?Missing worker configuration}"]
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8974/health')"]
+      interval: 5s
+      timeout: 5s
+      retries: 45
+  airflow-dag-processor:
+    <<: *airflow
+    mem_limit: 512m
+    command: dag-processor
+volumes:
+  airflow_data:
+  airflow_logs:

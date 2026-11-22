@@ -88,6 +88,9 @@ class Runner:
         dirty = "select old_date d from ch_reservations union select new_date from ch_reservations union select old_date from ch_waitlists union select new_date from ch_waitlists"
         if dimensions_changed:
             dirty += " union select date from ods.reservations union select date from ods.waitlists union select date from st_reservations union select date from st_waitlists"
+            # Published empty/deleted days also need fresh dimension grouping.
+            if conn.execute("select to_regclass('meta.model_partitions')").fetchone()[0] and conn.execute("select has_table_privilege(current_user,'meta.model_partitions','SELECT')").fetchone()[0]:
+                dirty += " union select business_date from meta.model_partitions"
         conn.execute(f"""insert into meta.dirty_dates(business_date,run_id)
             select distinct d,%s from ({dirty}) dates where d is not null
             on conflict(business_date) do update set run_id=excluded.run_id,changed_at=clock_timestamp()""", (run_id,))

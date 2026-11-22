@@ -103,6 +103,12 @@ const router = createRouter({
           meta: { title: '仪表盘' },
         },
         {
+          path: 'analytics',
+          name: 'admin-analytics',
+          component: () => import('@/pages/admin/AnalyticsPage.vue'),
+          meta: { title: '运营分析' },
+        },
+        {
           path: 'users',
           name: 'admin-users',
           component: () => import('@/pages/admin/UsersPage.vue'),
