@@ -1,0 +1,14 @@
+libseat_m0:
+  target: m0
+  outputs:
+    m0:
+      type: postgres
+      host: 127.0.0.1
+      port: 15432
+      user: libseat_m0
+      password: "{{ env_var('M0_DB_PASSWORD') }}"
+      dbname: libseat_m0
+      schema: m0
+      threads: 2
+      connect_timeout: 5
+      retries: 0

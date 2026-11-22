@@ -1,0 +1,45 @@
+# LibSeat 数据开发：M0
+
+核对日期：2026-11-22；业务代码基线：`7a0db25`。本目录交付指标契约、确定性样例及 PostgreSQL/Python/dbt 兼容性验证，不是生产采集或数仓系统。
+
+## 阅读入口
+
+- [指标契约](docs/metrics.md)：五个指标、时间、粒度、分子分母与边界。
+- [架构与字段边界](docs/architecture.md)：主线架构、schema、目录、字段白名单与版本。
+- [M0 验收记录](docs/m0-acceptance.md)：实际执行结果、限制与后续阶段。
+- [正常样例](fixtures/cases.json) / [异常样例](fixtures/invalid.json)：固定输入与人工预期。
+
+## 一次性验证
+
+前提：Windows PowerShell 7、uv、Docker Desktop Linux 引擎；Python 3.12.13 可由 uv 安装。当前已锁定平台依赖，不使用根目录 `.env`、原 API 测试虚拟环境或业务数据库。宿主机 `127.0.0.1:15432` 必须空闲，Compose 项目 `libseat-data-m0` 必须没有已有容器。
+
+从仓库根目录执行：
+
+```powershell
+./data-platform/scripts/verify-m0.ps1
+```
+
+流程：工具/端口检查 → `uv sync --frozen` → 确定性和质量检查、pytest → 临时 PostgreSQL → Python 载入 → dbt 连接、单模型及五项数据测试 → Python 回读 → 资源记录 → 清理本次容器。重复执行使用相同输入，数据库数据随容器退出丢弃。
+
+脚本通过临时进程环境传入随机密码，退出后恢复原环境。只允许固定的 M0 用户、数据库、主机和端口，不提供业务 DSN 参数；发现占用不自动换端口，发现已有 M0 容器不复用或删除。失败返回非零退出码，并在启动过容器的情况下执行清理；若 Docker 失联导致清理失败，记录为验收失败，不宣称已清理。
+
+运行证据位于 `.artifacts/<运行编号>/`，包含命令日志、dbt manifest/run_results 和 `result.json`；不纳入 Git。目录由脚本加互斥锁，防止两个验证流程同时覆盖数据库。
+
+## 单独检查样例
+
+在 `data-platform` 目录执行：
+
+```powershell
+uv sync --frozen
+uv run --frozen python -m m0 generate --check
+uv run --frozen python -m m0 validate
+uv run --frozen pytest -q
+```
+
+有意修改场景后才执行 `uv run --frozen python -m m0 generate`，同时复核 JSON 人工预期和文档。生成器使用固定 UUID 命名空间、固定业务日期及手写场景，不使用随机状态或系统当天。目录的 `.gitattributes` 固定 LF，避免 Windows checkout 换行转换破坏逐字节确定性检查。
+
+`m0` CLI 支持 `generate [--check]`、`validate`、`load`、`verify`。后两项由验证脚本调用，不应改成连接其他数据库。dbt 单模型只验证输入计数，**没有验证五个业务指标的生产 SQL**；这些模型属于 M2。
+
+## 后续
+
+下一阶段为 M1：独立分析库、ODS、抽取批次与水位、全量/增量及核对修复。Airflow 属于 M3，CDC/Kafka/Flink 属于 M4。本目录不会启动它们。

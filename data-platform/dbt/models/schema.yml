@@ -1,0 +1,20 @@
+version: 2
+sources:
+  - name: m0
+    schema: m0
+    tables:
+      - name: fixture_cases
+      - name: fixture_reservations
+      - name: fixture_waitlists
+models:
+  - name: case_summary
+    description: M0 isolated fixture input counts; not a production metric model.
+    columns:
+      - name: case_id
+        data_tests: [not_null, unique]
+      - name: reservation_segment_count
+        data_tests: [not_null]
+      - name: root_reservation_count
+        data_tests: [not_null]
+      - name: waitlist_count
+        data_tests: [not_null]

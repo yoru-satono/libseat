@@ -1,0 +1,1087 @@
+{
+  "contract_version": "1.0",
+  "business_date": "2026-11-19",
+  "timezone": "Asia/Shanghai",
+  "uuid_namespace": "3c3b1be0-0643-5d9e-b56f-dc0dc08160b2",
+  "cases": [
+    {
+      "case_id": "normal",
+      "scenario_group": 1,
+      "title": "正常签到完成",
+      "explanation": "一条根预约；11:00-10:00=3600秒；签到1/1。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00",
+          "reservation_id": "0e2984b4-ccf8-57cb-ac77-929439febe6a",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "25b5f4c7-9f05-564e-a86f-b69e4e3edef7",
+          "user_id": "3af34622-9f71-5191-a72e-c1b672ab68b8"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 3600,
+        "usage_minutes": 60.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "cancelled",
+      "scenario_group": 2,
+      "title": "用户取消",
+      "explanation": "根预约仍计1；取消不进入签到分母；用时0。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "CANCELLED",
+          "checkin_at": null,
+          "completed_at": null,
+          "reservation_id": "1a49b2d6-2475-51d9-8786-1e632bf02a05",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "b5a0fd37-55ed-5a81-9948-3a1b6fd72881",
+          "user_id": "72eb7b0a-5ae6-5658-b8bf-9a75c3756b16"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "usage_seconds": 0,
+        "usage_minutes": 0.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 1,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "no_show",
+      "scenario_group": 3,
+      "title": "爽约",
+      "explanation": "根预约1；签到0/1、爽约1/1；用时0。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "NO_SHOW",
+          "checkin_at": null,
+          "completed_at": null,
+          "reservation_id": "5665f2a3-04bc-50b9-b508-d82015e33374",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "bcca3be9-082e-534a-9528-34d1fc7f303a",
+          "user_id": "9a03619d-bd64-567a-8091-0b61c62e6806"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "no_show_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "usage_seconds": 0,
+        "usage_minutes": 0.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "early_checkin",
+      "scenario_group": 4,
+      "title": "提前签到",
+      "explanation": "09:50签到，起点裁剪至10:00；用时3600秒。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T09:50:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00",
+          "reservation_id": "a0eabe35-d8a1-519c-86e2-72c504705a68",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "1f12cc7a-1750-5a8a-b632-f465558575e4",
+          "user_id": "a6dddfab-a845-51b9-a3ca-891d0faafe39"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 3600,
+        "usage_minutes": 60.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "early_checkout",
+      "scenario_group": 5,
+      "title": "提前签退",
+      "explanation": "10:25结束；25分钟=1500秒。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T10:25:00+08:00",
+          "reservation_id": "dcea79ce-27d0-5a73-bd73-784e54411863",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "30ba1798-6dd8-5612-8dab-411c8bca040e",
+          "user_id": "363bf830-278b-53da-824d-801c1d958e91"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 1500,
+        "usage_minutes": 25.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "one_renewal",
+      "scenario_group": 6,
+      "title": "一次续约",
+      "explanation": "根段3600秒+续约段1800秒=5400秒；根预约仍为1。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00",
+          "reservation_id": "056a3bf0-40b8-51f2-9405-cdbf7cc26568",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "734f3ff9-d500-536c-95d8-52835719544d",
+          "user_id": "3cff5ba1-d922-5a28-9e93-a508ac531fba"
+        },
+        {
+          "date": "2026-11-19",
+          "start_time": "11:00",
+          "end_time": "11:30",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:50:00+08:00",
+          "completed_at": "2026-11-19T11:30:00+08:00",
+          "reservation_id": "b18ba40a-2fad-51dc-9036-c923bfd96f97",
+          "parent_id": "056a3bf0-40b8-51f2-9405-cdbf7cc26568",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "734f3ff9-d500-536c-95d8-52835719544d",
+          "user_id": "3cff5ba1-d922-5a28-9e93-a508ac531fba"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 5400,
+        "usage_minutes": 90.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 2,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "two_renewals",
+      "scenario_group": 7,
+      "title": "两次续约",
+      "explanation": "3600+1800+1800=7200秒；三个段只有一个根。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00",
+          "reservation_id": "80de93b5-69e0-50cc-8a70-3b3db464b439",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "e942ad3d-ec8c-575d-a4fe-a17e31b4d9d7",
+          "user_id": "6340fa7c-fc65-5d50-bbf3-5298b7d44c57"
+        },
+        {
+          "date": "2026-11-19",
+          "start_time": "11:00",
+          "end_time": "11:30",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:50:00+08:00",
+          "completed_at": "2026-11-19T11:30:00+08:00",
+          "reservation_id": "d79708cc-9441-5218-bf81-1ac253f7b40d",
+          "parent_id": "80de93b5-69e0-50cc-8a70-3b3db464b439",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "e942ad3d-ec8c-575d-a4fe-a17e31b4d9d7",
+          "user_id": "6340fa7c-fc65-5d50-bbf3-5298b7d44c57"
+        },
+        {
+          "date": "2026-11-19",
+          "start_time": "11:30",
+          "end_time": "12:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T11:20:00+08:00",
+          "completed_at": "2026-11-19T12:00:00+08:00",
+          "reservation_id": "e1b24525-37d9-551f-aeae-af0c2d9624c0",
+          "parent_id": "d79708cc-9441-5218-bf81-1ac253f7b40d",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "e942ad3d-ec8c-575d-a4fe-a17e31b4d9d7",
+          "user_id": "6340fa7c-fc65-5d50-bbf3-5298b7d44c57"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 7200,
+        "usage_minutes": 120.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 3,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "cancel_future_renewal",
+      "scenario_group": 8,
+      "title": "签退取消未来续约",
+      "explanation": "10:55签退=3300秒；已预签到但被取消的未来子段用时0。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T10:55:00+08:00",
+          "reservation_id": "09e5f394-f43c-50aa-9ad8-64e7bb63eab7",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "eb1accd3-dc91-51e3-a4c8-b6201328517b",
+          "user_id": "ac16d491-eaa2-52cb-a78c-0bd715639e92"
+        },
+        {
+          "date": "2026-11-19",
+          "start_time": "11:00",
+          "end_time": "11:30",
+          "status": "CANCELLED",
+          "checkin_at": "2026-11-19T10:50:00+08:00",
+          "completed_at": null,
+          "reservation_id": "f95f4290-0097-5ca1-8f9d-d65fd0a8378a",
+          "parent_id": "09e5f394-f43c-50aa-9ad8-64e7bb63eab7",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "eb1accd3-dc91-51e3-a4c8-b6201328517b",
+          "user_id": "ac16d491-eaa2-52cb-a78c-0bd715639e92"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 3300,
+        "usage_minutes": 55.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 2,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "waitlist_expired",
+      "scenario_group": 9,
+      "title": "候补过期",
+      "explanation": "没有预约；候补终态1，转化0/1。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [],
+      "waitlists": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "EXPIRED",
+          "expires_at": "2026-11-19T10:30:00+08:00",
+          "waitlist_id": "84bc81ae-1033-538a-ab65-32dcbacb122f",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "c81f9012-3f9d-58cb-bb96-30fa362c8ff9",
+          "user_id": "fb85c181-141b-5c65-813d-d7eb8d5e480d"
+        }
+      ],
+      "expected_metrics": {
+        "root_reservation_count": 0,
+        "checkin_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "usage_seconds": 0,
+        "usage_minutes": 0.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 0,
+        "root_reservation_count": 0,
+        "waitlist_count": 1
+      }
+    },
+    {
+      "case_id": "waitlist_converted",
+      "scenario_group": 10,
+      "title": "候补转化",
+      "explanation": "候补1/1转化；对应普通根预约用时3600秒。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00",
+          "reservation_id": "3903d1cb-2d07-5ee8-89ef-11289bc0a39a",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "c9a92c0a-141c-5368-a0d8-699c9d6c0c6b",
+          "user_id": "2b7c8edc-95ed-5550-9b60-f511771214bc"
+        }
+      ],
+      "waitlists": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "CONVERTED",
+          "expires_at": "2026-11-19T10:30:00+08:00",
+          "waitlist_id": "1bfc926f-e937-51ed-ad0e-21e2f4e8dceb",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "c9a92c0a-141c-5368-a0d8-699c9d6c0c6b",
+          "user_id": "2b7c8edc-95ed-5550-9b60-f511771214bc"
+        }
+      ],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 3600,
+        "usage_minutes": 60.0,
+        "waitlist_conversion_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 1
+      }
+    },
+    {
+      "case_id": "unresolved",
+      "scenario_group": 11,
+      "title": "未判定预约与未结案候补",
+      "explanation": "ACTIVE只计根数；所有比例分母为0，返回null；候补未结案2。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T09:55:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "ACTIVE",
+          "checkin_at": null,
+          "completed_at": null,
+          "reservation_id": "b1de460c-7ec7-5764-ae47-083f6b1a72ec",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "f71e8fa3-1f5f-554e-acb7-ad07370dc3b1",
+          "user_id": "7b92430a-3365-5c2e-b9b9-3a720b4ea1e9"
+        }
+      ],
+      "waitlists": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "WAITING",
+          "expires_at": "2026-11-19T10:30:00+08:00",
+          "waitlist_id": "962a64db-01ed-5226-b27d-31e557b62936",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "f71e8fa3-1f5f-554e-acb7-ad07370dc3b1",
+          "user_id": "7b92430a-3365-5c2e-b9b9-3a720b4ea1e9"
+        },
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "NOTIFIED",
+          "expires_at": "2026-11-19T10:30:00+08:00",
+          "waitlist_id": "24067960-e5f2-5bea-b81c-35bfe037b2f6",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "f71e8fa3-1f5f-554e-acb7-ad07370dc3b1",
+          "user_id": "7b92430a-3365-5c2e-b9b9-3a720b4ea1e9"
+        }
+      ],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "usage_seconds": 0,
+        "usage_minutes": 0.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 1,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 2
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 2
+      }
+    },
+    {
+      "case_id": "boundary_start",
+      "scenario_group": 12,
+      "title": "开始截点",
+      "explanation": "提前签到后的开始截点，区间长度0。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T10:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "CHECKED_IN",
+          "checkin_at": "2026-11-19T09:50:00+08:00",
+          "completed_at": null,
+          "reservation_id": "93cbd437-ca76-5424-ae71-27848bbf5f7a",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "00fb3af0-129a-5f8a-b885-4796750961ea",
+          "user_id": "92340261-6614-52e8-9e0e-a08f974d9b3d"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 0,
+        "usage_minutes": 0.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "boundary_middle",
+      "scenario_group": 12,
+      "title": "中途截点",
+      "explanation": "同样的预订10:30截断，30分钟=1800秒。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T10:30:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "CHECKED_IN",
+          "checkin_at": "2026-11-19T09:50:00+08:00",
+          "completed_at": null,
+          "reservation_id": "c2b887d9-85e5-5f5e-801d-fbafca6be341",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "55642573-f86c-5dca-add5-b573bfcc07a1",
+          "user_id": "f6f5f07b-7cab-56b8-9ed0-ec24e13a8c0b"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 1800,
+        "usage_minutes": 30.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "boundary_end",
+      "scenario_group": 12,
+      "title": "结束截点",
+      "explanation": "11:00结束截点，完整60分钟；调度未落库也不超算。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T11:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "CHECKED_IN",
+          "checkin_at": "2026-11-19T09:50:00+08:00",
+          "completed_at": null,
+          "reservation_id": "350b0721-fcbf-52df-a71a-6e5cc96dc9ae",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "1613bdb4-361a-5b7e-b487-25ff304429c1",
+          "user_id": "b6fcfb71-181c-5cbc-aa26-cae51ccdccef"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 3600,
+        "usage_minutes": 60.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "mixed_attendance",
+      "scenario_group": 13,
+      "title": "签到与爽约混合",
+      "explanation": "根预约2；各1个已签到/爽约；比率均1/2。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00",
+          "reservation_id": "1ffc81de-85a3-5892-9bad-e827b0860471",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "07b74662-dda2-5276-be52-f22e3155b1e2",
+          "user_id": "9fa18d17-a144-5a3e-bf20-43ddfa3ffab0"
+        },
+        {
+          "date": "2026-11-19",
+          "start_time": "11:00",
+          "end_time": "12:00",
+          "status": "NO_SHOW",
+          "checkin_at": null,
+          "completed_at": null,
+          "reservation_id": "4e4b909b-c388-5e4a-9b5e-b77dddd8e228",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "07b74662-dda2-5276-be52-f22e3155b1e2",
+          "user_id": "9fa18d17-a144-5a3e-bf20-43ddfa3ffab0"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 2,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 2,
+          "value": 0.5
+        },
+        "no_show_rate": {
+          "numerator": 1,
+          "denominator": 2,
+          "value": 0.5
+        },
+        "usage_seconds": 3600,
+        "usage_minutes": 60.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 2,
+        "root_reservation_count": 2,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "late_checkin",
+      "scenario_group": 14,
+      "title": "迟到签到",
+      "explanation": "10:10至11:00=50分钟=3000秒。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:10:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00",
+          "reservation_id": "7dcd02d3-049e-5602-939e-baaa00eefd5c",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "06d95452-6658-5c67-9b2d-a0ec3bf06d4c",
+          "user_id": "2f7a24d1-0419-52d5-9dc7-72bd07bf11d5"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 3000,
+        "usage_minutes": 50.0,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "second_precision",
+      "scenario_group": 15,
+      "title": "秒级签到",
+      "explanation": "10:00:30至11:00=3570秒=59.5分钟。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:30+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00",
+          "reservation_id": "e140c053-e16a-5025-a8d5-1997f2fe7f64",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "772f44be-319b-521b-b740-70fb3a945be7",
+          "user_id": "80985a2f-ee3a-5213-b29f-e601fcf07c6f"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 3570,
+        "usage_minutes": 59.5,
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      }
+    },
+    {
+      "case_id": "mixed_waitlists",
+      "scenario_group": 16,
+      "title": "混合候补状态",
+      "explanation": "已转化1、已过期1、未结案2；转化1/2；对应预约3600秒。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00",
+          "reservation_id": "d5c3f145-e5fb-53df-8765-372cc0c9a467",
+          "parent_id": null,
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "279bf9ab-7f2f-595c-b647-292a1665a172",
+          "user_id": "3eec1494-c385-5e03-89bd-204b1194d60d"
+        }
+      ],
+      "waitlists": [
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "CONVERTED",
+          "expires_at": "2026-11-19T10:30:00+08:00",
+          "waitlist_id": "e61049ae-495b-5237-8570-76e07bd3d72f",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "279bf9ab-7f2f-595c-b647-292a1665a172",
+          "user_id": "3eec1494-c385-5e03-89bd-204b1194d60d"
+        },
+        {
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "EXPIRED",
+          "expires_at": "2026-11-19T10:30:00+08:00",
+          "waitlist_id": "b01cd86f-c49c-555f-8b68-fd2efdf8e5da",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "279bf9ab-7f2f-595c-b647-292a1665a172",
+          "user_id": "3eec1494-c385-5e03-89bd-204b1194d60d"
+        },
+        {
+          "date": "2026-11-19",
+          "start_time": "19:00",
+          "end_time": "20:00",
+          "status": "WAITING",
+          "expires_at": "2026-11-19T19:30:00+08:00",
+          "waitlist_id": "31c6d811-3e97-5d15-96ac-ea0de040cfc0",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "279bf9ab-7f2f-595c-b647-292a1665a172",
+          "user_id": "3eec1494-c385-5e03-89bd-204b1194d60d"
+        },
+        {
+          "date": "2026-11-19",
+          "start_time": "19:00",
+          "end_time": "20:00",
+          "status": "NOTIFIED",
+          "expires_at": "2026-11-19T19:30:00+08:00",
+          "waitlist_id": "d003151d-09f8-5f7f-bacc-c07b8d999b03",
+          "library_id": "78d01e36-ce1c-59ee-8b0e-c05be717d7ca",
+          "seat_id": "279bf9ab-7f2f-595c-b647-292a1665a172",
+          "user_id": "3eec1494-c385-5e03-89bd-204b1194d60d"
+        }
+      ],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1.0
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0.0
+        },
+        "usage_seconds": 3600,
+        "usage_minutes": 60.0,
+        "waitlist_conversion_rate": {
+          "numerator": 1,
+          "denominator": 2,
+          "value": 0.5
+        },
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 2
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 4
+      }
+    }
+  ]
+}

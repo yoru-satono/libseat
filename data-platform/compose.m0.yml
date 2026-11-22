@@ -1,0 +1,21 @@
+name: libseat-data-m0
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32
+    pull_policy: missing
+    mem_limit: 768m
+    environment:
+      POSTGRES_DB: libseat_m0
+      POSTGRES_USER: libseat_m0
+      POSTGRES_PASSWORD: ${M0_DB_PASSWORD:?Run scripts/verify-m0.ps1 to supply an ephemeral password}
+      TZ: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:15432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U libseat_m0 -d libseat_m0"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
