@@ -1,7 +1,7 @@
 [project]
 name = "libseat-data-platform"
 version = "0.1.0"
-description = "LibSeat M0 contracts, fixtures and isolated compatibility probe"
+description = "LibSeat M0 contracts and M1 snapshot ingestion"
 requires-python = ">=3.12.13,<3.13"
 dependencies = [
     "dbt-core==1.12.7",
@@ -19,3 +19,4 @@ package = false
 testpaths = ["tests"]
 addopts = "-ra"
 pythonpath = ["."]
+markers = ["m1_integration: isolated M1 source and warehouse integration tests"]

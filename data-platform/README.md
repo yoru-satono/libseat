@@ -1,15 +1,22 @@
-# LibSeat 数据开发：M0
+# LibSeat 数据开发：M0 / M1
 
-核对日期：2026-11-22；业务代码基线：`7a0db25`。本目录交付指标契约、确定性样例及 PostgreSQL/Python/dbt 兼容性验证，不是生产采集或数仓系统。
+核对日期：2026-11-22；业务代码基线：`7a0db25`。本目录包含 M0 指标契约/确定性样例与 M1 六表快照采集、对账和修复，尚未实现 M2 业务数仓模型。
 
 ## 阅读入口
 
 - [指标契约](docs/metrics.md)：五个指标、时间、粒度、分子分母与边界。
 - [架构与字段边界](docs/architecture.md)：主线架构、schema、目录、字段白名单与版本。
 - [M0 验收记录](docs/m0-acceptance.md)：实际执行结果、限制与后续阶段。
+- [M1 操作与采集协议](docs/m1-ingestion.md) · [M1 验收记录](docs/m1-acceptance.md)。
 - [正常样例](fixtures/cases.json) / [异常样例](fixtures/invalid.json)：固定输入与人工预期。
 
-## 一次性验证
+## M1 演示与验证
+
+从仓库根目录执行 `./data-platform/scripts/m1-demo.ps1 up` 初始化持久演示源和分析库；`daily` 执行增量、对账及按需修复；`stop` 停止并保留数据卷。首次运行生成被忽略的 `.env.m1.local`，不修改原业务配置。
+
+完整隔离验收使用 `./data-platform/scripts/verify-m1.ps1`，包括权限、回滚、并发快照、归档、晚提交、十万条数据和真实 HTTP 业务链路，结束后清理本次验证环境。详细 CLI、退出码、环境变量和归档保留期以 [M1 操作说明](docs/m1-ingestion.md)为准。
+
+## M0 一次性验证
 
 前提：Windows PowerShell 7、uv、Docker Desktop Linux 引擎；Python 3.12.13 可由 uv 安装。当前已锁定平台依赖，不使用根目录 `.env`、原 API 测试虚拟环境或业务数据库。宿主机 `127.0.0.1:15432` 必须空闲，Compose 项目 `libseat-data-m0` 必须没有已有容器。
 
@@ -42,4 +49,4 @@ uv run --frozen pytest -q
 
 ## 后续
 
-下一阶段为 M1：独立分析库、ODS、抽取批次与水位、全量/增量及核对修复。Airflow 属于 M3，CDC/Kafka/Flink 属于 M4。本目录不会启动它们。
+M1 为独立分析库、ODS、抽取批次与水位、全量/增量及核对修复；下一阶段 M2 才建设业务指标模型。Airflow 属于 M3，CDC/Kafka/Flink 属于 M4。本目录不会自动启动这些后续组件。

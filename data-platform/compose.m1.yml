@@ -1,0 +1,44 @@
+name: libseat-data-m1
+services:
+  source:
+    image: postgres:17-alpine@sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32
+    mem_limit: 768m
+    environment:
+      POSTGRES_DB: libseat_demo
+      POSTGRES_USER: libseat_source_owner
+      POSTGRES_PASSWORD: ${M1_SOURCE_ADMIN_PASSWORD:?Missing source administrator password}
+      TZ: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+    ports: ["127.0.0.1:15433:5432"]
+    volumes:
+      - source_data:/var/lib/postgresql/data
+      - ../backend/sql/init/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U libseat_source_owner -d libseat_demo"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  warehouse:
+    image: postgres:17-alpine@sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32
+    mem_limit: 768m
+    environment:
+      POSTGRES_DB: libseat_warehouse
+      POSTGRES_USER: libseat_target_owner
+      POSTGRES_PASSWORD: ${M1_TARGET_ADMIN_PASSWORD:?Missing target administrator password}
+      TZ: Asia/Shanghai
+      PGTZ: Asia/Shanghai
+    ports: ["127.0.0.1:15434:5432"]
+    volumes: [warehouse_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U libseat_target_owner -d libseat_warehouse"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  mailpit:
+    image: axllent/mailpit:v1.30.5@sha256:b868afa176bfd6cce2323ea316cd99ccad77915e51e595748f6d786700ecf109
+    profiles: [api]
+    mem_limit: 128m
+    ports: ["127.0.0.1:11025:1025", "127.0.0.1:18025:8025"]
+volumes:
+  source_data:
+  warehouse_data:
