@@ -1,6 +1,6 @@
 # 后端架构
 
-核对日期：2026-11-19；代码基线：`7a0db25`。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。业务写入与分析读取使用独立连接和权限。
 
 ## 请求与分层
 
@@ -9,20 +9,24 @@
 ```mermaid
 flowchart LR
     Client[浏览器 / API 客户端] --> Filter[JWT Filter 与 Security]
-    Filter --> Controller[8 个 Controller]
+    Filter --> Controller[8 个业务 Controller]
     Controller --> Service[事务 Service]
     Service --> Repository[JPA Repository / Specification]
     Repository --> DB[(PostgreSQL)]
     Service --> Mail[同步 SMTP 邮件]
     Scheduler[定时任务] --> Service
+    Filter --> Analytics[AnalyticsController / AnalyticsService]
+    Analytics --> ReadOnly[独立只读 JdbcTemplate 事务]
+    ReadOnly --> Warehouse[(分析 PostgreSQL DIM / DWS / ADS / 元数据视图)]
+    Airflow[Airflow / Python / dbt] --> Warehouse
 ```
 
 | 包 | 职责 |
 | --- | --- |
-| `controller` / `dto` | 路由、参数绑定和校验、响应 DTO；58 个方法/路径组合 |
-| `service` | 预约、候补、账号、审核、座位、图书馆、通知、JWT、邮件和 Excel |
+| `controller` / `dto` | 9 个控制器、60 个方法/路径组合：58 个业务接口及 2 个分析接口；分析 Map 响应无新增 Java DTO |
+| `service` | 预约、候补、账号、审核、座位、图书馆、通知、JWT、邮件、Excel，以及独立分析读取 |
 | `repository` | JPA 查询、动态筛选、悲观锁查询 |
-| `entity` | 10 张表的映射和状态枚举；关联默认大量使用 LAZY |
+| `entity` | 业务库 10 张表的映射和状态枚举；分析库不由这些 JPA 实体管理 |
 | `common` | Result、ErrorCode、Pages、AccountPolicy、BusinessTime、BookingLocks |
 | `security` / `config` | JWT、权限、CORS、BCrypt、时钟和调度开关 |
 | `scheduler` | 分批发现到期对象并调用逐项事务处理 |
@@ -45,15 +49,25 @@ Result 包含 code、message、data、timestamp，成功码 00000。过滤器鉴
 
 审批先锁申请人，再以 PESSIMISTIC_WRITE 刷新申请，锁后再次检查 PENDING；邮件令牌消费先锁用户、刷新用户和令牌、再次验证有效性。改邮箱也先锁用户。不要将这些保障推广到所有服务：管理员直接编辑用户、创建资料修改申请等入口没有同样的显式锁协议，待验证风险见[已知问题](../reference/known-issues.md)。
 
-大多数 Service 声明只读事务，写方法单独标注 `@Transactional`。AuthService.login 使用 `noRollbackFor=BusinessException.class` 保留失败计数和锁定通知，且 UserRepository.findByUserNo 本身带 PESSIMISTIC_WRITE 锁，不能只看 Service 中有无 lockById 判断登录是否加锁。Notification 与审计通常在业务事务内写库。
+大多数业务 Service 声明只读事务，写方法单独标注 `@Transactional`；分析服务使用单独 TransactionTemplate，见下节。AuthService.login 使用 `noRollbackFor=BusinessException.class` 保留失败计数和锁定通知，且 UserRepository.findByUserNo 本身带 PESSIMISTIC_WRITE 锁，不能只看 Service 中有无 lockById 判断登录是否加锁。Notification 与审计通常在业务事务内写库。
 
 邮件通过 JavaMailSender 同步发送，不使用消息队列或 outbox；SMTP 外部副作用与数据库提交不能保证原子一致。邮件故障可导致业务事务回滚，邮件已发出后数据库失败仍可能出现不可用链接。
+
+## 独立运营分析读取
+
+AnalyticsConfig 默认关闭；启用时创建 `defaultCandidate=false` 的 Hikari 连接池与 DataSourceTransactionManager，保留 Boot 原业务数据源及 JPA 自动配置。池最多 2 连接、最小空闲 0，连接超时 3 秒；启动时不要求分析库立即在线。配置入口见[配置参考](../reference/configuration.md#分析连接与数据平台配置)。
+
+AnalyticsService 每次响应使用只读 REPEATABLE READ 事务（10 秒超时），通过 JdbcTemplate 读取维度、日/小时汇总和脱敏元数据视图，使汇总、每日、小时与发布记录属于同一查询快照。跨日发布批次仍可能不同，不能宣称为统一源历史状态。没有分析库 JPA 实体或业务写入接口。
+
+管理员读取 `/v1/admin/analytics/filters` 和 `/dashboard`；关闭功能或分析连接异常返回 C0002，不回退业务库、不改变业务读写路径。只读账号只获所需关系权限；owner、采集、建模、编排和应用身份分离。指标契约见[数据平台](../../data-platform/docs/metrics.md)，完整 JSON 字段见[接口契约](../reference/api.md#管理员运营分析)。
 
 ## 时间和调度
 
 BusinessTime 依赖 Clock Bean，默认 Asia/Shanghai；服务测试可替换 Clock。预约使用 LocalDate/LocalTime，动作时间采用 OffsetDateTime 并截断至微秒；JWT 过期判断使用系统毫秒时间。Result.timestamp 使用独立的系统 OffsetDateTime，不应据此推断业务时钟测试时间。
 
 ReservationScheduler 每 5 分钟处理预约、每分钟处理候补、每天 03:00 清理已过期且未使用的邮件令牌。前两类先读取 ID，再逐项调用事务服务并捕获日志，单条失败不阻断后续。`app.scheduling.enabled=false` 关闭全部调度。状态边界与延迟见[业务规则](../reference/business-rules.md)。
+
+该开关仅指 Spring 业务调度，不控制 Airflow。数据平台另由 `libseat_offline_daily` 在上海 03:30 执行采集→对账/修复→建模发布→确认结果。M3 演示关闭业务调度但运行 Airflow；停止、补算和恢复见[M3 协议](../../data-platform/docs/m3-orchestration.md)。
 
 ## 持久化与运行
 
@@ -66,3 +80,5 @@ Spring 默认 Open EntityManager in View 仍启用，部分 DTO 映射会读取 
 ## 验证入口
 
 Service / Controller 单元测试、RepositoryTestBase 的仓储测试，以及独立提交事务的 BookingWorkflowIntegrationTest、BusinessErrorRegressionIntegrationTest 分别覆盖规则、契约与并发流程。运行方式及隔离要求见[测试指南](../guides/testing.md)。
+
+分析控制器和服务有独立单元检查；AnalyticsIsolationTest 用真实 PostgreSQL 核对分析连接不可用时业务 JPA 仍正常，专用 M3 验证器覆盖真实编排、只读权限及前后端查询。历史通过结果与本次文档静态核对分别记录，不把打包成功当作集成测试通过。

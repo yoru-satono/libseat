@@ -1,5 +1,7 @@
 # M3：V1 离线运营分析
 
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。
+
 本阶段连接独立演示业务源、M1 采集、M2 指标 SQL、Airflow 任务与管理端分析页。不连接原开发业务环境，不启动实时组件。
 
 ## 初始化、查询和停止
@@ -64,11 +66,11 @@ M1/M2 原 CLI 仍可独立运行，但不建议在 Airflow 链路中间另行采
 
 后端默认 `ANALYTICS_ENABLED=false`。启用时明确配置 `ANALYTICS_URL/USER/PASSWORD`，使用非默认候选的独立连接池与只读可重复读事务；不会替换业务 JPA 数据源。分析连接不可用时返回 C0002，业务请求继续工作，不回退业务库计算。
 
-管理员 GET `/api/v1/admin/analytics/filters` 返回已发布数据的馆、楼层与区域；GET `/api/v1/admin/analytics/dashboard` 接收 dateFrom/dateTo（包含两端、1–366 日）及可选 libraryId/floor/area。沿用 Result 包装、现有 ADMIN 权限和应用错误码。
+管理员 GET `/api/v1/admin/analytics/filters` 返回已发布数据的馆、楼层与区域；GET `/api/v1/admin/analytics/dashboard` 接收必填 dateFrom/dateTo（包含两端、1–366 日）及可选 libraryId/floor/area。沿用 Result 包装、现有 ADMIN 权限和应用错误码；完整字段、范围、错误及空值约定由[统一接口契约](../../docs/reference/api.md#管理员运营分析)维护，配置来源见[配置参考](../../docs/reference/configuration.md#分析连接与数据平台配置)。
 
 dashboard 在同一数据库快照中返回 summary、daily、hours、partitions、missingDates、coverage、quality、recentRuns。过滤后先相加整数计数/秒数，再计算比例和分钟；比例八位小数，分母零为 null。时间点返回带 UTC 标识的时间，页面按上海显示。
 
-coverage 为 COMPLETE/PARTIAL/NONE。未发布日期不补成零，已发布但无匹配事实的日期显示零；汇总仅含已发布日期。各日期保留自己的源批次、模型批次、截点和质量状态，跨日不伪称单一批次。最近失败任务独立展示，不否定旧已发布数据；页面请求失败保留上次查询结果并提示。
+coverage 为 COMPLETE/PARTIAL/NONE。未发布日期不补成零，已发布但无匹配事实的日期显示零；汇总仅含已发布日期。各日期保留自己的源批次、模型批次、截点和质量状态，跨日不伪称单一批次。recentRuns 是全局最近五次编排记录，不按查询日期或馆过滤；最近失败任务独立展示，不否定旧已发布数据。页面请求失败保留上次查询结果并提示。
 
 管理端新增“运营分析”，保留原概览，提供五指标、日趋势切换、小时使用分钟热力图、馆/日期/楼层/区域筛选及逐日发布记录。默认上海昨天结束的七天。热力图不展示占座率；当前维度与 as_of 的历史限制沿用 M0/M2。
 

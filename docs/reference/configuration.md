@@ -1,6 +1,6 @@
 # 配置参考
 
-核对日期：2026-11-19；代码基线：`7a0db25`。依据 [application.yml](../../backend/src/main/resources/application.yml)、[dev 配置](../../backend/src/main/resources/application-dev.yml)、[Compose](../../docker-compose.yml)、[Vite 配置](../../frontend/vite.config.ts)与调用代码。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。依据 [application.yml](../../backend/src/main/resources/application.yml)、[dev 配置](../../backend/src/main/resources/application-dev.yml)、[业务 Compose](../../docker-compose.yml)、[Vite 配置](../../frontend/vite.config.ts)及数据平台脚本；不将一种环境的默认值推广到全部环境。
 
 ## 配置加载
 
@@ -44,7 +44,31 @@ Compose 的 `prod` 是服务选择 profile，`SPRING_PROFILES_ACTIVE=prod` 是 S
 
 使用属性命令行形式时，例如 `java -jar app.jar --app.jwt.access-token-expiration=7200`。业务时钟明确使用 `Asia/Shanghai`，不是依靠容器 TZ 实现；带偏移的响应时间戳应按实际偏移解析。
 
-## Compose 和端口
+## 分析连接与数据平台配置
+
+| 环境变量 | 默认值 | 生效规则 |
+| --- | --- | --- |
+| `ANALYTICS_ENABLED` | `false` | 为 true 才创建独立分析连接池和事务管理器；不替换业务 JPA 数据源 |
+| `ANALYTICS_URL` | 空 | 启用时显式提供分析库 JDBC URL，不自动使用 DB_*；M3 演示脚本用 M1_TARGET_HOST/PORT/DB 构造 |
+| `ANALYTICS_USER` / `ANALYTICS_PASSWORD` | 空 | 独立只读身份；演示由被忽略的 `.env.m3.local` 生成并传给应用 |
+
+分析池名为 `libseat-analytics`，最多 2 个连接、最小空闲 0、连接超时 3000ms、校验超时 1000ms，延迟建立连接；查询采用只读 REPEATABLE READ 事务，事务超时 10 秒。关闭功能或分析库不可用时请求返回 C0002；业务 API 继续使用自己的连接，不向业务库回退计算。实现见 [AnalyticsConfig](../../backend/src/main/java/com/libseat/config/AnalyticsConfig.java)，行为与参数见[分析接口](api.md#管理员运营分析)。
+
+| 配置来源 | 用途与边界 |
+| --- | --- |
+| 根 `.env` | 普通业务 Compose；数据平台入口不读取它 |
+| `data-platform/.env.m1.local` | M1_SOURCE_* / M1_TARGET_* 连接、初始化与采集身份，M1_SOURCE_ID、M1_ARCHIVE_ROOT |
+| `data-platform/.env.m2.local` | M2_TARGET_USER/PASSWORD 建模身份、M2_ARTIFACT_ROOT |
+| `data-platform/.env.m3.local` | M3 编排、独立业务运行身份、演示管理员、Airflow、ANALYTICS_* 凭据及运行路径；不是可公开的配置样例 |
+| M1_SOURCE_CONNECT_HOST/PORT、M1_TARGET_CONNECT_HOST/PORT | 显式传输别名；容器经 host.docker.internal 访问宿主机端口，逻辑连接身份和 source_id 绑定不随之改写 |
+| `M1_SOURCE_VOLUME_NAME` / `M1_SOURCE_VOLUME_EXTERNAL` | 演示源卷绑定；旧安装原卷作为 external 使用 |
+| `M1_TARGET_VOLUME_NAME` / `M1_TARGET_VOLUME_EXTERNAL` | 分析库卷绑定，由演示脚本维护 |
+| `M3_DATABASE_VOLUME_NAME` / `M3_DATABASE_VOLUME_EXTERNAL` | Airflow 元库卷绑定，由演示脚本维护 |
+| `M3_LOGS_VOLUME_NAME` / `M3_LOGS_VOLUME_EXTERNAL` | Airflow 日志卷绑定，由演示脚本维护；四类绑定都不应手动改到其他数据库卷 |
+
+上述本地文件均忽略，密码由脚本生成并通过环境传入；不要将密码写进命令行、VITE_* 或日志。M1/M2 Python 配置必须显式提供所需连接，不会无配置时尝试其他库。完整字段、权限、迁移与调度协议按 [M1](../../data-platform/docs/m1-ingestion.md)、[M2](../../data-platform/docs/m2-modeling.md)、[M3](../../data-platform/docs/m3-orchestration.md)维护。
+
+## 业务 Compose 和端口
 
 | 服务 | 容器内部 | 默认宿主机端口 | profile |
 | --- | --- | --- | --- |
@@ -57,16 +81,19 @@ Compose 的 `prod` 是服务选择 profile，`SPRING_PROFILES_ACTIVE=prod` 是 S
 
 当前 Compose backend 会固定 MAIL_HOST/PORT/FROM/USERNAME/PASSWORD，不能只往 `.env` 写同名变量就切换生产 SMTP，需部署专用 override 明确覆盖 backend.environment。宿主机端口同理，需要修改 Compose ports 或 override。
 
+以上仅指根目录业务 Compose。完整 V1 演示另外使用 `libseat-data` 与 `libseat-airflow`：源/分析 PostgreSQL 为 15433/15434、SMTP/Web 为 11025/18025、Airflow 为 18080；宿主机后端/前端为 18081/15173。Airflow 元库不映射宿主端口。新安装使用新项目卷名，旧安装保留历史物理卷名；详情见[V1 交付说明](../guides/v1-delivery.md)。根 `prod` profile 不负责启动分析库或 Airflow，也不会自动配置分析连接。
+
 ## 前端
 
 | 配置 | 默认 / 当前值 | 生效时机 |
 | --- | --- | --- |
 | `VITE_API_BASE_URL` | `/api/v1` | Vite 启动或生产构建时，不是 Nginx 容器启动时 |
-| Vite `server.proxy['/api']` | `http://localhost:8080` | 开发服务配置 |
+| `VITE_API_PROXY_TARGET` | `http://localhost:8080` | Vite 开发代理 `/api` 的目标；M3 脚本设为 `http://localhost:18081`，不是生产 Nginx 配置 |
+| `VITE_DISABLE_DEVTOOLS` | 未设置 | 值严格为字符串 `true` 时禁用 Vue DevTools 插件；M3 演示设为 true，普通开发保留插件 |
 | Docker build ARG `VITE_API_BASE_URL` | `/api/v1` | frontend/Dockerfile 构建期 |
 | Nginx `/api/` | `http://backend:8080/api/` | nginx.conf 固定代理，同域部署 |
 
-Vite 读取 frontend 目录下适用的 `.env*`；根 `.env` 不会被其自动读取。`VITE_*` 会打入公开浏览器代码，不能放服务端密钥。自定义域名优先保持前端和 API 同域，避免当前仅允许 localhost 的跨域配置。
+Vite 读取 frontend 目录下适用的 `.env*`；根 `.env` 不会被其自动读取。`VITE_*` 属于可向客户端暴露的配置命名空间，不能放服务端密钥；代理与插件开关由 Vite 配置读取，不提供服务端身份。自定义域名优先保持前端和 API 同域，避免当前仅允许 localhost 的跨域配置。
 
 ## 测试变量
 
@@ -75,6 +102,8 @@ Vite 读取 frontend 目录下适用的 `.env*`；根 `.env` 不会被其自动�
 | `BASE_URL` | `http://localhost:8080/api/v1` | Python API 测试 |
 | `PLAYWRIGHT_BASE_URL` | `http://localhost:5173` | Playwright 前端地址 |
 | `E2E_API_BASE_URL` | `http://localhost:8080/api/v1` | Playwright API helper |
-| `MAILPIT_BASE_URL` | `http://localhost:8025` | Python 邮件 API 用例；当前 Playwright 不读取该变量 |
+| `MAILPIT_BASE_URL` | `http://localhost:8025` | Python 业务邮件 API 用例；M3 探针有自己的专用入口 |
+| `PLAYWRIGHT_M3` | 未设置 | 专用 M3 验证器设为 1，才运行 analytics-m3.spec.ts |
+| `PLAYWRIGHT_M3_AUTH_FILE` / `PLAYWRIGHT_M3_ARTIFACT_ROOT` | 无 | M3 生成的忽略令牌文件和截图目录；不能用过期令牌或公开种子账号替代 |
 
 这些变量只改变测试目标，不负责启动服务。操作与数据隔离见[测试指南](../guides/testing.md)。

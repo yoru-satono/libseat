@@ -1,6 +1,6 @@
 # 开发指南
 
-核对日期：2026-11-19；代码基线：`7a0db25`。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。V1 功能冻结，本指南覆盖现有代码维护。
 
 环境搭建与配置加载见[首次启动](getting-started.md)，本文说明日常修改和联调流程。
 
@@ -36,9 +36,17 @@ pnpm peers check
 
 `build` 同时执行类型检查和 Vite 生产构建；`build-only` 仅构建。当前没有 ESLint/Prettier 检查脚本，不应在交付记录中写“lint 已通过”。依赖确实需要调整时用 `pnpm add` / `pnpm remove` 更新 package.json 与 pnpm-lock.yaml，再检查 peer 依赖。
 
-API 调用统一放在 `frontend/src/api`，响应类型在 `frontend/src/types/api.ts`。页面通常读取 `res.data.data`。Axios 拦截器按业务 `code` 抛出 `ApiError`，文件导出还需要处理 JSON 错误，不能只看 HTTP 200。
+API 调用统一放在 `frontend/src/api`，共享响应类型在 `frontend/src/types/api.ts`；分析专用类型位于 `frontend/src/api/admin/analytics.ts`。页面通常读取 `res.data.data`。Axios 拦截器按业务 `code` 抛出 `ApiError`，文件导出还需要处理 JSON 错误，不能只看 HTTP 200。
 
-`VITE_API_BASE_URL` 默认 `/api/v1`，在 Vite 启动/构建时读取。修改环境变量后重启开发服务或重新构建。Vite 开发代理目标固定为 `http://localhost:8080`；在自定义后端端口联调时，使用临时 Vite 配置覆盖代理，或确保跨域请求符合后端 CORS 配置。
+`VITE_API_BASE_URL` 默认 `/api/v1`，在 Vite 启动/构建时读取。开发代理目标由 `VITE_API_PROXY_TARGET` 覆盖，默认 `http://localhost:8080`；自定义端口联调时修改进程环境并重启 Vite，无需另写代理配置。`VITE_DISABLE_DEVTOOLS=true` 可关闭调试浮层；这两项不修改生产 Nginx 代理。完整来源见[配置参考](../reference/configuration.md)。
+
+## 数据平台与分析联调
+
+优先使用 `m3-demo.ps1 up` 启动完整专用环境，前端 15173、API 18081、Airflow 18080，详情见[V1 交付说明](v1-delivery.md)。普通业务开发端口仍为 5173/8080，默认分析关闭；不要把根 `.env` 或开发数据库连接直接用于数据平台。M1/M2/M3 的本地配置由阶段脚本显式加载。
+
+数据工具在 `data-platform` 使用独立 Python 3.12.13 / uv.lock，原真实业务 API 测试在 `test` 使用 Python 3.14 环境，Airflow 在固定镜像使用自己的解释器。独立 CLI 的 `python -m ingestion/modeling/orchestration` 应在 `data-platform` 目录执行；`uv --project` 选择依赖环境，不等于切换模块搜索的当前目录。
+
+指标定义只维护[指标契约](../../data-platform/docs/metrics.md)；模型、源白名单或发布协议变更必须核对对应阶段文档和测试。SQL 由 M2 在工作 schema 构建并原子发布，不手工写正式 ADS；正常指定日期补算走 M3，失败先核对任务与批次状态，不直接重置库。状态、恢复和归档命令见[M3 协议](../../data-platform/docs/m3-orchestration.md)。
 
 ## 常见修改入口
 
@@ -49,6 +57,8 @@ API 调用统一放在 `frontend/src/api`，响应类型在 `frontend/src/types/
 | 登录、邮件与个人信息 | AuthService、UserService、JwtService；认证相关页面与 auth store |
 | 管理规则与审批 | AdminService、SystemRulesPage；馆级作用域和并发回归 |
 | 座位筛选与预约弹窗 | SeatsPage、SeatFilterFields、ReserveModal；请求快照与冲突上下文 |
+| 运营分析接口与页面 | AnalyticsConfig、AnalyticsService、AnalyticsPage；[接口契约](../reference/api.md#管理员运营分析) |
+| 采集、建模与编排 | data-platform 的 ingestion / modeling / orchestration / warehouse / airflow；[数据架构](../../data-platform/docs/architecture.md) |
 | 部署和配置 | docker-compose.yml、两个 Dockerfile、application*.yml、nginx.conf |
 
 完整目录和设计依据见[后端架构](../architecture/backend.md)、[前端架构](../architecture/frontend.md)。

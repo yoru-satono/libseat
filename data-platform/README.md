@@ -1,6 +1,6 @@
 # LibSeat V1 离线运营分析：M0–M3 已完成
 
-核对日期：2026-11-25；业务基线：`7a0db25`；M3 交付基线：`ed36554`。本目录包含指标契约、六表采集、分层 SQL 模型，以及 M3 Airflow 编排、只读分析接口和管理端运营分析。V1 功能范围冻结，收尾状态、环境要求和演示流程见 [V1 交付说明](../docs/guides/v1-delivery.md)。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 交付基线：`ed36554`；交付命名基线：`f1c9a62`。本目录包含指标契约、六表采集、分层 SQL 模型，以及 M3 Airflow 编排、只读分析接口和管理端运营分析。V1 功能范围冻结，收尾状态、环境要求和演示流程见 [V1 交付说明](../docs/guides/v1-delivery.md)。
 
 ## 阅读入口
 
@@ -55,7 +55,7 @@ uv run --frozen pytest -q
 
 有意修改场景后才执行 `uv run --frozen python -m m0 generate`，同时复核 JSON 人工预期和文档。生成器使用固定 UUID 命名空间、固定业务日期及手写场景，不使用随机状态或系统当天。目录的 `.gitattributes` 固定 LF，避免 Windows checkout 换行转换破坏逐字节确定性检查。
 
-`m0` CLI 支持 `generate [--check]`、`validate`、`load`、`verify`。后两项由验证脚本调用，不应改成连接其他数据库。dbt 单模型只验证输入计数，**没有验证五个业务指标的生产 SQL**；这些模型属于 M2。
+`m0` CLI 支持 `generate [--check]`、`validate`、`load`、`verify`。后两项由验证脚本调用，不应改成连接其他数据库。M0 的 dbt 单模型只验证输入计数，**不验证五个业务指标的生产 SQL**；正式指标已由 M2 模型和专用验收实现。
 
 ## 可选扩展
 

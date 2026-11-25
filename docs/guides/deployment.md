@@ -1,6 +1,24 @@
 # 部署、升级与故障排查
 
-核对日期：2026-11-19；代码基线：`7a0db25`。以下 PowerShell 命令以仓库根目录为工作目录；数据库示例使用 libseat 用户/库，自定义后替换为实际值。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。以下业务部署命令以仓库根目录为工作目录；数据库示例使用 libseat 用户/库，自定义后替换为实际值。完整 V1 演示使用下节独立入口。
+
+## V1 专用演示与业务部署的区别
+
+从仓库根目录执行：
+
+```powershell
+./data-platform/scripts/m3-demo.ps1 up
+./data-platform/scripts/m3-demo.ps1 status
+# 根据实际发布日期选择补算日；不依赖页面默认最近七天覆盖固定历史样例。
+./data-platform/scripts/m3-run.ps1 -Date 2026-11-19 -Wait
+./data-platform/scripts/m3-demo.ps1 stop
+```
+
+该流程面向本地 V1：`libseat-data` 包含专用业务源、分析库、Mailpit，`libseat-airflow` 包含 Airflow 元库和三个服务；前后端由宿主机受控进程运行，不是这两组中的应用容器。脚本准备独立身份、构建应用、完成真实四阶段全量链路，读取三个阶段的忽略配置文件，不读取根 `.env`。环境、凭据位置和端口见[V1 交付说明](v1-delivery.md)。
+
+stop 保留源、分析、Airflow 元库和日志四个卷，只停止自己登记且启动时间匹配的应用进程。旧安装先停止旧容器，再 up 即可核对标签并迁移分组，继续挂载原卷；物理卷名可保留历史前缀。外部卷不会因普通 Compose down --volumes 自动删除，不应据此尝试其他删除命令。显式 ResetDemo 是独立破坏性操作，不作为停止或升级步骤，具体边界见[M3 协议](../../data-platform/docs/m3-orchestration.md)。
+
+下文根 Compose 的 `prod` profile **只部署业务应用**，不会启动数据平台、创建分析角色或自动传入 ANALYTICS_*。若在自定义部署启用分析，需显式提供独立只读连接，并自行部署已验证的数据链路；本仓库未交付面向生产的完整数据平台部署方案。
 
 ## Compose 应用部署
 
@@ -29,7 +47,7 @@ Nginx 的 `/api/` 代理至 `http://backend:8080/api/`，其他路径回退 inde
 - 当前无 TLS 终止、自动重启、应用 healthcheck、自动迁移或备份编排；restart 为 no。公开数据库和 Mailpit 端口应由部署网络策略或 override 按需收敛。
 - CORS 仅允许 http://localhost 的任意端口，正式域名优先通过同域反向代理访问 API。跨域架构需要另外调整后端配置，不能只设置 VITE_API_BASE_URL。
 
-这些是实际部署限制，未在本轮修改业务或容器配置。
+这些是实际部署限制，本次只同步文档，不修改业务或容器配置。
 
 ## 冒烟检查
 
@@ -83,7 +101,7 @@ docker compose --profile prod down
 
 | 现象 | 排查 |
 | --- | --- |
-| Maven 构建依赖下载 403/超时 | Docker 构建拥有独立 Maven 缓存和网络，不继承本机 ~/.m2；核对仓库访问、代理或批准的镜像配置。本轮原后端 Docker 构建在 Maven Central 返回 403，详见已知问题 |
+| Maven 构建依赖下载 403/超时 | Docker 构建拥有独立 Maven 缓存和网络，不继承本机 ~/.m2；核对仓库访问、代理或批准的镜像配置。2026-11-19 原后端 Docker 构建曾返回 403，详见已知问题；本次未重测 |
 | 后端数据库认证失败 | 核对进程 DB_*、Compose .env、已有卷中的原凭据；检查 db 日志和 pg_isready，不删除已有卷 |
 | 前端 502 | 查看 backend 启动日志与 Nginx upstream，等待就绪；确认容器同网、内部端口为 8080 |
 | HTTP 200 但界面报错 | 读取 Result.code/message，检查令牌类型、状态、角色、时间窗口与校验 |
@@ -91,6 +109,10 @@ docker compose --profile prod down
 | 邮件没有到真实邮箱 | 默认投递 Mailpit；切换真实 SMTP 必须覆盖 Compose 写死的邮件环境 |
 | 新 SQL 没有执行 | 初始化只针对空数据目录；已有库走迁移，不重复导入 seed |
 | 后端尝试再启动固定名 Compose | 本地后端设置 SPRING_DOCKER_COMPOSE_ENABLED=false，显式管理自己的基础设施 |
-| Vite 端口漂移 / API 请求失败 | 使用 --strictPort，核对固定 localhost:8080 代理与服务端口；修改 VITE_* 后重启/重建 |
+| Vite 端口漂移 / API 请求失败 | 使用 --strictPort，核对 VITE_API_PROXY_TARGET（默认 localhost:8080）与服务端口；修改 VITE_* 后重启/重建 |
+| 分析返回 C0002 | 区分 ANALYTICS_ENABLED 未开启与分析连接不可用；核对独立 URL/账号，不向业务库回退；普通业务开发默认关闭 |
+| Airflow 失败但页面仍有数据 | 页面显示上一成功发布；查最近任务阶段、模型批次和归档，按 M3 协议重跑，不把旧数据当本次成功 |
+| 默认日期无数据或只有部分日期 | 选择逐日发布记录中的日期范围；未发布不是零，固定历史模拟数据不会自动移动到今天 |
+| 命名迁移提示卷冲突或缺失 | 先核对配置绑定与项目/用途标签，保留卷和本地配置备份，不通过删除卷或改连接绕过检查 |
 
-本轮实际验证范围和程序问题见[测试记录](testing.md#本轮文档验收)、[已知问题](../reference/known-issues.md)。
+历史业务部署验证见[2026-11-19 测试记录](testing.md#本轮文档验收)，V1 复核见[交付说明](v1-delivery.md)。当前问题及验证边界见[已知问题](../reference/known-issues.md)；本次静态文档核对不重做这些运行验收。

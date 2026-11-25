@@ -1,6 +1,6 @@
 # 测试指南
 
-核对日期：2026-11-19；代码基线：`7a0db25`。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。命令说明覆盖 V1，历史执行结果保留原日期，不代表本次重新运行。
 
 ## 测试层次与数据影响
 
@@ -11,6 +11,9 @@
 | 前端单元 / 组件 | `frontend/src/**/__tests__` | Vitest、jsdom、Vue Test Utils，API mock |
 | 真实 API | `test/tests` | 需要已启动的后端、种子数据、部分用例需要 Mailpit；会修改真实数据 |
 | 真实浏览器 | `frontend/e2e` | Chromium、前端、后端、种子管理员和可用 SMTP；会创建并修改真实数据 |
+| 分析数据源隔离 | `AnalyticsIsolationTest` | Testcontainers 业务 PostgreSQL、故意不可达的分析连接；核对业务 JPA 正常，需 Docker |
+| 数据平台契约 / 非集成 | `data-platform/tests` | 独立 Python 3.12.13；无专用集成开关时跳过需要隔离数据库/编排的测试 |
+| M0–M3 专用验收 | `data-platform/scripts/verify-m*.ps1` | 按阶段创建独立资源，M3 包含真实 Airflow/API/浏览器及故障注入；不会使用持久演示卷 |
 
 RepositoryTestBase 使用事务回滚；BookingWorkflowIntegrationTest 与 BusinessErrorRegressionIntegrationTest 显式使用 `Propagation.NOT_SUPPORTED`，自行建立提交事务并在 `@AfterEach` 清理。不能将全部后端测试描述成“每个方法自动回滚”。
 
@@ -74,7 +77,41 @@ pnpm exec playwright test e2e/business-errors.spec.ts --retries=0
 
 默认项目为 Desktop Chrome，超时 30 秒，`fullyParallel=false`，配置默认重试 1 次。正式记录使用 `--retries=0`，防止将重试成功误写为首次成功。部分用例单独切换为移动端视口。浏览器用例注册用户时仍会触发后端 SMTP，但当前不读取 MAILPIT_BASE_URL；该变量供 Python 邮件测试使用。
 
-失败截图和结果在 `frontend/test-results`，报告在 `frontend/playwright-report`；这些产物不提交。E2E helper 创建用户时使用种子管理员将其激活，所以测试库必须包含管理员账号。
+失败截图和结果在 `frontend/test-results`；当前默认没有 HTML reporter，只有显式选择 HTML 报告时才生成 `frontend/playwright-report`。这些产物不提交。业务 E2E helper 创建用户时使用种子管理员将其激活，所以业务测试库必须包含管理员账号。
+
+## 分析与数据平台验证
+
+分析接口/计算单元测试不需要分析库；在 `backend` 执行：
+
+```powershell
+mvn test '-Dtest=AnalyticsControllerTest,AnalyticsServiceTest'
+# 以下独立数据源测试需要 Docker，但不连接持久演示库。
+mvn test '-Dtest=AnalyticsIsolationTest'
+```
+
+前端分析组件测试在 `frontend` 使用 `pnpm exec vitest run src/pages/__tests__/AnalyticsPage.spec.ts`，生产类型和构建仍用 `pnpm build`。普通业务 E2E 的种子账号和端口不适用于 M3；analytics-m3.spec.ts 默认跳过，只有专用验证器生成身份、令牌文件及 PLAYWRIGHT_M3 等环境后才执行。
+
+在 `data-platform` 运行轻量检查，不启动数据库或调度：
+
+```powershell
+uv sync --frozen
+uv run --frozen python -m m0 generate --check
+uv run --frozen python -m m0 validate
+uv run --frozen pytest -q
+```
+
+该 pytest 命令没有覆盖被跳过的专用集成项目。要执行完整阶段验收，从仓库根目录选择对应入口；不要在持久演示正在占用端口时运行：
+
+```powershell
+./data-platform/scripts/verify-m0.ps1
+./data-platform/scripts/verify-m1.ps1
+./data-platform/scripts/verify-m2.ps1
+./data-platform/scripts/verify-m3.ps1
+```
+
+M0 使用临时存储；M1–M3 使用本次唯一项目名和卷，M3 另起协调器及前后端进程。脚本保存证据并核对归属后清理，仅操作本次资源。数据依赖与业务 Python API 测试环境隔离。阶段细节见[数据平台入口](../../data-platform/README.md)，实际历史结果见各阶段验收及[V1 收尾记录](v1-delivery.md#2026-11-25-收尾复核)。
+
+运行产物在 `data-platform/.artifacts/`：M0 以运行号分目录，M1/M2/M3 专用验收在各阶段 verify 目录；dbt manifest/run_results、归档、应用日志、浏览器截图与令牌均不提交。输出中的 skipped、未运行、失败和通过分别记录；`m3-demo.ps1 up` 的持久演示复核不能代替整套故障注入验收。
 
 ## 数据隔离与清理
 
@@ -83,6 +120,8 @@ pnpm exec playwright test e2e/business-errors.spec.ts --retries=0
 仅对这次创建、已确认可删除的测试项目执行 `docker compose -p <测试项目> ... down --volumes`。不要将删除数据卷作为现有开发库或部署库的升级步骤。测试失败时先保留日志定位，结束后停止自己启动的后端与前端，再清理专用容器和数据。
 
 ## 本轮文档验收
+
+本节是 **2026-11-19 的历史业务文档验收**，保留原结果和标题锚点。表中的 58 路由、10 表及 DTO 数只对应当时业务基线，不包含后来 M3 的两个分析接口。当前接口总数为 60，见[接口契约](../reference/api.md)。
 
 2026-11-19 在 Windows / PowerShell、JDK 25.0.3、Maven 3.9.16、Node 24.18.0、pnpm 11.16.0、Docker 29.9.3、Compose 5.7.1 环境执行。使用代码基线的临时独立副本、项目 `libseat-docs-smoke`、独立容器和数据库卷；PostgreSQL 17 实际镜像版本为 17.12。为避免历史 seed 被定时修改，冒烟环境显式关闭调度，未验证调度实际周期。
 
@@ -104,3 +143,23 @@ pnpm exec playwright test e2e/business-errors.spec.ts --retries=0
 针对性 HTTP 探针复现了空字段更新和并发待审申请问题；并发错误登录的对照未出现计数丢失，证据及状态见[已知问题](../reference/known-issues.md)。Chromium 脚本初次误选桌面隐藏的移动标题，修正为实际座位卡片后通过；该失败属于探针定位错误。
 
 本轮没有运行完整 Maven、Vitest、pytest 或 Playwright 业务回归，也没有将历史通过数量作为本轮结果。历史测试数量仅保留在[历史报告](../README.md#历史材料)。验收结束后停止本轮前后端进程并删除专用 Compose 容器、网络与临时数据卷。
+
+## 2026-11-25 V1 文档静态核对
+
+本次补齐整套现行文档，不改程序、API、数据库结构或依赖，也不启动服务或重跑 Maven、Vitest、pytest、Playwright。此前 V1 收尾的运行结果仍见[交付记录](v1-delivery.md#2026-11-25-收尾复核)，不计入本次静态检查数量。
+
+核对以 9 个控制器、AnalyticsService、AnalyticsConfig、前端分析类型、Vite 配置和现有演示/验证脚本为依据，逐项比较接口、配置、分析字段及运行边界。已完成检查：
+
+| 静态检查 | 实际结果 |
+| --- | --- |
+| 现行文档覆盖 | 20 份现行 Markdown 全部巡检并补齐；源码、依赖和数据库文件无改动 |
+| 接口路由 | 9 个控制器、60 个方法/路径组合与接口表逐项相等，无缺失或多列 |
+| 分析字段与配置 | 19 个 Metrics 字段与前端类型一致；17 个新增/专用配置变量在文档与源码中对应，响应与权限另外按服务代码核对 |
+| 链接与定位 | 252 个本地链接、其中 41 个标题锚点、28 个显式源码路径/模式检查通过 |
+| PowerShell 示例 | 36 个代码块由 PowerShell 解析器检查通过，未执行其中启动、迁移或删除命令 |
+| 历史材料 | 17 个归档/阶段验收文件（含两份原始 PDF）按 Git 内容核对未变；本页 2026-11-19 原验收正文和数量保留 |
+| 差异与本地文件 | 差异空白与本机随机凭据扫描通过；原草稿仍忽略，两份面试稿内容未变且未跟踪 |
+
+旧数量、旧项目名和未实现措辞已按上下文复核：58 只指原业务接口或历史结果，8 只指业务控制器；旧分组仅用于迁移和历史证据，M4/M5 为可选规划。M1/M2 子系统边界没有被改写成整个 V1 的能力边界。原 CLI 的 argparse 参数错误也可能返回 2，文档已注明不能仅据此判断锁冲突。
+
+静态检查脚本、计数及解析输入保存在忽略目录 `data-platform/.artifacts/docs-v1-20261125/`，未纳入 Git。此次不重新验证生产部署、网络依赖或既有缺陷，不把链接/语法检查当作命令实际执行成功。

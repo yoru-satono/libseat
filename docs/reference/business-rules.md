@@ -1,6 +1,6 @@
 # 业务规则与状态流转
 
-核对日期：2026-11-19；代码基线：`7a0db25`。依据 ReservationService、WaitlistService、AuthService、UserService、AdminService、AccountPolicy 和 ReservationScheduler。字段与错误码见[接口契约](api.md)。
+文档核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。依据 ReservationService、WaitlistService、AuthService、UserService、AdminService、AccountPolicy 和 ReservationScheduler。字段与错误码见[接口契约](api.md)。
 
 ## 时间、规则和账号
 
@@ -118,3 +118,9 @@ fixedDelay 从上一次执行结束后计时，因此状态落库可能滞后于
 实际生成的站内通知包括预约成功/取消、续约、候补、爽约、锁定和暂停。CHECKIN_REMINDER 与 SYSTEM 虽有枚举值，当前没有自动提前签到提醒任务或通用系统通知发送接口。签退、审核结果和任意管理员编辑也不都自动发送通知。
 
 审计当前覆盖管理员编辑用户、取消预约、审核、更新或删除规则；图书馆与座位 CRUD 没有统一审计写入。具体限制和核查状态见[已知问题](known-issues.md)。
+
+## 业务事实与运营分析
+
+上述规则决定业务动作、状态和额度；分析模块只读取已采集记录，不修改业务规则，也不将 ACTIVE 推断成已落库的 NO_SHOW。运营分析的根预约、签到/爽约、使用分钟和候补转化口径统一见[V1 指标契约](../../data-platform/docs/metrics.md)，不能用原管理概览的 ACTIVE 列表总数代替这些指标。
+
+分析按上海目标业务日期归属；续约段与根链区分，未判定/未结案不进入比例分母，零分母为 null。as_of 只裁剪计算时间，不还原源历史状态；当前维度与日快照不能冒充任意历史时刻属性。接口结构见[管理员运营分析](api.md#管理员运营分析)。本次仅衔接文档，不重新审计或改动业务行为。

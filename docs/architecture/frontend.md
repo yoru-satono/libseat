@@ -1,6 +1,6 @@
 # 前端架构
 
-核对日期：2026-11-19；代码基线：`7a0db25`。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。
 
 前端包名 `frontend`，Vue 3 Composition API、TypeScript 6、Vite 8、Pinia、Vue Router、Axios、Tailwind CSS 4。依赖由 pnpm 11.16.0 管理；精确解析版本见 pnpm-lock.yaml，不能把 package.json 的版本范围当成全部安装版本。
 
@@ -12,7 +12,7 @@
 | `router/index.ts` | 懒加载页面、认证和管理员守卫、兜底跳转首页 |
 | `pages/auth` | 登录、注册、激活、忘记/重置密码、邮箱确认 |
 | `pages/user` | 首页、座位、预约列表和详情、候补、通知、个人资料 |
-| `pages/admin` | 仪表盘、用户列表详情、预约、审核、图书馆、座位、规则、审计 |
+| `pages/admin` | 仪表盘、运营分析、用户列表详情、预约、审核、图书馆、座位、规则、审计 |
 | `layouts` / `components` | 用户/管理/认证布局，可复用控件及预约、座位组件 |
 | `stores` / `api` / `types/api.ts` | 身份与未读数、请求封装、响应类型 |
 
@@ -44,10 +44,20 @@ SystemRulesPage 将读取作用域、请求序号和 loadedScope 绑定。过时
 
 通知 store 登录后拉取未读数并每 60 秒轮询，退出停止并清零；候补页每 30 秒拉取，卸载后清理定时器，确认/取消后刷新列表。采用 HTTP 轮询，没有 WebSocket、SSE 或浏览器推送。
 
-仪表盘通过用户、ACTIVE 预约、待审核申请列表的 total 汇总三项数值，没有独立统计接口；“活跃预约”当前只统计 ACTIVE，不包含 CHECKED_IN/IN_USE。自动签到提醒尚未实现，枚举与种子通知不代表存在调度能力。
+原 `/admin` 概览仍通过用户、ACTIVE 预约、待审核申请列表的 total 汇总三项数值，该概览没有独立统计接口；“活跃预约”当前只统计 ACTIVE，不包含 CHECKED_IN/IN_USE。它与下节独立数仓的运营分析页面并存。自动签到提醒尚未实现，枚举与种子通知不代表存在调度能力。
+
+## 运营分析页面
+
+`/admin/analytics` 使用同一管理员守卫和布局，导航名为“运营分析”。页面位于 AnalyticsPage.vue，调用 `api/admin/analytics.ts` 的 filters/dashboard 接口；该文件单独声明 Metrics、AnalyticsQuery、AnalyticsFilters、AnalyticsDashboard 类型，共用请求封装和 Result 错误处理。
+
+默认查询截至上海昨天的七天，支持馆、楼层、区域和日期范围（包含两端，1–366 天）。五项核心指标、分子分母、日趋势和小时热力图都来自分析接口，不在浏览器重算业务事实；百分比乘 100 展示，分钟显示两位小数。已发布无事实显示零，未发布显示“—”，空比例显示暂无可判定数据。热力图表示记录使用分钟数，不表示占座率。
+
+提交时复制查询条件和显示标签，请求序号防止过时响应覆盖；编辑尚未提交的筛选不会改变已显示结果的范围说明。请求失败保留上次成功结果并提示；最新任务失败/中止单独显示，旧发布数据不伪称该失败任务的结果。逐日发布信息保留各自模型、输入批次和截点，最近运行记录为全局最近五次，未按页面筛选裁剪。
+
+普通开发后端默认关闭分析，页面会收到 C0002；完整环境和固定历史日期演示见[V1 交付说明](../guides/v1-delivery.md)，JSON 与空值约定见[接口契约](../reference/api.md#管理员运营分析)。桌面和手机布局、筛选、失败保留结果的历史复核记录见交付说明，本次文档核对不重复执行浏览器。
 
 ## 构建与测试
 
-Vite 的 `@` 指向 src，开发代理 `/api` 到 localhost:8080。生产镜像构建后由 Nginx 提供 dist，history 路由回退 index.html，API 由同域 `/api/` 代理到 backend 服务。VITE_API_BASE_URL 是构建期变量。
+Vite 的 `@` 指向 src，开发代理 `/api` 到 VITE_API_PROXY_TARGET，默认 localhost:8080；M3 演示设为 localhost:18081，并以 VITE_DISABLE_DEVTOOLS=true 关闭调试浮层。生产镜像构建后由 Nginx 提供 dist，history 路由回退 index.html，API 由同域 `/api/` 代理到 backend 服务。这两个 Vite 配置不改变生产 Nginx；VITE_API_BASE_URL 是构建期变量。
 
 `pnpm run build` 执行 vue-tsc 与 Vite；Dockerfile 调用 build-only，因此镜像构建成功不代替类型检查。Vitest 使用 jsdom 与 API mock；Playwright 使用真实后端和 Chromium。实际命令、数据影响及报告位置见[测试指南](../guides/testing.md)。

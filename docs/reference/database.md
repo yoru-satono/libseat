@@ -1,6 +1,14 @@
 # 数据库参考
 
-核对日期：2026-11-19；代码基线：`7a0db25`。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，ORM 映射位于 `backend/src/main/java/com/libseat/entity`。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。本文的 10 张表、9 个 ENUM、初始化和业务升级脚本均仅指业务库。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，ORM 映射位于 `backend/src/main/java/com/libseat/entity`。
+
+## 业务库与分析库边界
+
+V1 演示业务源、分析库和 Airflow 元数据库是三个独立数据库；分析关系不计入下文 10 张业务表，也不由业务 JPA 自动建表。数据平台仅采集六张业务表的列级白名单，不采集认证令牌、密码散列或完整个人资料。
+
+分析库已实现 ods / meta / dim / dwd / dws / ads；M0 的 m0 schema 仅在临时验证库，rt 未创建。M1/M2/M3 的初始化分别追加迁移版本 1/2/3，在 meta.schema_migrations 检查版本和校验和，不能用业务 20261119_api_fixes.sql 升级分析库，也不能用分析 init 代替业务 SQL。
+
+分析初始化 owner、采集、建模、编排与只读服务角色分离；ods 保存最新态，不是完整源历史，模型通过工作 schema 原子发布。完整关系、粒度、快照能力和角色边界见[数据架构](../../data-platform/docs/architecture.md)、[M2 协议](../../data-platform/docs/m2-modeling.md)和[M3 协议](../../data-platform/docs/m3-orchestration.md)。
 
 ## 表与关系
 

@@ -1,6 +1,6 @@
 # V1 数据架构与环境边界
 
-核对日期：2026-11-25；业务基线：`7a0db25`；M3 交付基线：`ed36554`。M0–M3 均已实现，构成 V1。本文维护当前架构、字段白名单和环境边界；阶段操作分别见 [M1](m1-ingestion.md)、[M2](m2-modeling.md)、[M3](m3-orchestration.md)，完整交付见 [V1 说明](../../docs/guides/v1-delivery.md)。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 交付基线：`ed36554`；交付命名基线：`f1c9a62`。M0–M3 均已实现，构成 V1。本文维护当前架构、字段白名单和环境边界；阶段操作分别见 [M1](m1-ingestion.md)、[M2](m2-modeling.md)、[M3](m3-orchestration.md)，完整交付见 [V1 说明](../../docs/guides/v1-delivery.md)。
 
 ## 主线架构
 

@@ -1,8 +1,10 @@
 # 首次启动
 
-核对日期：2026-11-19；代码基线：`7a0db25`。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。
 
-以下命令使用 PowerShell，从仓库根目录开始。流程是“Compose 运行基础设施，本机运行后端与前端”；容器运行应用见[部署指南](deployment.md)。
+本文以下步骤用于普通业务开发：“Compose 运行业务基础设施，本机运行后端与前端”，默认不启用分析。容器运行业务应用见[部署指南](deployment.md)。命令使用 PowerShell，从仓库根目录开始。
+
+要演示完整 V1（预约业务 + 数据采集 + 数仓 + Airflow + 运营分析），先按[V1 交付说明](v1-delivery.md#环境与启动)准备工具及依赖，再执行 `./data-platform/scripts/m3-demo.ps1 up`。它使用 `libseat-data` / `libseat-airflow` 专用环境、前端 15173/API 18081，不需要先完成本文根 Compose 的业务库启动。结束执行 `m3-demo.ps1 stop`，保留四个数据卷。两种环境的配置文件、账号、端口和种子不能混用。
 
 ## 1. 准备工具
 
@@ -13,7 +15,7 @@
 | Node.js | `>=22.12.0`；本轮使用 24.18.0 |
 | pnpm | `11.16.0`，由 frontend/package.json 的 packageManager 固定 |
 | Docker | Docker Desktop 的 Linux 容器引擎及 Compose v2 |
-| Python / uv | 运行 Python API 测试时需要 Python `>=3.14` 和 uv |
+| Python / uv | 普通 Python API 测试使用 `>=3.14`；数据平台另用 Python `3.12.13` 和自己的 uv.lock，不共用环境 |
 
 ```powershell
 java -version

@@ -1,15 +1,15 @@
 # 接口契约
 
-核对日期：2026-11-19；代码基线：`7a0db25`。逐项依据 8 个 Controller、DTO、SecurityConfig、Service 与前端 API 调用核对，共 **58 个方法/路径组合**。本文件是当前接口入口；历史规范仅归档。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。依据 9 个 Controller、DTO、SecurityConfig、Service 与前端 API 调用，共 **60 个方法/路径组合**（58 个业务接口、2 个分析接口）。本文件是当前接口入口；历史规范仅归档。
 
 导航：[约定与认证](#约定与认证) · [响应与错误](#响应与传输错误) · [查询和时间](#查询参数与时间格式) · [路由清单](#路由清单) · [请求结构](#请求结构) · [响应结构](#响应结构) · [枚举](#枚举) · [错误码](#错误码)
 
 ## 约定与认证
 
-- 实际基址为 `http://localhost:8080/api/v1`；下表路径省略 `/api/v1`。路径中的 id、seatId、userId、reservationId、waitlistId、requestId 均为必填 UUID；JSON 字段使用 camelCase，枚举使用大写字符串。
+- 普通业务开发基址为 `http://localhost:8080/api/v1`；专用 V1 演示为 `http://localhost:18081/api/v1`，见[V1 交付说明](../guides/v1-delivery.md)。下表路径省略 `/api/v1`。路径中的 id、seatId、userId、reservationId、waitlistId、requestId 均为必填 UUID；JSON 字段使用 camelCase，枚举使用大写字符串。
 - 匿名表示不必带认证；登录表示携带 `Authorization: Bearer <accessToken>`，管理员也可访问本人接口；ADMIN 需要数据库当前角色为管理员。refresh token 只放刷新接口请求体，不能充当 access token。停用、锁定、暂停的权限差异见[业务规则](business-rules.md#时间规则和账号)。
 - 七个公开认证接口：register、activate、login、refresh、password/reset-request、password/reset、email/confirm。logout 需登录；GET seats/libraries 公开，座位写入仅管理员。
-- 除明确可选外，请求体 DTO 本身必需；无请求体接口不要包装空 data。查询参数除默认分页外均可选；路径与主体中的标识不存在通常 A0410，访问他人记录通常 A0301。
+- 除明确可选外，请求体 DTO 本身必需；无请求体接口不要包装空 data。业务列表筛选通常可选，分析 dashboard 的 dateFrom/dateTo 必填，分页默认值见下表；路径与主体中的标识不存在通常 A0410，访问他人记录通常 A0301。
 - 下表“行为 / 主要失败”列列出主要业务错误；所有接口仍可能出现统一参数、鉴权、完整性或服务器错误。未承诺所有失败都只限于该列。
 
 ## 响应与传输错误
@@ -39,6 +39,7 @@ HTTP 非 2xx、网络错误、反向代理失败和 CORS 拒绝属于独立传�
 | R | status: ReservationStatus；dateFrom/dateTo: YYYY-MM-DD，分别包含起止日期；不提供时不限制该边界 |
 | SeatQuery | libraryId: UUID，floor: short，area: SeatArea，hasComputer/hasPower/hasWindow: boolean；availableOnly: boolean 默认 true；date: YYYY-MM-DD，startTime/endTime: HH:mm；P |
 | AuditQuery | adminId: UUID；targetType/targetId: string；dateFrom/dateTo: YYYY-MM-DD 或带偏移 ISO 日期时间；targetType 转小写后精确匹配 |
+| AnalyticsQuery | 必填 dateFrom/dateTo: YYYY-MM-DD，包含两端，共 1–366 天；可选 libraryId: UUID、floor: integer（-32768–32767）、area: QUIET/DISCUSSION/COMPUTER；无分页 |
 
 SeatQuery 的 date/startTime/endTime 须全有或全无，且开始早于结束，否则 A0400。匿名座位列表始终仅包含状态 AVAILABLE；availableOnly=false 允许显示时段已占用座位，不能显示停用座位。提供时段时 availableForPeriod 是占用判断，未提供时为 null；它不表示账号资格、额度、开放时间等全部预约条件已满足。座位详情不计算指定时段可用性。
 
@@ -156,6 +157,17 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 | PUT | `/admin/libraries/{id}` | ADMIN | 路径 id；UpdateLibraryRequest | `LibraryResponse` | 非 null 字段更新；A0410/A0502 |
 | DELETE | `/admin/libraries/{id}` | ADMIN | 路径 id | `null` | 仍有座位或馆级规则 A0400；不存在 A0410 |
 | GET | `/admin/audit-logs` | ADMIN | AuditQuery + P | `PageResult<AuditLogResponse>` | 按筛选精确匹配，createdAt 降序；日期格式错误 A0402 |
+
+### 管理员运营分析
+
+来源：[AnalyticsController](../../backend/src/main/java/com/libseat/controller/AnalyticsController.java)、[AnalyticsService](../../backend/src/main/java/com/libseat/service/AnalyticsService.java)、[前端分析类型](../../frontend/src/api/admin/analytics.ts)。
+
+| 方法 | 路径 | 权限 | 输入 | 成功 data | 行为 / 主要失败 |
+| --- | --- | --- | --- | --- | --- |
+| GET | `/admin/analytics/filters` | ADMIN | 无查询参数 | `AnalyticsFilters` | 已发布 ADS 涉及的馆和 DWS 中的楼层、区域；分析关闭或连接不可用 C0002 |
+| GET | `/admin/analytics/dashboard` | ADMIN | AnalyticsQuery | `AnalyticsDashboard` | 同一只读快照中的指标、覆盖与发布记录；范围/楼层/区域错误 A0400，日期/UUID 类型或缺参 A0402，分析维度无此馆 A0410，分析不可用 C0002 |
+
+沿用 ADMIN 权限和 Result 包装；未登录 A0100、令牌过期 A0201、普通用户 A0301。后端默认关闭分析功能，返回 C0002“运营分析尚未启用”；连接或读取失败返回 C0002“分析服务暂时不可用，业务功能仍可使用”，不回退到业务库计算。启用配置见[配置参考](configuration.md#分析连接与数据平台配置)。
 
 ## 请求结构
 
@@ -664,6 +676,47 @@ id 为数字，其他资源标识通常为 UUID 字符串；detail 是各 action
 | `totalPages` | int |
 
 total 为总条数，totalPages=ceil(total/pageSize)，零条时为 0；列表默认分页范围见 P。
+
+### AnalyticsFilters
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `libraries` | array | 每项 `id: UUID, name: string`；按名称、ID 排序，包含已发布但无座位/无事实的馆 |
+| `locations` | array | 每项 `libraryId: UUID, floor: integer, area: string`；从 DWS 去重，按馆/楼层/区域排序 |
+
+### AnalyticsDashboard
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `summary` | AnalyticsMetrics 或 null | 对有发布记录的日期汇总；整个范围未发布时为 null |
+| `daily` | array | 请求范围逐日升序；每项 `businessDate: date, published: boolean`，已发布时含 AnalyticsMetrics，未发布时省略指标字段 |
+| `hours` | array | 每日 24 项、按日和小时升序；每项 `businessDate: date, hour: integer（0–23）, usageSeconds: integer 或 null`；已发布无匹配事实为 0，未发布为 null |
+| `partitions` | array | 已发布日期升序；每项 `businessDate, modelRunId: UUID, inputRunId: UUID, asOf: timestamp, quality: PASS/WARN, generatedAt: timestamp` |
+| `missingDates` | date[] | 范围内未发布日期，不能当作零值 |
+| `coverage` | string | COMPLETE / PARTIAL / NONE，按全局日期发布记录判断，不按筛选后的事实数量判断 |
+| `quality` | string 或 null | 任一所选已发布日期 WARN 则为 WARN，否则 PASS；无发布为 null |
+| `recentRuns` | array | 全局最近 5 次编排运行，按开始时间倒序，不受日期/馆/区域筛选限制 |
+
+recentRuns 每项包含 `workflowId: string`（Airflow 运行标识）、`mode: all/daily/range`、`status: RUNNING/SUCCEEDED/FAILED/ABORTED`、`dateFrom` / `dateTo`（date 或 null）、`startedAt`、`finishedAt`（timestamp 或 null）、`errorPhase` / `errorType`（string 或 null）。失败信息只返回受控阶段与类型，不返回数据库异常正文或凭据。
+
+分析时间点返回 UTC ISO 字符串，日期按上海业务日解释，页面按上海时区展示。分区各有输入批次和 asOf，不代表可以还原源表过去状态。失败运行不抹掉已发布数据；指标语义及边界以[指标契约](../../data-platform/docs/metrics.md)为准。
+
+### AnalyticsMetrics
+
+以下是实际 JSON 字段契约，后端以 Map 返回，没有同名 Java DTO；前端类型名为 Metrics。
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `rootReservationCount` | integer | 根预约数 |
+| `checkedRootCount` / `noShowRootCount` | integer | 已签到根预约 / 爽约根预约数 |
+| `activeRootCount` / `cancelledRootCount` | integer | 未判定 / 取消根预约数 |
+| `usageSeconds` / `usageMinutes` | integer / number | 整数秒与秒除以 60 的分钟值（八位小数精度）；页面分钟显示两位小数 |
+| `convertedWaitlistCount` / `expiredWaitlistCount` / `pendingWaitlistCount` | integer | 已转化 / 已过期 / 未结案候补数 |
+| `checkinNumerator` / `checkinDenominator` / `checkinRate` | integer / integer / number 或 null | 签到分子、分母、比例 |
+| `noShowNumerator` / `noShowDenominator` / `noShowRate` | integer / integer / number 或 null | 爽约分子、分母、比例 |
+| `waitlistNumerator` / `waitlistDenominator` / `waitlistConversionRate` | integer / integer / number 或 null | 候补转化分子、分母、比例 |
+
+跨馆和跨日先加分子、分母及秒数，再算比例与分钟；三个比例是 0–1 数值，四舍五入至八位小数，分母零返回 null。已发布且无匹配事实的日期计数/秒数为 0、比例为 null，仍区别于未发布。
 
 ## 枚举
 
