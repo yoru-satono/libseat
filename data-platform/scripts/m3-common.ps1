@@ -124,7 +124,7 @@ function Stop-M3Applications {
 }
 
 function Start-M3Airflow {
-    param([string]$File,[string]$Project='libseat-data-m3',[switch]$Build)
+    param([string]$File,[string]$Project='libseat-airflow',[switch]$Build)
     $compose=@('compose','--env-file',$File,'-f',(Join-Path $M1Root 'compose.m3.yml'),'-p',$Project)
     if ($Build) { Invoke-M1Checked docker ($compose+@('build','airflow-api')) }
     Invoke-M1Checked docker ($compose+@('up','-d','--wait','--wait-timeout','90','airflow-db'))

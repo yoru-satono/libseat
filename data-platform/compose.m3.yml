@@ -1,6 +1,6 @@
-name: libseat-data-m3
+name: libseat-airflow
 x-airflow: &airflow
-  image: libseat-airflow-m3:3.4.0
+  image: libseat-airflow:3.4.0
   build:
     context: .
     dockerfile: airflow/Dockerfile
@@ -80,4 +80,8 @@ services:
     command: dag-processor
 volumes:
   airflow_data:
+    name: ${M3_DATABASE_VOLUME_NAME:-${COMPOSE_PROJECT_NAME}_airflow_data}
+    external: ${M3_DATABASE_VOLUME_EXTERNAL:-false}
   airflow_logs:
+    name: ${M3_LOGS_VOLUME_NAME:-${COMPOSE_PROJECT_NAME}_airflow_logs}
+    external: ${M3_LOGS_VOLUME_EXTERNAL:-false}

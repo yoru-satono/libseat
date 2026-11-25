@@ -1,4 +1,5 @@
 $M1Root = Split-Path -Parent $PSScriptRoot
+. "$PSScriptRoot/demo-storage.ps1"
 
 function Invoke-M1Checked {
     param([string]$Executable, [string[]]$Arguments)

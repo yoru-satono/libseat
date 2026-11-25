@@ -8,7 +8,7 @@
 
 | 项目 | 演示配置 |
 | --- | --- |
-| Compose 项目 | `libseat-data-m1`，与 M0、原业务项目隔离 |
+| Compose 项目 | `libseat-data`，与 M0、原业务项目隔离；早期名称为 `libseat-data-m1` |
 | 业务源 | `127.0.0.1:15433/libseat_demo`，768MiB，独立持久卷 |
 | 分析库 | `127.0.0.1:15434/libseat_warehouse`，768MiB，独立持久卷 |
 | 抽取身份 | `libseat_extract`，源端仅六表白名单列 SELECT |

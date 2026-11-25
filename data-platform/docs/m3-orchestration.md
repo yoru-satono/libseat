@@ -18,6 +18,10 @@ up 在现有 M1/M2 演示库上追加迁移、创建独立角色，启动 Airflo
 
 本地入口：前端 `http://localhost:15173/admin/analytics`，后端 `http://localhost:18081/api/v1`，Airflow `http://localhost:18080`，Mailpit `http://localhost:18025`。源与分析库仍为 127.0.0.1:15433/15434，Airflow 元数据库不对宿主机开放端口。端口占用报错，不自动换端口。
 
+正式演示分为 `libseat-data`（source / warehouse / mailpit）和 `libseat-airflow`（airflow-db / api / scheduler / dag-processor）两组，镜像为 `libseat-airflow:3.4.0`，不再使用 M1/M3 展示名称。Compose 自动生成的 `-1` 为实例序号。阶段脚本和配置文件名仍保留，避免破坏已有操作入口。
+
+旧安装首次 up 会核对旧卷的项目与用途标签，确认旧容器已停止，将原卷绑定保存到被忽略的本地环境文件，再移除旧容器和空网络并以新分组重建；不复制、删除或重新初始化数据库。迁移后物理卷名仍保留历史前缀，并作为 external 卷挂载。环境文件备份在 `.artifacts/demo-names/`。旧卷和新卷同时存在、旧卷缺失、标签不符或旧容器仍运行时拒绝迁移，不自动选择或覆盖数据。新安装使用新分组的卷名；隔离验收继续使用各自唯一项目和卷。
+
 首次在被忽略的 `.env.m3.local` 生成演示管理员账号/密码 `M3_DEMO_ADMIN_USER/PASSWORD`、Airflow admin 密码、独立业务运行身份、编排与分析只读身份。演示管理员通过真实注册/邮件激活后授予 ADMIN。密码不写在命令行或启动输出中。脚本显式读取三个阶段的本地环境文件，不读取根目录 `.env`。
 
 普通全量重建使用 `m3-run.ps1 -All -Wait`，保留源数据。确需删除专用演示数据时，先保持源和分析库在线，显式执行：
@@ -26,7 +30,7 @@ up 在现有 M1/M2 演示库上追加迁移、创建独立角色，启动 Airflo
 ./data-platform/scripts/m3-rebuild.ps1 -SourceId libseat-demo-v1 -ResetDemo
 ```
 
-该命令先验证源与目标身份及卷项目标签，备份本地环境文件，再删除仅 `libseat-data-m1/libseat-data-m3` 的专用卷并重新初始化。此操作会清空演示业务与分析历史；不能用于原业务环境。未提供 ResetDemo 或源身份不符时不改变资源。验收不销毁持久演示库。
+该命令先验证源与目标身份、四个固定用途卷的名称及项目标签，备份本地环境文件，再停止并删除 `libseat-data/libseat-airflow` 容器，显式删除这四个已验证卷并重新初始化。识别迁移后仍保留旧前缀的 external 卷；不会扫描并删除其他项目卷。此操作会清空演示业务与分析历史；不能用于原业务环境。未提供 ResetDemo 或源身份不符时不改变资源。验收不销毁持久演示库。
 
 ## 环境、身份与依赖
 

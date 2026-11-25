@@ -8,12 +8,13 @@ if (-not (Test-Path -LiteralPath $file)) {
     New-M1Environment $file 'libseat-demo-v1' (Join-Path $M1Root '.artifacts/m1/raw')
 }
 Import-M1Environment $file
-$composeArgs=@('compose','--env-file',$file,'-f',(Join-Path $M1Root 'compose.m1.yml'),'-p','libseat-data-m1')
+$composeArgs=@('compose','--env-file',$file,'-f',(Join-Path $M1Root 'compose.m1.yml'),'-p','libseat-data')
 Push-Location $M1Root
 try {
     if ($Action -eq 'stop') {
         Invoke-M1Checked docker ($composeArgs+@('stop'))
     } elseif ($Action -eq 'up') {
+        Initialize-DemoProjectNames $file 'libseat-data' 'libseat-data-m1' ([ordered]@{source_data='M1_SOURCE';warehouse_data='M1_TARGET'})
         Assert-M1Ports @(15433,15434)
         Invoke-M1Checked uv @('sync','--frozen')
         Invoke-M1Checked docker ($composeArgs+@('up','-d','--wait','--wait-timeout','90'))

@@ -10,8 +10,8 @@ Import-M1Environment $m1File
 if (-not (Test-Path $m2File)) { New-M2Environment $m2File (Join-Path $M1Root '.artifacts/modeling') }
 Import-M2Environment $m2File
 Initialize-M3Files $m3File (Join-Path $M1Root '.artifacts/m3/demo')
-$original=@('compose','--env-file',$m1File,'-f',(Join-Path $M1Root 'compose.m1.yml'),'-p','libseat-data-m1','--profile','api')
-$airflow=@('compose','--env-file',$m3File,'-f',(Join-Path $M1Root 'compose.m3.yml'),'-p','libseat-data-m3')
+$original=@('compose','--env-file',$m1File,'-f',(Join-Path $M1Root 'compose.m1.yml'),'-p','libseat-data','--profile','api')
+$airflow=@('compose','--env-file',$m3File,'-f',(Join-Path $M1Root 'compose.m3.yml'),'-p','libseat-airflow')
 $started=$false
 Push-Location $M1Root
 try {
@@ -22,6 +22,8 @@ try {
     } elseif ($Action -eq 'status') {
         Invoke-M1Checked uv @('run','--frozen','python','-m','orchestration.client','status')
     } else {
+        Initialize-DemoProjectNames $m1File 'libseat-data' 'libseat-data-m1' ([ordered]@{source_data='M1_SOURCE';warehouse_data='M1_TARGET'})
+        Initialize-DemoProjectNames $m3File 'libseat-airflow' 'libseat-data-m3' ([ordered]@{airflow_data='M3_DATABASE';airflow_logs='M3_LOGS'})
         Assert-M1Ports @(15433,15434,18080,18081,15173,11025,18025)
         $started=$true
         Invoke-M1Checked docker ($original+@('up','-d','--wait','--wait-timeout','90'))

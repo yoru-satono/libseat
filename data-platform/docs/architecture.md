@@ -78,7 +78,7 @@ data-platform/
   .artifacts/ / .venv/                      本机产物，不提交
 ```
 
-M0–M3 使用独立 Python 环境；Airflow 与数据工具解释器分别隔离。分析服务和管理页面位于原 `backend/`、`frontend/`，默认关闭分析连接；原业务 API 测试仍使用 `test/` 自己的环境。没有 Flink 工程或实时运行组件。
+M0–M3 使用独立 Python 环境；Airflow 与数据工具解释器分别隔离。分析服务和管理页面位于原 `backend/`、`frontend/`，默认关闭分析连接；原业务 API 测试仍使用 `test/` 自己的环境。没有 Flink 工程或实时运行组件。持久演示项目展示为 `libseat-data` / `libseat-airflow`，文件与脚本中的阶段编号保留作历史入口；旧卷复用与命名迁移见 M3 说明。
 
 ## 环境版本与隔离
 

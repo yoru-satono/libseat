@@ -1,4 +1,4 @@
-name: libseat-data-m1
+name: libseat-data
 services:
   source:
     image: postgres:17-alpine@sha256:526f86d93c6ea08fd3f1fe5605650cacc781b2c6013169a0ad8f42c7d3d84f32
@@ -41,4 +41,8 @@ services:
     ports: ["127.0.0.1:11025:1025", "127.0.0.1:18025:8025"]
 volumes:
   source_data:
+    name: ${M1_SOURCE_VOLUME_NAME:-${COMPOSE_PROJECT_NAME}_source_data}
+    external: ${M1_SOURCE_VOLUME_EXTERNAL:-false}
   warehouse_data:
+    name: ${M1_TARGET_VOLUME_NAME:-${COMPOSE_PROJECT_NAME}_warehouse_data}
+    external: ${M1_TARGET_VOLUME_EXTERNAL:-false}
