@@ -1,13 +1,16 @@
 # LibSeat
 
-图书馆座位预约系统，包含用户端、管理员后台、Spring Boot API 和真实 API/浏览器测试。
+图书馆预约业务与离线运营分析平台，包含用户端、管理员后台、Spring Boot API，以及从业务源到数仓和分析页面的完整数据链路。
 
-核对日期：2026-11-19；代码基线：`7a0db25`。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 交付基线：`ed36554`。**V1 已完成，功能范围冻结于 M0–M3。**
 
 用户端支持座位筛选、预约、签到、签退、续约、候补、邮件验证、个人资料与通知。管理端支持用户、预约、图书馆、座位、信息修改审核、规则与审计查询。
 
+数据链路使用 Python 采集六张白名单源表，通过独立 PostgreSQL、dbt 和 Airflow 完成对账修复、分层建模、原子发布与日期补算，由只读接口提供运营分析。五项核心指标为根预约数、签到率、爽约率、系统记录使用分钟数和候补记录转化率；公式见[指标契约](data-platform/docs/metrics.md)。
+
 ## 从这里开始
 
+- [V1 交付与五分钟演示](docs/guides/v1-delivery.md)：完整范围、专用环境启动、演示、验证结果与限制。
 - [首次启动](docs/guides/getting-started.md)：准备环境、加载配置、启动 PostgreSQL/Mailpit 和应用。
 - [文档索引](docs/README.md)：全部现行文档、阅读顺序、维护约定与历史材料。
 - [开发指南](docs/guides/development.md) · [测试指南](docs/guides/testing.md) · [部署指南](docs/guides/deployment.md)
@@ -24,5 +27,9 @@
 | `docs/` | 操作指南、参考资料、架构与历史归档 |
 
 根目录的 [Docker Compose 配置](docker-compose.yml)提供开发基础设施以及 `prod` profile 的应用容器。开发前端默认使用 `http://localhost:5173`，API 使用 `http://localhost:8080/api/v1`；完整步骤以首次启动指南为准。
+
+完整分析演示使用独立入口 `./data-platform/scripts/m3-demo.ps1 up`，前端位于 `http://localhost:15173/admin/analytics`；结束使用 `./data-platform/scripts/m3-demo.ps1 stop`，保留数据卷。环境要求和账号位置见交付说明，不与根目录的业务开发环境混用。
+
+M0–M3 的实际验收保留在[数据平台文档](data-platform/README.md)。CDC、Kafka、Flink 等实时方向仅为可选扩展，不属于 V1 待交付任务。已知业务问题和生产部署限制仍见[已知问题](docs/reference/known-issues.md)，V1 完成不代表生产上线认证。
 
 仓库代理的本地提交与远端操作约定见 [AGENTS.md](AGENTS.md)。
