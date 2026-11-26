@@ -58,4 +58,21 @@ pnpm exec vitest run
 pnpm run build
 ```
 
-客户端协议测试使用本地 HTTP 模拟 DeepSeek SSE；流程测试使用真实嵌入式 Tomcat、JWT 和 Testcontainers PostgreSQL，以及受控模型替身。它们不产生外部模型费用。使用真实 DeepSeek 的冒烟验证需要在本机提供有效密钥，分别记录实际成功或失败，不能以模拟服务结果替代。
+客户端协议测试使用本地 HTTP 模拟 DeepSeek SSE；流程测试使用真实嵌入式 Tomcat、JWT 和 Testcontainers PostgreSQL，以及受控模型替身。它们不产生外部模型费用。
+
+## 真实 DeepSeek 验收
+
+2026-11-26 已通过官方 `https://api.deepseek.com` 的 `deepseek-flash` 验收：真实登录获取 JWT、两轮流式回答、上下文回忆、历史回读及 Token 用量均正常。匿名和跨用户访问被拒绝，专用测试账号与会话清理完成。实际数值与执行范围见[测试记录](testing.md#2026年11月26日-真实-deepseek-验收)。
+
+`AiLiveDeepSeekIntegrationTest` 使用真实客户端和独立 Testcontainers PostgreSQL，只发送合成测试内容。它默认跳过，避免普通回归触发收费调用；需要 Docker、可用密钥，并显式开启测试开关。在 `backend` 目录执行：
+
+```powershell
+$env:LIBSEAT_LIVE_AI_TEST = 'true'
+try {
+    mvn test '-Dtest=AiLiveDeepSeekIntegrationTest' '-Dspring.profiles.active=prod'
+} finally {
+    Remove-Item Env:LIBSEAT_LIVE_AI_TEST -ErrorAction SilentlyContinue
+}
+```
+
+正常使用聊天仍然只需 `DEEPSEEK_API_KEY`；这个额外开关只控制付费验收测试。若刚在 Windows 用户环境变量中设置密钥，请新开终端以获得更新。证据位于忽略的 `backend/target/ai0-live-evidence.json` 和日志；模型回答本身具有非确定性，默认不自动重试失败的真实调用。

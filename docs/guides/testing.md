@@ -4,6 +4,23 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年11月26日 真实 DeepSeek 验收
+
+2026-11-26 16:26（Asia/Shanghai），在 AI0 基线 `9176c31` 上增加显式开启的 `AiLiveDeepSeekIntegrationTest`，使用真实 Spring AI 2.0.3 DeepSeek 客户端，没有模型替身。密钥从 Windows 用户环境变量读取到测试进程，不写入源码、命令行、配置文件或证据。
+
+实际执行：测试进程设置 `LIBSEAT_LIVE_AI_TEST=true`，在 backend 运行 `mvn -q test '-Dtest=AiLiveDeepSeekIntegrationTest' '-Dspring.profiles.active=prod'`。结果 **1 通过、0 失败/错误/跳过**，共两次真实模型请求；未开启测试开关的同一命令结果 **1 跳过、0 失败/错误**，不会初始化应用或调用模型。其他历史全量结果不作为本次执行结果。
+
+| 项目 | 实际结果 |
+| --- | --- |
+| 服务与模型 | 官方 `https://api.deepseek.com`，请求模型 `deepseek-flash`，关闭推理模式，测试输出上限 128 Token |
+| 登录与隔离 | 独立 PostgreSQL 中创建两个合成账号，真实密码登录获取 JWT；匿名 A0100、跨用户会话 A0410 |
+| 第一轮 | 回复“已记住。”，3 个 delta，HTTP 流耗时 1292ms，输入 93 / 输出 3 Token |
+| 第二轮 | 正确复述前一轮的随机测试标记，6 个 delta，HTTP 流耗时 675ms，输入 115 / 输出 6 Token |
+| 历史与用量 | 回读 4 条消息与实际回答逐条一致，两轮 done 均 usageKnown=true；总输入 208 / 输出 9 Token |
+| 清理与资源 | 删除测试会话后回读 A0410，删除合成账号；测试数据库由 Testcontainers 管理，不连接原开发库或分析库 |
+
+上述耗时为本次 HTTP 观测，不是延迟 SLA。真实调用未发现需要修改产品代码的问题，现有取消、故障注入、布局及其他业务测试沿用各自记录。日志和 JSON 证据位于忽略的 `backend/target/ai0-live-deepseek.log`、`ai0-live-evidence.json`；成功的 Surefire 报告另存 `backend/target/ai0-live-reports/`，避免默认跳过验证覆盖成功证据。
+
 ## 2026年11月26日 单变量启用验证
 
 在与 AI0 相同的 Windows / PowerShell、JDK 25、Boot 4.0.6 环境核对单变量配置。配置测试覆盖只提供 `DEEPSEEK_API_KEY` 并加载真实 application.yml、有密钥自动启用、无密钥或纯空白关闭、可选开关空值自动判断、显式 false 关闭及 true 缺密钥失败。
