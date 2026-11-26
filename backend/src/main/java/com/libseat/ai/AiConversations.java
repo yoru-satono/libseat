@@ -19,7 +19,13 @@ import reactor.core.Disposables;
 /** Atomic ownership, capacity and history management for this single-instance AI0. */
 @Component
 public class AiConversations {
-    public record View(UUID id, Instant expiresAt, List<AiGateway.Turn> messages, boolean generating) {}
+    public static final class AudienceChangedException extends BusinessException {
+        public AudienceChangedException() { super(ErrorCode.RESOURCE_NOT_FOUND, "知识访问范围已变化，请新建对话"); }
+    }
+    public record View(UUID id, Instant expiresAt, List<AiGateway.Turn> messages, boolean generating,
+            List<com.libseat.ai.action.AiActionView> actions) {
+        public View(UUID id, Instant expiresAt, List<AiGateway.Turn> messages, boolean generating) { this(id,expiresAt,messages,generating,List.of()); }
+    }
 
     private static final class Conversation {
         final UUID id = UUID.randomUUID();
@@ -95,7 +101,7 @@ public class AiConversations {
         if (conversation.administrator != (role == UserRole.ADMIN)) {
             conversations.remove(id);
             if (conversation.active != null) conversation.active.cancel();
-            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "知识访问范围已变化，请新建对话");
+            throw new AudienceChangedException();
         }
     }
 

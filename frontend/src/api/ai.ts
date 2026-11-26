@@ -15,10 +15,19 @@ export interface KnowledgeSource { number: number; sourceId: string; sectionId: 
 export interface KnowledgeEvidence { status: 'available' | 'empty' | 'unavailable'; indexVersion: string | null; sources: KnowledgeSource[] }
 export interface KnowledgeSection { sourceId: string; sectionId: string; title: string; heading: string; version: string; body: string }
 export interface AiMessage { role: 'user' | 'assistant'; content: string; results?: AiQueryResult[]; knowledge?: KnowledgeEvidence | null }
-export interface AiConversation { id: string; expiresAt: string; messages: AiMessage[]; generating: boolean }
+export interface AiAction {
+  id: string; conversationId: string; type: 'CREATE' | 'CANCEL'; status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED'
+  target: { seat: Pick<Seat, 'id' | 'libraryId' | 'libraryName' | 'seatNo' | 'floor' | 'area' | 'hasPower' | 'hasComputer' | 'hasWindow'>; reservationId: string | null; date: string; startTime: string; endTime: string }
+  createdAt: string; expiresAt: string; completedAt: string | null; result: Reservation | null; error: { code: string; message: string } | null
+}
+export interface AiConversation { id: string; expiresAt: string; messages: AiMessage[]; generating: boolean; actions?: AiAction[] }
 export interface AiEvent { event: string; data: Record<string, unknown> }
 
 export const aiApi = {
+  prepareAction: (conversation: string, type: 'CREATE' | 'CANCEL', sourceResultId: string, targetId: string) => http.post<{ data: AiAction }>(`/ai/conversations/${conversation}/actions`, { type, sourceResultId, targetId }),
+  getAction: (id: string) => http.get<{ data: AiAction }>(`/ai/actions/${id}`),
+  confirmAction: (id: string) => http.post<{ data: AiAction }>(`/ai/actions/${id}/confirm`, {}),
+  dismissAction: (id: string) => http.delete<{ data: AiAction }>(`/ai/actions/${id}`),
   source: (source: string, section: string, version: string) => http.get<{ data: KnowledgeSection }>(`/ai/knowledge/sources/${encodeURIComponent(source)}/sections/${encodeURIComponent(section)}`, { params: { version } }),
   status: () => http.get<{ data: { enabled: boolean } }>('/ai/status'),
   create: () => http.post<{ data: AiConversation }>('/ai/conversations'),

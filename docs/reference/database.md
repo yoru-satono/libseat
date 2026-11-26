@@ -1,12 +1,12 @@
 # 数据库参考
 
-2026-11-26 补充核对：新增同用户同字段 PENDING 部分唯一索引。本轮按空库重建交付，不提供历史数据迁移。
+2026-11-26 补充核对：一致性修复新增同用户同字段 PENDING 部分唯一索引；AI3 另增 ai_actions 表和独立增量迁移，见下文。此前一致性修复的空库交付范围保留。
 
-核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。本文的 10 张表、9 个 ENUM、初始化和业务升级脚本均仅指业务库。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，ORM 映射位于 `backend/src/main/java/com/libseat/entity`。
+核对日期：2026-11-26；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原业务 10 张表加 AI3 的 ai_actions，共 11 张表；9 个 ENUM 不变。初始化和业务升级脚本仅指业务库。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，业务 ORM 映射位于 `backend/src/main/java/com/libseat/entity`，ai_actions 使用 JdbcTemplate 管理。
 
 ## 业务库与分析库边界
 
-V1 演示业务源、分析库和 Airflow 元数据库是三个独立数据库；分析关系不计入下文 10 张业务表，也不由业务 JPA 自动建表。数据平台仅采集六张业务表的列级白名单，不采集认证令牌、密码散列或完整个人资料。
+V1 演示业务源、分析库和 Airflow 元数据库是三个独立数据库；分析关系不计入业务表，也不由业务 JPA 自动建表。数据平台仅采集六张业务表的列级白名单，不采集认证令牌、密码散列或完整个人资料；AI3 操作表不进入采集范围。
 
 分析库已实现 ods / meta / dim / dwd / dws / ads；M0 的 m0 schema 仅在临时验证库，rt 未创建。M1/M2/M3 的初始化分别追加迁移版本 1/2/3，在 meta.schema_migrations 检查版本和校验和，不能用业务 20261119_api_fixes.sql 升级分析库，也不能用分析 init 代替业务 SQL。
 
@@ -26,8 +26,9 @@ V1 演示业务源、分析库和 Airflow 元数据库是三个独立数据库�
 | user_change_requests | request_id UUID | user_id、field_name、old_value/new_value、status、handled_by、handle_note、created_at/handled_at |
 | notifications | notification_id UUID | user_id、type、title、content、related_id、is_read、read_at、created_at；删除用户时级联删除 |
 | audit_logs | log_id BIGINT identity | admin_id、action_type、target_type/id、detail JSONB、ip_address、created_at |
+| ai_actions | action_id UUID | owner_id、conversation/source 关联、action_type/status、administrator、固定 target/hash、result/error、created_at/expires_at/completed_at |
 
-UUID 主键在 SQL 有 gen_random_uuid() 默认值，应用实体也通过 JPA UUID 策略生成。时间戳为 TIMESTAMPTZ，预约日期/起止为 DATE/TIME。前端 posX/posY 对应 NUMERIC(7,2)，而非整数网格。
+原业务表的 UUID 主键在 SQL 有 gen_random_uuid() 默认值，应用实体也通过 JPA UUID 策略生成；ai_actions 的主键由应用显式生成。时间戳为 TIMESTAMPTZ，预约日期/起止为 DATE/TIME。前端 posX/posY 对应 NUMERIC(7,2)，而非整数网格。
 
 ```mermaid
 erDiagram
@@ -58,6 +59,10 @@ users、seats、reservations、system_rules 有 set_updated_at 触发器。多�
 
 ## 枚举与业务字段
 
+AI3 的 `ai_actions` 以 action_id UUID 为主键，owner_id 外键引用 users；conversation_id、source_request_id、source_result_id 记录来源关联。action_type/status 为带 CHECK 的 VARCHAR，administrator 保存准备时的访问范围；target JSONB 与 target_hash 保存固定目标，result/error JSONB 保存回执或拒绝原因，三个 TIMESTAMPTZ 保存创建、到期和结束时间。成功状态必须有 result，其他状态不得有 result；expires_at 必须晚于 created_at。
+
+`uq_ai_actions_pending` 对 (owner_id, conversation_id) 的 PENDING 部分唯一；`idx_ai_actions_conversation` 支持本人会话历史。状态机、不可变参数及归属限制由服务落实，数据库不自动执行预约业务或清理历史。该表使用现有业务连接，和原预约写入同事务。
+
 共 9 个 PostgreSQL ENUM：user_role、user_status、seat_area、seat_status_t、reservation_status、waitlist_status、token_type、change_req_status、notification_type。公开枚举值见[接口契约](api.md#枚举)；token_type 为 ACTIVATION/PASSWORD_RESET/EMAIL_CHANGE。
 
 - `completed_at` 表达实际完成，不能通过改写原 end_time 代替；每日额度以完成时间截断。
@@ -75,7 +80,7 @@ Compose 将 `backend/sql/init` 挂载至 PostgreSQL 的 `/docker-entrypoint-init
 
 这意味着 Compose 的 prod profile 首次启动也会导入开发种子；仓库没有独立的生产初始化流程。不要把默认部署视为已经移除开发账号的正式上线方案。
 
-本轮修复仅通过当前 01_schema.sql 初始化全新业务库（含上述部分唯一索引），测试重建专用可丢弃数据库；不清理历史重复申请、不新增升级脚本，也不重建分析库或 Airflow 元库。既有业务卷不会因更新源码自动获得该索引，不能把旧升级脚本当作本轮升级路径。
+此前一致性修复仅通过 01_schema.sql 初始化全新业务库（含待审申请部分唯一索引），不清理历史重复申请；既有业务卷不会因更新源码自动获得该索引。AI3 新增的 [20261126_ai_actions.sql](../../backend/sql/migrations/20261126_ai_actions.sql) 则为已有当前业务库添加操作表和索引，不处理旧申请、不改写原预约或账号，也不升级分析库或 Airflow 元库；执行步骤见 [AI3 使用说明](../guides/ai-actions.md#升级已有业务库)。
 
 以下保留历史 [20261119_api_fixes.sql](../../backend/sql/migrations/20261119_api_fixes.sql) 的用途说明，该脚本在 BEGIN/COMMIT 中执行：
 
@@ -86,7 +91,7 @@ Compose 将 `backend/sql/init` 挂载至 PostgreSQL 的 `/docker-entrypoint-init
 
 脚本可重复执行，但不是任意旧数据库到当前结构的通用迁移器：它假设核心表和 completed_at 等既有列已存在，不重建约束或枚举，也不记录迁移版本。新库直接使用当前初始化脚本；不要对已有库重复运行 01_schema 或 02_seed。
 
-历史备份、执行和失败恢复命令见[部署指南](../guides/deployment.md#数据库升级与备份)。本轮明确不迁移旧数据；重建仅适用于已确认可丢弃的专用业务库，不将删卷作为保留历史数据的升级方式。
+历史备份、执行和失败恢复命令见[部署指南](../guides/deployment.md#数据库升级与备份)。AI3 迁移只新增结构、保留既有数据；重建仅适用于已确认可丢弃的专用业务库，不将删卷作为保留历史数据的升级方式。
 
 ## 开发数据与测试
 

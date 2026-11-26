@@ -3,13 +3,16 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { ChatBubbleLeftRightIcon, PaperAirplaneIcon, PlusIcon, StopIcon } from '@heroicons/vue/24/outline'
 import UserLayout from '@/layouts/UserLayout.vue'
 import AppButton from '@/components/common/AppButton.vue'
-import { aiApi, streamAiMessage, type AiMessage, type AiQueryResult, type KnowledgeEvidence } from '@/api/ai'
+import { aiApi, streamAiMessage, type AiMessage, type AiQueryResult, type KnowledgeEvidence, type AiAction } from '@/api/ai'
 import AiQueryCard from '@/components/ai/AiQueryCard.vue'
 import KnowledgeSources from '@/components/ai/KnowledgeSources.vue'
+import AiActionCard from '@/components/ai/AiActionCard.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
 const storageKey = `libseat.ai.conversation.${auth.currentUser?.id}`
+const actionStorageKey = `${storageKey}.action`
+const actions = ref<AiAction[]>([]), actionBusy = ref(false)
 const loading = ref(true), enabled = ref(false), busy = ref(false)
 const stopping = ref(false)
 const error = ref(''), draft = ref(''), conversationId = ref(''), requestId = ref('')
@@ -17,7 +20,48 @@ const messages = ref<(AiMessage & { incomplete?: boolean })[]>([])
 const transcript = ref<HTMLElement>()
 let controller: AbortController | undefined
 let disposed = false
-const canSend = computed(() => enabled.value && !loading.value && !busy.value && !stopping.value && !!draft.value.trim() && draft.value.length <= 2000)
+const canSend = computed(() => enabled.value && !loading.value && !busy.value && !stopping.value && !actionBusy.value && !!draft.value.trim() && draft.value.length <= 2000)
+
+function rememberAction(action: AiAction) {
+  if (disposed) return
+  const known = actions.value.find(previous => previous.id === action.id)
+  if (known && known.status !== 'PENDING' && action.status === 'PENDING') return
+  if (action.status === 'PENDING') actions.value.forEach(previous => {
+    if (previous.id !== action.id && previous.conversationId === action.conversationId && previous.status === 'PENDING') previous.status = 'CANCELLED'
+  })
+  const index = actions.value.findIndex(previous => previous.id === action.id)
+  if (index < 0) actions.value.push(action); else actions.value[index] = action
+  actions.value = actions.value.slice(-10)
+  sessionStorage.setItem(actionStorageKey, action.id)
+  scrollDown()
+}
+async function prepareAction(type: 'CREATE' | 'CANCEL', source: string, target: string) {
+  if (actionBusy.value || busy.value || !conversationId.value) return
+  actionBusy.value = true; error.value = ''
+  try { rememberAction((await aiApi.prepareAction(conversationId.value, type, source, target)).data.data) }
+  catch (failure: any) { error.value = failure?.message || '无法准备操作，请重新查询' }
+  finally { actionBusy.value = false }
+}
+async function updateAction(id: string, operation: 'confirm' | 'dismiss' | 'refresh') {
+  if (actionBusy.value) return
+  actionBusy.value = true; error.value = ''
+  try {
+    const result = operation === 'confirm' ? await aiApi.confirmAction(id) : operation === 'dismiss' ? await aiApi.dismissAction(id) : await aiApi.getAction(id)
+    rememberAction(result.data.data)
+  } catch (failure: any) {
+    if (operation === 'confirm') {
+      try {
+        const result = (await aiApi.getAction(id)).data.data; rememberAction(result)
+        if (result.status === 'PENDING') error.value = '暂未取得执行结果，请读取状态确认后再试。'
+      } catch { error.value = '暂未取得执行结果，请稍后读取状态确认。' }
+    } else error.value = failure?.message || '无法读取操作状态，请稍后重试'
+  } finally { actionBusy.value = false }
+}
+function requery(action: AiAction) {
+  draft.value = action.type === 'CREATE'
+    ? `重新查询${action.target.seat.libraryName}在${action.target.date} ${action.target.startTime.slice(0, 5)}到${action.target.endTime.slice(0, 5)}的空位`
+    : `请重新查询我的预约详情，预约编号${action.target.reservationId}`
+}
 
 async function scrollDown() { await nextTick(); transcript.value?.scrollTo({ top: transcript.value.scrollHeight, behavior: 'smooth' }) }
 
@@ -31,11 +75,17 @@ async function initialize() {
         const conversation = (await aiApi.get(saved)).data.data
         conversationId.value = conversation.id
         messages.value = conversation.messages
+        actions.value = conversation.actions || []
         if (conversation.generating) error.value = '上一条回答仍在生成，请稍后重新加载。'
       } catch (failure: any) {
         if (failure?.code !== 'A0410') throw failure
         sessionStorage.removeItem(storageKey)
       }
+    }
+    const savedAction = sessionStorage.getItem(actionStorageKey)
+    if (savedAction) {
+      try { rememberAction((await aiApi.getAction(savedAction)).data.data) }
+      catch (failure: any) { if (failure?.code === 'A0410') sessionStorage.removeItem(actionStorageKey); else throw failure }
     }
   } catch (failure: any) { error.value = failure?.message || '助手加载失败，请重试' }
   finally { loading.value = false; scrollDown() }
@@ -64,6 +114,7 @@ async function send() {
       if (event.event === 'delta') { reply!.content += String(event.data.text || ''); scrollDown() }
       if (event.event === 'tool_result') { (reply!.results ||= []).push(event.data as unknown as AiQueryResult); scrollDown() }
       if (event.event === 'knowledge_sources') { reply!.knowledge = event.data as unknown as KnowledgeEvidence; scrollDown() }
+      if (event.event === 'action_proposed') rememberAction(event.data as unknown as AiAction)
       if (event.event === 'done') reply!.incomplete = false
     })
   } catch (failure: any) {
@@ -90,15 +141,17 @@ async function stop() {
 }
 
 async function newConversation() {
-  if (busy.value || stopping.value) return
+  if (busy.value || stopping.value || actionBusy.value) return
   loading.value = true; error.value = ''
   try {
+    for (const action of actions.value.filter(action => action.status === 'PENDING')) await aiApi.dismissAction(action.id)
     if (conversationId.value) {
       try { await aiApi.remove(conversationId.value) }
       catch (failure: any) { if (failure?.code !== 'A0410') throw failure }
     }
-    conversationId.value = ''; messages.value = []; draft.value = ''
+    conversationId.value = ''; messages.value = []; draft.value = ''; actions.value = []
     sessionStorage.removeItem(storageKey)
+    sessionStorage.removeItem(actionStorageKey)
   } catch (failure: any) { error.value = failure?.message || '新建对话失败' }
   finally { loading.value = false }
 }
@@ -116,7 +169,7 @@ onUnmounted(() => { disposed = true; void stop() })
           <h1 class="font-display text-2xl sm:text-3xl font-bold text-surface-900">AI 助手</h1>
           <p class="text-sm text-surface-500 mt-2">从一个问题开始。</p>
         </div>
-        <AppButton variant="secondary" size="sm" :disabled="busy || stopping || loading || !enabled" @click="newConversation">
+        <AppButton variant="secondary" size="sm" :disabled="busy || stopping || loading || actionBusy || !enabled" @click="newConversation">
           <PlusIcon class="w-4 h-4" /><span class="whitespace-nowrap">新对话</span>
         </AppButton>
       </div>
@@ -139,11 +192,12 @@ onUnmounted(() => { disposed = true; void stop() })
             <div class="max-w-[90%] sm:max-w-[80%] min-w-0">
               <p class="text-xs mb-2 text-surface-400" :class="message.role === 'user' && 'text-right'">{{ message.role === 'user' ? '你' : 'LibSeat 助手' }}</p>
               <div class="rounded-xl px-4 py-3 text-sm leading-7 whitespace-pre-wrap break-words [overflow-wrap:anywhere]" :class="message.role === 'user' ? 'bg-primary-600 text-white' : 'bg-surface-50 text-surface-800 border border-surface-100'">{{ message.content || (busy && index === messages.length - 1 ? '正在思考…' : '回答未完成') }}</div>
-              <AiQueryCard v-for="result in message.results || []" :key="result.id" :result="result" />
+              <AiQueryCard v-for="result in message.results || []" :key="result.id" :result="result" :allow-actions="enabled && !busy && !stopping && !loading && !actionBusy && !message.incomplete" @prepare="prepareAction" />
               <KnowledgeSources v-if="message.knowledge" :evidence="message.knowledge" />
               <p v-if="message.incomplete && !busy" class="text-xs text-warning-700 mt-2">未完成 · 此回答不会用于后续对话</p>
             </div>
           </article>
+          <AiActionCard v-for="action in actions" :key="action.id" :action="action" :busy="actionBusy" :enabled="enabled" @confirm="id => updateAction(id, 'confirm')" @dismiss="id => updateAction(id, 'dismiss')" @refresh="id => updateAction(id, 'refresh')" @requery="requery" />
         </div>
 
         <div v-if="error" role="alert" class="mx-4 sm:mx-6 mb-3 px-3 py-2 bg-danger-50 text-danger-700 text-sm rounded-lg flex gap-3 items-start">
@@ -152,7 +206,7 @@ onUnmounted(() => { disposed = true; void stop() })
         </div>
         <form class="border-t border-surface-100 p-4 sm:p-5" @submit.prevent="send">
           <label for="ai-message" class="sr-only">发送消息</label>
-          <textarea id="ai-message" v-model="draft" rows="3" maxlength="2000" :disabled="!enabled || loading || busy" placeholder="输入你的问题…" class="w-full resize-none rounded-input border border-surface-200 px-3 py-2 text-sm leading-6 outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 disabled:bg-surface-50 disabled:cursor-not-allowed" />
+          <textarea id="ai-message" v-model="draft" rows="3" maxlength="2000" :disabled="!enabled || loading || busy || actionBusy" placeholder="输入你的问题…" class="w-full resize-none rounded-input border border-surface-200 px-3 py-2 text-sm leading-6 outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 disabled:bg-surface-50 disabled:cursor-not-allowed" />
           <div class="flex items-center justify-between gap-3 mt-3">
             <p class="text-xs text-surface-400">{{ draft.length }} / 2000</p>
             <AppButton v-if="busy || stopping" variant="secondary" size="sm" :disabled="stopping" @click="stop"><StopIcon class="w-4 h-4" />停止生成</AppButton>

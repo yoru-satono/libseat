@@ -23,6 +23,7 @@ class KnowledgeStoreIntegrationTest {
     AtomicReference<String> fingerprint = new AtomicReference<>("model-v1");
     @BeforeAll void start() {
         db = new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))
+                .withCreateContainerCmdModifier(cmd -> cmd.withName("libseat-test-knowledge-"+java.util.UUID.randomUUID().toString().substring(0,8)))
                 .withInitScript("db/knowledge/01_knowledge.sql"); db.start();
         jdbc = new JdbcTemplate(new DriverManagerDataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword()));
         EmbeddingModel model = new EmbeddingModel() {

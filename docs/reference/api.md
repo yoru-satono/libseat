@@ -2,7 +2,7 @@
 
 2026-11-26 补充核对：更新空白校验、待审去重和响应空值约定；下列 V1 基线标识保留。实际修复验证见[测试指南](../guides/testing.md#2026-11-26-一致性修复验证)。
 
-核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原 V1 为 9 个 Controller、60 个方法/路径组合（58 个业务接口、2 个分析接口）。AI0 增加1个控制器、6个接口，AI2 再增加1个控制器、1个来源读取接口，当前合计 **67 个方法/路径组合**。本文件是当前接口入口；历史规范仅归档。
+核对日期：2026-11-26；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原 V1 为 9 个 Controller、60 个方法/路径组合（58 个业务接口、2 个分析接口）。AI0 增加1个控制器、6个接口，AI2 增加1个控制器、1个来源读取接口，AI3 增加1个控制器、4个确认操作接口，当前合计 **12 个控制器、71 个方法/路径组合**。本文件是当前接口入口；历史规范仅归档。
 
 导航：[约定与认证](#约定与认证) · [响应与错误](#响应与传输错误) · [查询和时间](#查询参数与时间格式) · [路由清单](#路由清单) · [请求结构](#请求结构) · [响应结构](#响应结构) · [枚举](#枚举) · [错误码](#错误码)
 
@@ -173,7 +173,7 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 
 ### AI 基础聊天
 
-来源为 AiController 和 KnowledgeController，均要求登录；管理员只访问自己的会话。AI1 沿用六个聊天接口，AI2 增加来源读取及知识证据事件。启用与容量见 [AI 助手使用说明](../guides/ai-assistant.md)。
+来源为 AiController 和 KnowledgeController，均要求登录；管理员只访问自己的会话。AI1 沿用六个聊天接口，AI2 增加来源读取及知识证据事件，AI3 增加操作事件与下节四个接口。启用与容量见 [AI 助手使用说明](../guides/ai-assistant.md)。
 
 | 方法 | 路径 | 输入 | 成功 data 或事件 |
 | --- | --- | --- | --- |
@@ -185,7 +185,7 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 | POST | `/ai/conversations/{id}/cancel` | `{requestId: UUID}`，必填 | null，只取消对应当前生成；已结束或旧请求幂等忽略 |
 | GET | `/ai/knowledge/sources/{source}/sections/{section}` | 来源与章节编号，必填 query `version` | `{sourceId, sectionId, title, heading, version, body}`；按当前角色和活动内容版本校验 |
 
-`AiConversation` 为 `{id: UUID, expiresAt: ISO instant, messages: [{role: "user"|"assistant", content: string, results: AiQueryResult[], knowledge: KnowledgeEvidence|null}], generating: boolean}`。没有业务查询结果时 results 为空数组；前端兼容旧响应缺少这些新增字段。知识访问范围因角色变更而变化时，旧会话失效返回 A0410，当前生成被取消。
+`AiConversation` 为 `{id: UUID, expiresAt: ISO instant, messages: [{role: "user"|"assistant", content: string, results: AiQueryResult[], knowledge: KnowledgeEvidence|null}], generating: boolean, actions: AiActionView[]}`。actions 为该会话最近10条操作，按时间升序。没有业务查询结果时 results 为空数组；前端兼容旧响应缺少这些新增字段。知识访问范围因角色变更而变化时，旧会话失效返回 A0410，当前生成被取消，待确认项关闭。
 
 | SSE 事件 | JSON data | 语义 |
 | --- | --- | --- |
@@ -193,6 +193,7 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 | `delta` | `{text: string}` | 增量文本，按顺序拼接 |
 | `tool_result` | `AiQueryResult` | 服务端实际执行工具后的查询快照，可先于文字到达；成功回答后与历史一起保存 |
 | `knowledge_sources` | `KnowledgeEvidence` | 本轮知识检索证据或不可用状态，成功回答后与历史一起保存 |
+| `action_proposed` | `AiActionView` | 已持久化的操作卡；不代表业务执行成功，独立于本轮 done/error；重复事件按 id 合并 |
 | `done` | `{inputTokens: integer, outputTokens: integer, usageKnown: boolean}` | 完整成功并保存历史；用量未知时计数为 0 且 usageKnown=false |
 | `error` | `{code: "C0002", message: string}` | 超时、上游失败或空回答；不会再发送 done |
 
@@ -200,9 +201,36 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 
 `AiQueryResult` 为 `{id: UUID, type: string, query: object, queriedAt: OffsetDateTime, data: object}`，不由模型生成。type 为 listLibraries、searchAvailableSeats、getEffectiveRules、listMyReservations、getMyReservation 或 listMyWaitlists。列表 data 沿用 PageResult，座位仅保留编号、馆、楼层、区域、设施和时段可用性；预约与候补复用用户端 DTO。规则 data 含 requestedLibraryId/name、source（GLOBAL/LIBRARY）、rules（SystemRulesResponse）及业务服务统一定义的 cancelBeforeMinutes、renewBeforeMinutes。query 为实际工具入参，未填项为 null，默认页码见 data.page。
 
-每次回答最多 6 轮模型调用、8 次工具执行；结果页大小固定为馆 20、座位 5、预约/候补 10，页码范围 1–1000。业务工具通过服务端用户上下文执行，不另提供公共工具 HTTP 接口。参数与归属校验失败不产生 tool_result，模型可根据业务提示追问；系统异常经 SSE 统一脱敏。失败或取消的本轮文字和快照不保存，页面已有卡片标记为未完成。
+每次回答最多 6 轮模型调用、8 次工具执行（含准备操作）；结果页大小固定为馆 20、座位 5、预约/候补 10，页码范围 1–1000。业务工具通过服务端用户上下文执行，不另提供公共工具 HTTP 接口。参数与归属校验失败不产生 tool_result，模型可根据业务提示追问；系统异常经 SSE 统一脱敏。失败或取消的本轮文字和查询快照不保存，页面标记为未完成；完整操作卡仍存数据库并可独立确认。
 
 进入 SSE 前的鉴权、参数、会话和容量错误仍是 HTTP 200 Result JSON；客户端先判断 Content-Type。聊天关闭时，聊天接口除 status 外返回 C0002；来源读取单独受知识功能开关控制。无效输入 A0400、UUID 格式错误 A0402。流关闭不代表成功，必须收到 done；断流不自动重发消息。生成总超时默认 60 秒，仅 AI 路径已经认证请求的 ASYNC 继续派发放行，首次请求仍须 JWT。
+
+### AI 确认操作
+
+来源：[AiActionController](../../backend/src/main/java/com/libseat/ai/action/AiActionController.java)。以下路径均要求登录；用户及管理员只操作本人记录。准备和确认要求 AI 已启用，关闭时返回 C0002；读取回执和关闭待确认项不要求模型在线。
+
+| 方法 | 路径 | 输入 | 成功 data |
+| --- | --- | --- | --- |
+| POST | `/ai/conversations/{conversation}/actions` | `{type: "CREATE"|"CANCEL", sourceResultId: UUID, targetId: UUID}` | `AiActionView`，仅准备方案，无预约写入 |
+| GET | `/ai/actions/{id}` | 操作 UUID | 本人 `AiActionView`，可独立于内存会话读取 |
+| POST | `/ai/actions/{id}/confirm` | 不带请求体或 `{}`，不能携带任何业务字段 | `AiActionView`，业务重校验后执行或返回已有终态 |
+| DELETE | `/ai/actions/{id}` | 不带请求体 | `AiActionView`，只关闭 PENDING，不取消已创建预约 |
+
+准备接口要求当前会话未生成中，sourceResultId 必须来自该会话保存的成功查询；CREATE 的 targetId 必须是对应 searchAvailableSeats 返回的座位，CANCEL 必须是 listMyReservations/getMyReservation 返回的本人预约。日期时段由可信查询推导。模型的两个准备工具也使用相同来源成员校验，每轮最多准备一项，不向模型暴露确认工具。无效来源、目标或确认体附加字段为 A0400；跨用户读取、确认或关闭与不存在统一为 A0410。
+
+`AiActionView` 为 `{id: UUID, conversationId: UUID, type: "CREATE"|"CANCEL", status, target, createdAt, expiresAt, completedAt, result: ReservationResponse|null, error: {code, message}|null}`。三个时间为 ISO instant，completedAt 未完成时为 null。target 为 `{seat: {id, libraryId, libraryName, seatNo, floor, area, hasPower, hasComputer, hasWindow}, reservationId: UUID|null, date, startTime, endTime}`；CREATE 的 reservationId 为 null，执行成功后的预约编号在 result.id。
+
+| status | 含义 |
+| --- | --- |
+| PENDING | 等待用户点击；创建后5分钟到期，不锁座 |
+| SUCCEEDED | 本次业务操作已提交；result 是原始回执，重复确认复用；当前预约状态应另行查询 |
+| FAILED | 业务校验拒绝，error 包含原业务码和说明；不允许修改此操作参数重试 |
+| EXPIRED | 到期后不能再执行，须重新查询并生成 |
+| CANCELLED | 主动关闭、被新方案替换、对话关闭或角色访问范围变化；不表示业务预约已取消 |
+
+已知操作状态（包括 FAILED/EXPIRED/CANCELLED）返回 **Result.code=00000 + AiActionView**，必须检查 data.status；只有 SUCCEEDED 表示写入成功。身份、无效参数等接口错误仍按常规 Result 错误返回。系统异常可能返回服务器/传输错误，业务事务回滚，不能据此推断执行成功；按同一 id GET 状态或重试确认，不自动创建新操作。
+
+确认不依赖模型或原聊天存活，按数据库锁串行执行，预约/通知和成功回执同事务提交。每用户每会话最多一个 PENDING；相同目标重复准备复用原 id 与有效期，不同目标替换旧项。停止模型不关闭已完整生成的卡片；显式删除会话会关闭该会话待确认项。详细流程和升级见 [AI3 使用说明](../guides/ai-actions.md)。
 
 ## 请求结构
 

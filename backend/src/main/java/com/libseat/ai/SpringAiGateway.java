@@ -19,22 +19,28 @@ import org.springframework.ai.chat.client.ChatClientResponse;
 import tools.jackson.databind.ObjectMapper;
 import com.libseat.ai.knowledge.KnowledgeService;
 import com.libseat.ai.knowledge.KnowledgeAdvisor;
+import com.libseat.ai.action.AiActionService;
 
-/** Spring AI text and read-only tool calling, independent of the model provider. */
+/** Spring AI text, read-only queries and action preparation, independent of the model provider. */
 public final class SpringAiGateway implements AiGateway {
     private final ChatClient client;
     private final AiQueryTools tools;
     private final Clock clock;
     private final MeterRegistry meters;
     private final KnowledgeService knowledge;
+    private final AiActionService actions;
 
     public SpringAiGateway(ChatClient client) { this(client, null, Clock.system(java.time.ZoneId.of("Asia/Shanghai")), new SimpleMeterRegistry()); }
     public SpringAiGateway(ChatClient client, AiQueryTools tools, Clock clock, MeterRegistry meters) {
         this(client, tools, clock, meters, null);
     }
     public SpringAiGateway(ChatClient client, AiQueryTools tools, Clock clock, MeterRegistry meters, KnowledgeService knowledge) {
+        this(client,tools,clock,meters,knowledge,null);
+    }
+    public SpringAiGateway(ChatClient client, AiQueryTools tools, Clock clock, MeterRegistry meters, KnowledgeService knowledge,AiActionService actions) {
         this.client = client; this.tools = tools; this.clock = clock; this.meters = meters;
         this.knowledge = knowledge;
+        this.actions=actions;
     }
 
     @Override
@@ -63,10 +69,12 @@ public final class SpringAiGateway implements AiGateway {
             if (knowledge != null) spec.advisors(new KnowledgeAdvisor(knowledge, request,
                     result -> sink.next(new Chunk("", 0, 0, null, result))));
             if (tools != null) {
-                spec.toolCallbacks(execution.callbacks(tools));
+                spec.toolCallbacks(execution.callbacks(tools,actions,result -> sink.next(new Chunk("",0,0,null,null,result))));
                 spec.system(s -> s.text("{instructions}\n当前业务时间：{now}；时区：Asia/Shanghai。")
                         .param("instructions", AiConfig.SYSTEM_PROMPT).param("now", OffsetDateTime.now(clock).toString()));
             }
+            if(!request.actions().isEmpty()) spec.messages(new org.springframework.ai.chat.messages.SystemMessage(
+                    "服务端记录的历史操作结果如下。PENDING仅为待确认，SUCCEEDED才代表执行成功；当前预约状态必须重新查询。\n"+json.writeValueAsString(request.actions())));
             var subscription = spec.stream().chatResponse().map(response -> {
                 var usage = response.getMetadata().getUsage();
                 String text = response.getResult() == null ? "" : response.getResult().getOutput().getText();

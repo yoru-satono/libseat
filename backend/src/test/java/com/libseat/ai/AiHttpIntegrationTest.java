@@ -6,6 +6,13 @@ import com.libseat.entity.UserStatus;
 import com.libseat.ai.knowledge.*;
 import com.libseat.common.ErrorCode;
 import com.libseat.exception.BusinessException;
+import com.libseat.ai.action.*;
+import com.libseat.entity.Library;
+import com.libseat.entity.Seat;
+import com.libseat.entity.SeatArea;
+import jakarta.persistence.EntityManager;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.libseat.repository.TestcontainersConfig;
 import com.libseat.repository.UserRepository;
 import com.libseat.service.JwtService;
@@ -47,6 +54,11 @@ class AiHttpIntegrationTest {
     @Autowired JwtService jwt;
     @Autowired ObjectMapper json;
     @Autowired AiConversations conversations;
+    @Autowired AiQueryTools queries;
+    @Autowired TransactionTemplate tx;
+    @Autowired EntityManager em;
+    @Autowired JdbcTemplate jdbc;
+    final List<UUID> actionLibraries=new ArrayList<>();
     @MockitoBean AiGateway gateway;
     @MockitoBean KnowledgeService knowledge;
     final HttpClient client = HttpClient.newHttpClient();
@@ -85,6 +97,13 @@ class AiHttpIntegrationTest {
         for (UUID id : createdConversations) {
             try { conversations.delete(owner.getId(), id); } catch (RuntimeException ignored) {}
         }
+        tx.executeWithoutResult(status -> {
+            for(User user:createdUsers) {
+                for(String table:List.of("ai_actions","waitlists","notifications","reservations"))
+                    jdbc.update("delete from "+table+" where "+(table.equals("ai_actions")?"owner_id":"user_id")+"=?",user.getId());
+            }
+            for(UUID library:actionLibraries){jdbc.update("delete from seats where library_id=?",library);jdbc.update("delete from libraries where library_id=?",library);}
+        });
         users.deleteAll(createdUsers);
     }
 
@@ -99,6 +118,37 @@ class AiHttpIntegrationTest {
         assertTrue(forbidden.headers().firstValue("content-type").orElse("").contains("application/json"));
         assertEquals("A0410", body(forbidden).path("code").asString());
         assertEquals("A0202", body(send("GET", "/status", null, jwt.generateRefreshToken(owner.getId()))).path("code").asString());
+    }
+
+    @Test void cardPreparationConfirmationTamperRejectionAndRecoveryUseRealBusinessDatabase() throws Exception {
+        UUID conversation=create(); UUID seat=tx.execute(status -> {
+            var library=new Library();library.setName("AI3-http-"+UUID.randomUUID());em.persist(library);actionLibraries.add(library.getId());
+            var item=new Seat();item.setLibrary(library);item.setSeatNo("A01");item.setFloor((short)1);item.setArea(SeatArea.QUIET);item.setQrToken(UUID.randomUUID().toString());em.persist(item);em.flush();return item.getId();
+        });
+        var date=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).plusDays(1);
+        var query=new AiQueryTools.SeatQuery(null,date,java.time.LocalTime.of(14,0),java.time.LocalTime.of(16,0),null,null,null,null,null,1);
+        // Pin this actual seat into a real query result, as a successful preceding chat turn would do.
+        var libraryId=actionLibraries.getFirst();query=new AiQueryTools.SeatQuery(libraryId,date,query.startTime(),query.endTime(),null,null,null,null,null,1);
+        var source=new AiQueryResult(UUID.randomUUID(),"searchAvailableSeats",query,java.time.OffsetDateTime.now(),queries.searchAvailableSeats(query));
+        conversations.begin(owner.getId(),conversation,"查空位").complete("查询完成",List.of(source));
+        String payload=json.writeValueAsString(java.util.Map.of("type","CREATE","sourceResultId",source.id(),"targetId",seat));
+        assertEquals("A0100",body(send("POST","/conversations/"+conversation+"/actions",payload,null)).path("code").asString());
+        String otherToken=jwt.generateAccessToken(user());
+        assertEquals("A0410",body(send("POST","/conversations/"+conversation+"/actions",payload,otherToken)).path("code").asString());
+        var prepared=body(send("POST","/conversations/"+conversation+"/actions",payload,token)).path("data");
+        assertEquals("PENDING",prepared.path("status").asString());String id=prepared.path("id").asString();
+        assertEquals(0L,jdbc.queryForObject("select count(*) from reservations where user_id=?",Long.class,owner.getId()));
+        assertEquals("A0410",body(send("POST","/actions/"+id+"/confirm","{}",otherToken)).path("code").asString());
+        assertEquals("A0400",body(send("POST","/actions/"+id+"/confirm","{\"seatId\":\""+UUID.randomUUID()+"\"}",token)).path("code").asString());
+        conversations.delete(owner.getId(),conversation); // Simulate losing in-memory chat while retaining the durable operation.
+        // Browser initialization reads the missing conversation before restoring its saved action ID.
+        assertEquals("A0410",body(send("GET","/conversations/"+conversation,null,token)).path("code").asString());
+        assertEquals("PENDING",body(send("GET","/actions/"+id,null,token)).path("data").path("status").asString());
+        var confirmed=body(send("POST","/actions/"+id+"/confirm","{}",token)).path("data");
+        assertEquals("SUCCEEDED",confirmed.path("status").asString());
+        assertEquals(confirmed.path("result").path("id").asString(),body(send("POST","/actions/"+id+"/confirm","{}",token)).path("data").path("result").path("id").asString());
+        assertEquals("SUCCEEDED",body(send("GET","/actions/"+id,null,token)).path("data").path("status").asString());
+        assertEquals(1L,jdbc.queryForObject("select count(*) from reservations where user_id=?",Long.class,owner.getId()));
     }
 
     @Test void chineseStreamCompletesAndOnlySuccessfulTurnsEnterHistory() throws Exception {

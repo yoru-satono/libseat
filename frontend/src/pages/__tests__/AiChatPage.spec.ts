@@ -4,12 +4,13 @@ import AiChatPage from '@/pages/user/AiChatPage.vue'
 
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ currentUser: { id: 'user-1' } }) }))
 vi.mock('@/api/ai', () => ({
-  aiApi: { status: vi.fn(), create: vi.fn(), get: vi.fn(), remove: vi.fn(), cancel: vi.fn() }, streamAiMessage: vi.fn(),
+  aiApi: { status: vi.fn(), create: vi.fn(), get: vi.fn(), remove: vi.fn(), cancel: vi.fn(), prepareAction: vi.fn(), getAction: vi.fn(), confirmAction: vi.fn(), dismissAction: vi.fn() }, streamAiMessage: vi.fn(),
 }))
 const { aiApi, streamAiMessage } = await import('@/api/ai')
 const mountPage = () => mount(AiChatPage, { global: { stubs: { UserLayout: { template: '<div><slot /></div>' }, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
 
 describe('AI 助手页面', () => {
+  const pendingAction = () => ({ id: 'action-1', conversationId: 'conversation', type: 'CREATE', status: 'PENDING', target: { seat: { id: 'seat', libraryName: '中心馆', seatNo: 'A01', floor: 0, hasPower: true }, reservationId: null, date: '2026-11-27', startTime: '14:00', endTime: '16:00' }, createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 300000).toISOString(), result: null, error: null })
   it('恢复会话时同时显示知识来源', async () => {
     sessionStorage.setItem('libseat.ai.conversation.user-1', 'conversation')
     vi.mocked(aiApi.status).mockResolvedValue({ data: { data: { enabled: true } } } as any)
@@ -23,6 +24,66 @@ describe('AI 助手页面', () => {
   beforeEach(() => {
     vi.resetAllMocks(); sessionStorage.clear()
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', { value: vi.fn(), configurable: true })
+  })
+
+  it('模型中断后完整卡片仍可明确确认，确认前不执行业务', async () => {
+    vi.mocked(aiApi.status).mockResolvedValue({ data: { data: { enabled: true } } } as any)
+    vi.mocked(aiApi.create).mockResolvedValue({ data: { data: { id: 'conversation' } } } as any)
+    const pending = pendingAction()
+    vi.mocked(streamAiMessage).mockImplementation(async (_id, _message, _signal, event) => {
+      event({ event: 'action_proposed', data: pending })
+      throw new Error('模型中断')
+    })
+    vi.mocked(aiApi.confirmAction).mockResolvedValue({ data: { data: { ...pending, status: 'SUCCEEDED', result: { id: 'reservation-1' } } } } as any)
+    const page = mountPage(); await flushPromises(); await page.get('textarea').setValue('订第二个')
+    await page.get('form').trigger('submit'); await flushPromises()
+    expect(aiApi.confirmAction).not.toHaveBeenCalled()
+    expect(page.text()).toContain('模型中断')
+    await page.findAll('button').find(button => button.text() === '确认预约')!.trigger('click'); await flushPromises()
+    expect(aiApi.confirmAction).toHaveBeenCalledWith('action-1')
+    expect(page.text()).toContain('预约已成功创建'); page.unmount()
+  })
+  it('确认响应丢失后读取原结果，不重复发起或误报失败', async () => {
+    sessionStorage.setItem('libseat.ai.conversation.user-1.action', 'action-1')
+    vi.mocked(aiApi.status).mockResolvedValue({ data: { data: { enabled: true } } } as any)
+    const pending = pendingAction()
+    vi.mocked(aiApi.getAction).mockResolvedValueOnce({ data: { data: pending } } as any)
+      .mockResolvedValueOnce({ data: { data: { ...pending, status: 'SUCCEEDED', result: { id: 'reservation-1' } } } } as any)
+    vi.mocked(aiApi.confirmAction).mockRejectedValue(new Error('network lost'))
+    const page = mountPage(); await flushPromises()
+    await page.findAll('button').find(button => button.text() === '确认预约')!.trigger('click'); await flushPromises()
+    expect(aiApi.confirmAction).toHaveBeenCalledTimes(1)
+    expect(aiApi.getAction).toHaveBeenLastCalledWith('action-1')
+    expect(page.text()).toContain('预约已成功创建'); expect(page.text()).not.toContain('执行未成功'); page.unmount()
+  })
+  it('聊天丢失后仍能凭保存的操作编号恢复结果', async () => {
+    sessionStorage.setItem('libseat.ai.conversation.user-1', 'expired')
+    sessionStorage.setItem('libseat.ai.conversation.user-1.action', 'action-1')
+    vi.mocked(aiApi.status).mockResolvedValue({ data: { data: { enabled: true } } } as any)
+    vi.mocked(aiApi.get).mockRejectedValue({ code: 'A0410' })
+    vi.mocked(aiApi.getAction).mockResolvedValue({ data: { data: { ...pendingAction(), status: 'SUCCEEDED', result: { id: 'reservation-1' } } } } as any)
+    const page = mountPage(); await flushPromises()
+    expect(page.text()).toContain('预约已成功创建')
+    expect(sessionStorage.getItem('libseat.ai.conversation.user-1')).toBeNull()
+    expect(aiApi.confirmAction).not.toHaveBeenCalled(); page.unmount()
+  })
+  it('确认后到达的重复待确认事件不会覆盖成功结果', async () => {
+    vi.mocked(aiApi.status).mockResolvedValue({ data: { data: { enabled: true } } } as any)
+    vi.mocked(aiApi.create).mockResolvedValue({ data: { data: { id: 'conversation' } } } as any)
+    const pending = pendingAction()
+    let emit: Parameters<typeof streamAiMessage>[3]
+    vi.mocked(streamAiMessage).mockImplementation((_id, _message, signal, event) => {
+      emit = event; event({ event: 'action_proposed', data: pending })
+      return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError'))))
+    })
+    vi.mocked(aiApi.confirmAction).mockResolvedValue({ data: { data: { ...pending, status: 'SUCCEEDED', result: { id: 'reservation-1' } } } } as any)
+    const page = mountPage(); await flushPromises(); await page.get('textarea').setValue('订这个')
+    await page.get('form').trigger('submit'); await flushPromises()
+    await page.findAll('button').find(button => button.text() === '确认预约')!.trigger('click'); await flushPromises()
+    emit!({ event: 'action_proposed', data: pending }); await flushPromises()
+    expect(page.text()).toContain('预约已成功创建')
+    expect(page.findAll('button').some(button => button.text() === '确认预约')).toBe(false)
+    page.unmount()
   })
 
   it('流式结果显示卡片，成功后保留完整状态', async () => {

@@ -82,32 +82,10 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         Seat seat = seatRepository.findById(req.getSeatId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "座位不存在"));
         lock(user, seat);
-        checkUserCanReserve(user);
-        if (seat.getStatus() != SeatStatus.AVAILABLE) {
-            throw new BusinessException(ErrorCode.SEAT_UNAVAILABLE);
-        }
-
+        validateCreation(user, seat, req);
         LocalDate date = req.getDate();
         LocalTime startTime = req.getStartTime();
         LocalTime endTime = req.getEndTime();
-        if (!startTime.isBefore(endTime)) {
-            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "开始时间必须早于结束时间");
-        }
-
-        validateSlot(user, seat, date, startTime, endTime, true);
-        SystemRules rules = loadRules(seat.getLibrary().getId());
-
-        validateAdvanceDays(date, rules);
-        validateOpenHours(startTime, endTime, rules);
-        validateDuration(startTime, endTime, rules);
-        validateDailyLimit(userId, date, startTime, endTime, rules);
-
-        List<Reservation> conflicts = reservationRepository.findConflicting(
-                seat.getId(), date, startTime, endTime,
-                EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.COMPLETED));
-        if (!conflicts.isEmpty()) {
-            throw new BusinessException(ErrorCode.RESERVATION_CONFLICT);
-        }
 
         Reservation reservation = new Reservation();
         reservation.setUser(user);
@@ -129,6 +107,42 @@ public class ReservationService extends com.libseat.common.BusinessTime {
 
         convertMatching(reservation);
         return toResponse(reservation);
+    }
+
+    public void validateCreateReservation(UUID userId, CreateReservationRequest req) {
+        User user = userRepository.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        Seat seat = seatRepository.findById(req.getSeatId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "座位不存在"));
+        validateCreation(user, seat, req);
+    }
+
+    private void validateCreation(User user, Seat seat, CreateReservationRequest req) {
+        checkUserCanReserve(user);
+        if (seat.getStatus() != SeatStatus.AVAILABLE) {
+            throw new BusinessException(ErrorCode.SEAT_UNAVAILABLE);
+        }
+
+        LocalDate date = req.getDate();
+        LocalTime startTime = req.getStartTime();
+        LocalTime endTime = req.getEndTime();
+        if (!startTime.isBefore(endTime)) {
+            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "开始时间必须早于结束时间");
+        }
+
+        validateSlot(user, seat, date, startTime, endTime, true);
+        SystemRules rules = loadRules(seat.getLibrary().getId());
+
+        validateAdvanceDays(date, rules);
+        validateOpenHours(startTime, endTime, rules);
+        validateDuration(startTime, endTime, rules);
+        validateDailyLimit(user.getId(), date, startTime, endTime, rules);
+
+        List<Reservation> conflicts = reservationRepository.findConflicting(
+                seat.getId(), date, startTime, endTime,
+                EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.COMPLETED));
+        if (!conflicts.isEmpty()) {
+            throw new BusinessException(ErrorCode.RESERVATION_CONFLICT);
+        }
+
     }
 
     @Transactional

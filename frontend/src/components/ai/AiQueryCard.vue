@@ -3,7 +3,8 @@ import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { AiQueryResult } from '@/api/ai'
 
-const props = defineProps<{ result: AiQueryResult }>()
+const props = defineProps<{ result: AiQueryResult; allowActions?: boolean }>()
+defineEmits<{ prepare: [type: 'CREATE' | 'CANCEL', sourceResultId: string, targetId: string] }>()
 const titles = { listLibraries: '图书馆', searchAvailableSeats: '空位查询', getEffectiveRules: '有效规则', listMyReservations: '我的预约', getMyReservation: '预约详情', listMyWaitlists: '我的候补' }
 const statuses: Record<string, string> = { ACTIVE: '待签到', CHECKED_IN: '已签到', IN_USE: '使用中', COMPLETED: '已完成', CANCELLED: '已取消', NO_SHOW: '爽约', WAITING: '等待中', NOTIFIED: '已通知', EXPIRED: '已过期', CONVERTED: '已转预约' }
 const areas: Record<string, string> = { QUIET: '安静区', DISCUSSION: '讨论区', COMPUTER: '电脑区' }
@@ -25,6 +26,7 @@ const queriedAt = computed(() => new Intl.DateTimeFormat('zh-CN', { timeZone: 'A
           <li v-for="(seat, index) in result.data.items" :key="seat.id" class="py-3 first:pt-0 last:pb-0">
             <p class="font-semibold break-words">{{ (result.data.page - 1) * result.data.pageSize + index + 1 }}. {{ seat.libraryName }} · {{ seat.seatNo }}</p>
             <p class="text-xs mt-1 text-surface-500">{{ seat.floor }} 层 · {{ areas[seat.area] }}{{ seat.hasPower ? ' · 电源' : '' }}{{ seat.hasComputer ? ' · 电脑' : '' }}{{ seat.hasWindow ? ' · 靠窗' : '' }}</p>
+            <button v-if="allowActions" class="mt-2 text-xs text-primary-700 underline underline-offset-4" @click="$emit('prepare', 'CREATE', result.id, seat.id)">预约此座位</button>
           </li>
         </ol>
         <p class="text-xs text-surface-500">{{ result.data.total ? `共 ${result.data.total} 个匹配，第 ${result.data.page} / ${result.data.totalPages} 页` : '该时段没有匹配的空位' }}。仅表示查询时无占用，预约资格和规则以提交时校验为准。</p>
@@ -54,6 +56,7 @@ const queriedAt = computed(() => new Intl.DateTimeFormat('zh-CN', { timeZone: 'A
           <p class="text-xs mt-1 tabular-nums">{{ reservation.date }} · {{ time(reservation.startTime) }}–{{ time(reservation.endTime) }}</p>
           <p class="text-xs text-surface-500 mt-1">当前可用：{{ [reservation.canCancel && '取消', reservation.canCheckin && '签到', reservation.canRenew && '续约', reservation.canCheckout && '签退'].filter(Boolean).join('、') || '暂无可用操作' }}</p>
           <RouterLink :to="`/reservations/${encodeURIComponent(reservation.id)}`" class="inline-block mt-2 text-xs text-primary-700 underline underline-offset-4">查看预约详情</RouterLink>
+          <button v-if="allowActions && reservation.canCancel" class="ml-4 mt-2 text-xs text-primary-700 underline underline-offset-4" @click="$emit('prepare', 'CANCEL', result.id, reservation.id)">取消此预约</button>
         </article>
         <p v-if="result.type === 'listMyReservations'" class="text-xs text-surface-500">{{ result.data.total ? `共 ${result.data.total} 条，第 ${result.data.page} / ${result.data.totalPages} 页` : '没有匹配的预约' }}</p>
       </template>

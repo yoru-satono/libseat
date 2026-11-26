@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import com.libseat.entity.User;
 import com.libseat.entity.UserRole;
 import com.libseat.ai.knowledge.KnowledgeEvidence;
+import com.libseat.ai.action.AiActionService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -33,17 +34,31 @@ public class AiService {
     private final AiConversations conversations;
     private final ObjectProvider<AiGateway> gateways;
     private final MeterRegistry meters;
+    private final ObjectProvider<AiActionService> actions;
 
     public boolean enabled() { return properties.isActive(); }
     public AiConversations.View create(User user) { requireEnabled(); return conversations.create(user.getId(), user.getRole()); }
-    public AiConversations.View get(User user, UUID id) { checkAudience(user, id); return get(user.getId(), id); }
+    public AiConversations.View get(User user, UUID id) {
+        checkAudience(user,id); var view=conversations.get(user.getId(),id); var service=actions.getIfAvailable();
+        return new AiConversations.View(view.id(),view.expiresAt(),view.messages(),view.generating(),
+                service==null?java.util.List.of():service.history(user.getId(),user.getRole(),id));
+    }
     public void delete(User user, UUID id) { checkAudience(user, id); delete(user.getId(), id); }
     public void cancel(User user, UUID id, UUID requestId) { checkAudience(user, id); cancel(user.getId(), id, requestId); }
     public SseEmitter stream(User user, UUID id, String message) { checkAudience(user, id); return stream(user.getId(), id, message, user.getRole()); }
-    private void checkAudience(User user, UUID id) { requireEnabled(); conversations.checkAudience(user.getId(), id, user.getRole()); }
+    private void checkAudience(User user, UUID id) {
+        requireEnabled();
+        try { conversations.checkAudience(user.getId(), id, user.getRole()); }
+        catch (AiConversations.AudienceChangedException invalid) {
+            var service=actions.getIfAvailable(); if(service!=null) service.closeConversation(user.getId(),id); throw invalid;
+        }
+    }
     public AiConversations.View create(UUID owner) { requireEnabled(); return conversations.create(owner); }
     public AiConversations.View get(UUID owner, UUID id) { requireEnabled(); return conversations.get(owner, id); }
-    public void delete(UUID owner, UUID id) { requireEnabled(); conversations.delete(owner, id); }
+    public void delete(UUID owner, UUID id) {
+        requireEnabled(); conversations.delete(owner,id);
+        var service=actions.getIfAvailable(); if(service!=null) service.closeConversation(owner,id);
+    }
     public void cancel(UUID owner, UUID id, UUID requestId) { requireEnabled(); conversations.cancel(owner, id, requestId); }
 
     private void requireEnabled() {
@@ -78,7 +93,8 @@ public class AiService {
         // Every timeout publisher points at the same absolute deadline, even during output.
         long deadlineNanos = started + properties.getTimeout().toNanos();
         var subscription = Flux.defer(() -> lease.isClosed() ? Flux.<AiGateway.Chunk>empty() : gateway.stream(
-                        new AiGateway.Request(owner, lease.prompt(), () -> !lease.isClosed() && System.nanoTime() < deadlineNanos, role)))
+                        new AiGateway.Request(owner, lease.prompt(), () -> !lease.isClosed() && System.nanoTime() < deadlineNanos, role,
+                                id,lease.requestId(),actions.getIfAvailable()==null?java.util.List.of():actions.getObject().history(owner,role,id))))
                 .subscribeOn(Schedulers.boundedElastic())
                 .doOnSubscribe(ignored -> send(emitter, "start", Map.of("requestId", requestId, "conversationId", id)))
                 .timeout(Mono.delay(properties.getTimeout()), ignored -> Mono.delay(
@@ -100,6 +116,7 @@ public class AiService {
                     }
                 }).subscribe(chunk -> {
                     if (lease.isClosed()) return;
+                    if(chunk.action()!=null) send(emitter,"action_proposed",chunk.action());
                     if (chunk.knowledge() != null) {
                         knowledge.set(chunk.knowledge());
                         send(emitter, "knowledge_sources", chunk.knowledge());

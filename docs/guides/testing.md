@@ -4,6 +4,37 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年11月26日 AI3 确认操作验收
+
+在 `feature/spring-ai-assistant` 实现本人预约/取消的待确认操作、独立确认接口、数据库回执和前端操作卡。环境沿用本页 AI2 的 Java 25、Boot 4.0.6、Spring AI 2.0.3、PostgreSQL 17、pnpm 11.16.0 和 Playwright 1.59.1。无新增外部密钥或常驻容器；测试业务库均为隔离的 Testcontainers PostgreSQL。
+
+| 范围 | 实际命令或方式 | 结果 |
+| --- | --- | --- |
+| 后端最终全量 | backend 中 `mvn -o -q test '-Dspring.profiles.active=prod'`，清除付费/本地验收开关和进程模型密钥 | 375项，370通过，5项显式开启的验收默认跳过，0失败/错误 |
+| 操作事务和并发 | AiActionIntegrationTest 14项；AiActionToolsTest 5项；HTTP 场景计入全量 | 预览无业务写入、重复/8路并发、到期、跨用户、虚构来源、目标变化、规则变化、座位被抢、账号限制、取消状态与候补通知、关闭/替换/权限变化通过 |
+| 故障注入 | PostgreSQL 触发器拒绝写成功回执 | 原预约与通知同时回滚，操作仍为PENDING；移除故障后同编号重试成功 |
+| 前端 | `pnpm exec vitest run`；`pnpm run build` | 138项通过；最终卡片样式调整后针对5项组件测试、类型检查和构建再次通过 |
+| 浏览器 | `pnpm exec playwright test e2e/ai0.spec.ts e2e/ai1.spec.ts e2e/ai2.spec.ts e2e/ai3.spec.ts` | 14项通过；最终卡片调整后 AI3 三项另以 `--retries=0` 通过，检查1440/768/390px截图，无横向溢出或浏览器异常 |
+| 已有库迁移 | 专用临时 PostgreSQL 导入改动前 HEAD 的 schema，连续执行新增迁移两次 | 11张表、操作表含主键共3个索引；既有规则行数不变，临时容器已清理；未迁移日常业务库 |
+| 知识同步与召回 | `scripts/ai-knowledge.ps1 sync`；显式开启 LIBSEAT_LOCAL_KNOWLEDGE_TEST 执行 KnowledgeOllamaEvaluationTest | 更新4章、复用28章；40题命中39题，Recall@5=97.5%，10条权限/无答案探针通过 |
+| 真实 DeepSeek 全链路 | LIBSEAT_LIVE_AI3_TEST=true，AiLiveActionIntegrationTest | 1通过；真实HTTP登录/SSE、真实DeepSeek/Ollama/pgvector、真实隔离业务库，无模型或业务工具替身 |
+
+前端模拟接口验收覆盖点击之前无写入、模型报错后完整卡片仍可确认、确认响应丢失后只读回执、刷新恢复及晚到PENDING不覆盖成功；浏览器接口模拟不计作真实模型验收。
+
+真实验收完成于 2026-11-26 22:09（Asia/Shanghai），模型为 deepseek-flash。三轮对话如下；这是三轮用户交互，不将其误记为模型内部请求次数。
+
+| 交互 | 业务断言 | 耗时 | 输入/输出Token |
+| --- | --- | --- | --- |
+| 查明天14–16点安静区有电源空位，仅查询 | 返回2个真实候选，未准备方案、无预约写入 | 9722ms | 11616/336 |
+| “就订第二个” | 生成第二个真实座位的PENDING；点击前预约数0，显式确认后创建；重复确认同一回执 | 2288ms | 8614/236 |
+| “取消刚才预约，先生成确认卡” | 重新查询本人预约，点击前仍ACTIVE；确认后CANCELLED；重复确认无额外通知 | 3571ms | 15277/333 |
+
+最终核对1条预约、2条业务通知、6条聊天历史、2个成功操作；合成账号、馆座、预约、通知、操作及会话清理完成。输入共35507、输出共905 Token，以服务端实际用量为准；模型回答非确定性，不把本次成功解释为所有自然语言都能正确识别。
+
+重跑付费验收需已有可用 `DEEPSEEK_API_KEY`、本地知识服务及已同步索引，在 backend 显式设置 `$env:LIBSEAT_LIVE_AI3_TEST='true'` 后执行 `mvn -o -q test '-Dtest=AiLiveActionIntegrationTest' '-Dspring.profiles.active=prod'`，结束后移除该开关。正常使用仍只需模型密钥，额外开关仅用于控制验收费用。
+
+证据在忽略目录 backend/target：ai3-final-summary.json、ai3-final-reports、ai3-live-evidence.json、ai3-live-reports、ai3-migration-evidence.json、ai3-retrieval-evidence.json及ai3-*.log；截图在 frontend/test-results。测试未对日常业务库、分析库或 Airflow 元库写入。实际部署仍需按 [AI3 指南](ai-actions.md)执行已有库迁移。
+
 ## 2026年11月26日 AI2 规则知识库验收
 
 本次在 feature/spring-ai-assistant 增加独立 Ollama、pgvector、32章经整理的资料、角色过滤检索、版本同步和来源阅读。Spring AI 固定2.0.3，DeepSeek 接入方式及单外部密钥保持不变。知识库与原业务、分析库分离。

@@ -32,7 +32,7 @@ flowchart LR
 | `common` | Result、ErrorCode、Pages、AccountPolicy、BusinessTime、BookingLocks |
 | `security` / `config` | JWT、权限、CORS、BCrypt、时钟和调度开关 |
 | `scheduler` | 分批发现到期对象并调用逐项事务处理 |
-| `ai` | AI0 聊天、AI1 业务工具、AI2 权限知识库与来源；7 个 AI 接口，当前共 67 个 |
+| `ai` | AI0 聊天、AI1 业务工具、AI2 权限知识库与来源、AI3 确认操作；11 个 AI 接口，当前共 71 个 |
 
 源码统一位于 `backend/src/main/java/com/libseat`；数据库结构见[数据库参考](../reference/database.md)。
 
@@ -99,6 +99,16 @@ SSE 支持总超时、客户端断连及显式取消。停止携带 requestId，
 AI2 在工具循环外增加 KnowledgeAdvisor，每条用户消息只检索一次；使用 Spring AI OllamaEmbeddingModel 与 PgVectorStore，保持2.0.3版本。KnowledgeInfrastructure 自持独立只读连接池，不注册为业务主数据源，不改变 JPA 或分析数据源选择。资料目录明确列出发布范围，检索先按活动 generation、角色和全局作用域做 SQL 过滤，再选最多5章。索引模型指纹包含标签、摘要、维度及切分版本。
 
 独立 KnowledgeCli 在业务应用之外使用写账号准备新 generation，内容哈希支持增量复用，成功后原子发布。模型变化要求 rebuild，失败保留旧版，退役版本在后续同步时按一天保留期清理。来源接口只读取活动版本并再次验证角色；用户权限变化时旧会话失效。历史知识正文不传给后续模型，防止复用旧证据。服务不可用只影响知识检索，AI1 工具仍可工作。启动、维护与边界见 [AI2 使用说明](../guides/ai-knowledge.md)。
+
+## AI3 确认操作
+
+`ai.action` 提供 AiActionSelection、AiActionService 和独立控制器。准备入口仅接受真实查询结果引用和结果中的目标 UUID，身份来自认证上下文；日期和时段由查询快照推导，固定目标及哈希写入业务库 ai_actions。模型只有 prepareReservation/prepareCancellation 两个准备工具，不能调用实际确认。用户点击查询卡片也走相同校验。创建前预检复用 ReservationService.validateCreateReservation，与正式创建共享原有校验方法，不新增另一套规则。
+
+确认请求只接受操作 UUID，不接受业务参数。AiActionService 显式使用原 JPA transactionManager，JdbcTemplate 与 ReservationService 共享业务事务和连接。加锁顺序为用户→操作记录→座位→原业务预约；原服务再次获取用户/座位锁时复用同事务锁。执行前刷新目标和业务状态，严格到期判断，拒绝座位信息变化；创建、取消及通知仍调用原服务。成功回执与业务写入同事务提交，回执写失败则全部回滚。业务异常在原事务回滚后另开事务记录 FAILED，再次加锁检查终态，不能覆盖并发成功回执。系统异常保留 PENDING 供同 id 回读/重试。
+
+部分唯一索引保证同用户同会话最多一个 PENDING。准备新目标、主动关闭、删除对话或访问范围变化会关闭待确认项；过期以服务端 Clock 判定，无需后台清理调度。记录包含来源关联、目标、有效期、错误或结果，不复制完整聊天内容。历史列表投影过期/权限状态，独立读取和确认时落库；目前不自动清理操作历史。
+
+SSE 的 action_proposed 传递已完整持久化的操作卡，停止/失败的本轮聊天不撤销该卡。前端操作状态独立于模型生成，丢失确认响应后读取同一操作；终态不被延迟的 PENDING 事件覆盖。后端重启后可凭前端保存的最近操作 ID 恢复该条回执。会话本身仍是内存状态。接口和手动迁移见 [AI3 使用说明](../guides/ai-actions.md)。
 
 ## 验证入口
 

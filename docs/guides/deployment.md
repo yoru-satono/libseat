@@ -94,6 +94,8 @@ docker compose --profile prod up -d --build
 
 ## 停止与资源隔离
 
+AI3 新增的 `ai_actions` 表也需在已有业务库手动迁移；脚本、执行命令及重启步骤见 [AI3 升级说明](ai-actions.md#升级已有业务库)。该脚本不包含在历史 `20261119_api_fixes.sql` 中。
+
 ```powershell
 docker compose --profile prod stop
 docker compose --profile prod down

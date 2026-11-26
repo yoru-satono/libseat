@@ -1,6 +1,6 @@
 # AI 业务查询助手
 
-更新日期：2026-11-26。AI0 提供基础聊天，AI1 增加只读业务查询，AI2 增加带来源及角色权限的规则知识库。预约、取消、签到等操作继续使用现有页面。知识库本地启动和资料同步见 [AI2 使用说明](ai-knowledge.md)。
+更新日期：2026-11-26。AI0 提供基础聊天，AI1 增加只读业务查询，AI2 增加带来源及角色权限的规则知识库，AI3 增加用户点击确认后的本人预约和取消。知识库启动和资料同步见 [AI2 使用说明](ai-knowledge.md)，确认流程及已有业务库迁移见 [AI3 使用说明](ai-actions.md)。签到、签退、续约和候补操作继续使用现有页面。
 
 ## 启用
 
@@ -33,7 +33,7 @@ mvn spring-boot:run
 | `ai.max-sessions` / `ai.max-sessions-per-user` | 1000 / 5 | 内存会话容量 |
 | `ai.max-concurrent` | 4 | 全局同时生成数；同用户最多一个 |
 
-单条输入为 1–2000 个 Java UTF-16 字符且不能全为空白，历史只保留最近十轮成功对话及对应查询快照。会话绑定当前认证用户，前端 sessionStorage 只保存会话 ID；后端重启后清空。过期清理由后续会话操作触发，内存容量有上限。首版适用于单应用实例，暂不支持跨实例共享。
+单条输入为 1–2000 个 Java UTF-16 字符且不能全为空白，历史只保留最近十轮成功对话及对应查询快照。会话绑定当前认证用户，前端 sessionStorage 保存会话 ID 和最近操作 ID；后端重启后内存聊天清空，数据库操作回执仍可按保存的编号恢复。过期清理由后续会话操作触发，内存容量有上限。首版聊天适用于单应用实例，暂不支持跨实例共享。
 
 ## 业务查询
 
@@ -59,7 +59,7 @@ mvn spring-boot:run
 
 普通 AI 请求继续使用现有 Axios 和 Result 约定。聊天通过带 Bearer 的 fetch POST 读取 SSE；Axios 和 fetch 共用令牌刷新 Promise。仅流开始前的 A0201 可刷新并重发一次，已开始的流不会自动重发。
 
-SSE 事件为 `start`、`delta`、`tool_result`、`knowledge_sources`、`done`、`error`。只有 `done` 表示成功，连接关闭不能替代成功事件。预检失败仍为 HTTP 200 Result JSON，流开始后的失败为 `error` 事件。完整字段见[接口契约](../reference/api.md#ai-基础聊天)。
+SSE 事件为 `start`、`delta`、`tool_result`、`knowledge_sources`、`action_proposed`、`done`、`error`。只有 `done` 表示聊天生成成功，连接关闭不能替代该事件；业务执行成功另以确认接口返回的 `status=SUCCEEDED` 为准。完整操作卡独立于本轮聊天成败。预检失败仍为 HTTP 200 Result JSON，流开始后的失败为 `error` 事件。完整字段见[接口契约](../reference/api.md#ai-基础聊天)。
 
 Nginx 的 `/api/v1/ai/` 使用 HTTP/1.1、关闭缓冲和缓存，读取超时 75 秒；后端同时返回 `X-Accel-Buffering: no` 和 `Cache-Control: no-store`。Vite 开发代理沿用既有 `/api` 配置。
 

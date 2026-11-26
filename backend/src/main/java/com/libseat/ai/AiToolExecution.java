@@ -2,6 +2,7 @@ package com.libseat.ai;
 
 import com.libseat.common.ErrorCode;
 import com.libseat.exception.BusinessException;
+import com.libseat.ai.action.*;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.*;
 import java.util.*;
@@ -26,11 +27,17 @@ final class AiToolExecution {
     private final ObjectMapper json = new ObjectMapper();
     private final AtomicInteger calls = new AtomicInteger();
     private final AtomicInteger rounds = new AtomicInteger();
+    private final Map<UUID,AiQueryResult> references = new HashMap<>();
+    private Consumer<AiActionView> proposed = ignored -> {};
+    private AiActionSelection prepared;
+    private AiActionView preparedView;
+    record PrepareQuery(UUID sourceResultId, UUID targetId) {}
 
     AiToolExecution(AiGateway.Request request, BooleanSupplier subscribed, Consumer<AiQueryResult> results,
             Clock clock, MeterRegistry meters) {
         this.request = request; this.subscribed = subscribed; this.results = results;
         this.clock = clock; this.meters = meters;
+        request.turns().forEach(t -> t.results().forEach(r -> references.put(r.id(),r)));
     }
     void checkActive() {
         if (!request.active().getAsBoolean() || !subscribed.getAsBoolean()) throw new CancellationException("Answer stopped");
@@ -48,6 +55,28 @@ final class AiToolExecution {
             callback("listMyReservations", "查询当前登录者本人预约；可按status、dateFrom/dateTo筛选，每页10条。动作布尔值由业务服务计算。", AiQueryTools.ReservationsQuery.class, Set.of(), q -> tools.listMyReservations(owner(), q)),
             callback("getMyReservation", "按真实预约编号查询本人预约详情及当前可用动作，不允许查询他人预约。", AiQueryTools.ReservationQuery.class, Set.of("reservationId"), q -> tools.getMyReservation(owner(), q)),
             callback("listMyWaitlists", "查询当前登录者本人候补，按status筛选，每页10条；展示通知时段及到期时间，不能加入或取消候补。", AiQueryTools.WaitlistsQuery.class, Set.of(), q -> tools.listMyWaitlists(owner(), q)));
+    }
+    List<ToolCallback> callbacks(AiQueryTools tools,AiActionService actions,Consumer<AiActionView> proposed) {
+        this.proposed=proposed;
+        var callbacks=new ArrayList<>(callbacks(tools));
+        if(actions!=null && request.conversationId()!=null) {
+            callbacks.add(callback("prepareReservation","从真实searchAvailableSeats结果准备预约确认卡。sourceResultId取工具结果id，targetId取选中的座位id。只准备，不代表预约成功；必须由用户点击确认。每轮只准备一项。",PrepareQuery.class,Set.of("sourceResultId","targetId"),q -> prepare(actions,"CREATE",q)));
+            callbacks.add(callback("prepareCancellation","从本人预约查询结果准备取消确认卡。sourceResultId取查询结果id，targetId取预约id。仅准备，不执行取消，必须由用户点击确认。",PrepareQuery.class,Set.of("sourceResultId","targetId"),q -> prepare(actions,"CANCEL",q)));
+        }
+        return callbacks;
+    }
+    private AiActionView prepare(AiActionService actions,String type,PrepareQuery query) {
+        var source=references.get(query.sourceResultId());
+        if(source==null) throw new BusinessException(ErrorCode.PARAM_INVALID,"请先查询目标，不能编造查询结果编号");
+        var selection=AiActionSelection.resolve(type,source,query.targetId());
+        if(prepared!=null) {
+            if(prepared.equals(selection)) return actions.get(owner(),preparedView.id());
+            throw new BusinessException(ErrorCode.PARAM_INVALID,"本轮已准备一项操作，修改需求请发送新消息");
+        }
+        preparedView=actions.prepare(owner(),request.userRole(),request.conversationId(),request.requestId(),source.id(),selection,
+                () -> request.active().getAsBoolean() && subscribed.getAsBoolean());
+        prepared=selection;
+        return preparedView;
     }
     private UUID owner() {
         if (request.owner() == null) throw new BusinessException(ErrorCode.NOT_LOGGED_IN);
@@ -83,7 +112,11 @@ final class AiToolExecution {
                     }
                     Object data = action.apply(query);
                     checkActive();
+                    if(data instanceof AiActionView view) {
+                        proposed.accept(view); outcome="success"; return json.writeValueAsString(view);
+                    }
                     var result = new AiQueryResult(UUID.randomUUID(), name, query, OffsetDateTime.now(clock), data);
+                    references.put(result.id(),result);
                     results.accept(result);
                     outcome = "success";
                     return json.writeValueAsString(result);

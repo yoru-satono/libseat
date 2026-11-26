@@ -12,6 +12,7 @@ public class TestcontainersConfig {
     @ServiceConnection
     PostgreSQLContainer<?> postgres() {
         return new PostgreSQLContainer<>("postgres:17-alpine")
+                .withCreateContainerCmdModifier(cmd -> cmd.withName("libseat-test-business-" + java.util.UUID.randomUUID().toString().substring(0,8)))
                 .withInitScript("db/init/01_schema.sql");
     }
 }
