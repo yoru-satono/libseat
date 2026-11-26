@@ -60,6 +60,10 @@ services:
       MAIL_FROM: noreply@libseat.local
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost}
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+      AI_ENABLED: ${AI_ENABLED:-false}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
 
   frontend:
     build: ./frontend

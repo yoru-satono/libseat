@@ -1,0 +1,144 @@
+package com.libseat.ai;
+
+import com.libseat.common.ErrorCode;
+import com.libseat.exception.BusinessException;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.stereotype.Component;
+import reactor.core.Disposable;
+import reactor.core.Disposables;
+
+/** Atomic ownership, capacity and history management for this single-instance AI0. */
+@Component
+public class AiConversations {
+    public record View(UUID id, Instant expiresAt, List<AiGateway.Turn> messages, boolean generating) {}
+
+    private static final class Conversation {
+        final UUID id = UUID.randomUUID();
+        final UUID owner;
+        final List<AiGateway.Turn> turns = new ArrayList<>();
+        Instant touched;
+        Lease active;
+        Conversation(UUID owner, Instant touched) { this.owner = owner; this.touched = touched; }
+    }
+
+    public final class Lease {
+        private final UUID requestId = UUID.randomUUID();
+        private final Conversation conversation;
+        private final String message;
+        private final List<AiGateway.Turn> prompt;
+        private final AtomicBoolean closed = new AtomicBoolean();
+        private final Disposable.Swap subscription = Disposables.swap();
+        private volatile Runnable onCancel = () -> {};
+
+        private Lease(Conversation conversation, String message) {
+            this.conversation = conversation;
+            this.message = message;
+            var messages = new ArrayList<>(conversation.turns);
+            messages.add(new AiGateway.Turn("user", message));
+            this.prompt = List.copyOf(messages);
+        }
+        public List<AiGateway.Turn> prompt() { return prompt; }
+        public UUID id() { return conversation.id; }
+        public UUID requestId() { return requestId; }
+        public boolean isClosed() { return closed.get(); }
+        public void subscribe(Disposable disposable) { subscription.update(disposable); }
+        public void onCancel(Runnable callback) {
+            onCancel = callback;
+            if (isClosed()) callback.run();
+        }
+        public boolean complete(String answer) { return release(this, answer); }
+        public void cancel() {
+            if (release(this, null)) {
+                subscription.dispose();
+                onCancel.run();
+            }
+        }
+    }
+
+    private final AiProperties properties;
+    private final Clock clock;
+    private final Map<UUID, Conversation> conversations = new HashMap<>();
+    private final Map<UUID, Lease> activeUsers = new HashMap<>();
+
+    public AiConversations(AiProperties properties, Clock clock) { this.properties = properties; this.clock = clock; }
+
+    public synchronized View create(UUID owner) {
+        expire();
+        if (conversations.size() >= properties.getMaxSessions()
+                || conversations.values().stream().filter(c -> c.owner.equals(owner)).count() >= properties.getMaxSessionsPerUser()) {
+            throw unavailable("会话数量已达上限，请先删除旧会话");
+        }
+        var conversation = new Conversation(owner, clock.instant());
+        conversations.put(conversation.id, conversation);
+        return view(conversation);
+    }
+
+    public synchronized View get(UUID owner, UUID id) { return view(owned(owner, id)); }
+
+    public synchronized void delete(UUID owner, UUID id) {
+        var conversation = owned(owner, id);
+        conversations.remove(id);
+        if (conversation.active != null) conversation.active.cancel();
+    }
+
+    public synchronized void cancel(UUID owner, UUID id, UUID requestId) {
+        var conversation = owned(owner, id);
+        if (conversation.active != null && conversation.active.requestId().equals(requestId)) conversation.active.cancel();
+    }
+
+    public synchronized Lease begin(UUID owner, UUID id, String message) {
+        var conversation = owned(owner, id);
+        if (activeUsers.containsKey(owner) || activeUsers.size() >= properties.getMaxConcurrent()) {
+            throw unavailable("已有回答正在生成或服务繁忙，请稍后重试");
+        }
+        var lease = new Lease(conversation, message);
+        conversation.active = lease;
+        conversation.touched = clock.instant();
+        activeUsers.put(owner, lease);
+        return lease;
+    }
+
+    private synchronized boolean release(Lease lease, String answer) {
+        if (!lease.closed.compareAndSet(false, true)) return false;
+        var conversation = lease.conversation;
+        if (answer != null && conversations.get(conversation.id) == conversation) {
+            conversation.turns.add(new AiGateway.Turn("user", lease.message));
+            conversation.turns.add(new AiGateway.Turn("assistant", answer));
+            if (conversation.turns.size() > 20) conversation.turns.subList(0, conversation.turns.size() - 20).clear();
+        }
+        conversation.active = null;
+        conversation.touched = clock.instant();
+        activeUsers.remove(conversation.owner, lease);
+        return true;
+    }
+
+    private Conversation owned(UUID owner, UUID id) {
+        expire();
+        var conversation = conversations.get(id);
+        if (conversation == null || !conversation.owner.equals(owner)) throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+        return conversation;
+    }
+
+    private void expire() {
+        var expired = conversations.values().stream()
+                .filter(c -> !c.touched.plus(properties.getSessionTtl()).isAfter(clock.instant())).toList();
+        for (var conversation : expired) {
+            conversations.remove(conversation.id);
+            if (conversation.active != null) conversation.active.cancel();
+        }
+    }
+
+    private View view(Conversation conversation) {
+        return new View(conversation.id, conversation.touched.plus(properties.getSessionTtl()),
+                List.copyOf(conversation.turns), conversation.active != null);
+    }
+
+    private static BusinessException unavailable(String message) { return new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, message); }
+}

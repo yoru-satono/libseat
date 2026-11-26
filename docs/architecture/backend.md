@@ -32,6 +32,7 @@ flowchart LR
 | `common` | Result、ErrorCode、Pages、AccountPolicy、BusinessTime、BookingLocks |
 | `security` / `config` | JWT、权限、CORS、BCrypt、时钟和调度开关 |
 | `scheduler` | 分批发现到期对象并调用逐项事务处理 |
+| `ai` | AI0 配置、控制器、内存会话、生成生命周期与 DeepSeek 适配；另增 6 个接口，当前共 66 个 |
 
 源码统一位于 `backend/src/main/java/com/libseat`；数据库结构见[数据库参考](../reference/database.md)。
 
@@ -78,6 +79,12 @@ Hibernate `ddl-auto=none`，没有 Flyway/Liquibase；空库初始化与已有�
 Spring 默认 Open EntityManager in View 仍启用，部分 DTO 映射会读取 LAZY 关联；不要在不了解调用路径时关闭它。分页上限 100；导出只取前 5001 条检测是否超过 5000，再用 Apache POI 内存生成 XLSX。
 
 开发 profile 可自动启动 Compose，但[首次启动指南](../guides/getting-started.md)采用手动基础设施加显式禁用自动管理。镜像采用 Maven/JDK 25 构建、Temurin 25 JRE 运行，运行用户为 libseat。配置与部署限制见[配置参考](../reference/configuration.md)、[部署指南](../guides/deployment.md)。
+
+## AI0 基础聊天
+
+Spring AI 2.0.3 显式模型客户端沿用现有 Boot 4.0.6。配置默认关闭，开启时才要求密钥。生成不持有业务数据库事务；内存会话绑定认证用户，只保存成功的完整轮次，过期清理在会话操作时进行。
+
+SSE 支持总超时、客户端断连及显式取消。停止携带 requestId，旧取消不会终止新生成。仅 AI 路径的 ASYNC 继续派发放行，初始 REQUEST 仍经 JWT。前端仅在流开始前处理令牌刷新，流中断不自动重试。配置、指标和验证见 [AI0 使用说明](../guides/ai-assistant.md)。
 
 ## 验证入口
 

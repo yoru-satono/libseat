@@ -1,0 +1,124 @@
+package com.libseat.ai;
+
+import com.libseat.common.ErrorCode;
+import com.libseat.exception.BusinessException;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.io.IOException;
+import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class AiService {
+    private final AiProperties properties;
+    private final AiConversations conversations;
+    private final ObjectProvider<AiGateway> gateways;
+    private final MeterRegistry meters;
+
+    public boolean enabled() { return properties.isEnabled(); }
+    public AiConversations.View create(UUID owner) { requireEnabled(); return conversations.create(owner); }
+    public AiConversations.View get(UUID owner, UUID id) { requireEnabled(); return conversations.get(owner, id); }
+    public void delete(UUID owner, UUID id) { requireEnabled(); conversations.delete(owner, id); }
+    public void cancel(UUID owner, UUID id, UUID requestId) { requireEnabled(); conversations.cancel(owner, id, requestId); }
+
+    private void requireEnabled() {
+        if (!enabled()) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "AI 助手尚未启用");
+    }
+
+    public SseEmitter stream(UUID owner, UUID id, String message) {
+        requireEnabled();
+        var gateway = gateways.getIfAvailable();
+        if (gateway == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE);
+        var lease = conversations.begin(owner, id, message);
+        var emitter = new SseEmitter(properties.getTimeout().plusSeconds(5).toMillis());
+        var finished = new AtomicBoolean();
+        var answer = new StringBuilder();
+        var inputTokens = new AtomicInteger();
+        var outputTokens = new AtomicInteger();
+        var outcome = new AtomicReference<>("cancelled");
+        long started = System.nanoTime();
+        String requestId = lease.requestId().toString();
+
+        Runnable cancel = () -> { lease.cancel(); emitter.complete(); };
+        lease.onCancel(emitter::complete);
+        emitter.onCompletion(lease::cancel);
+        emitter.onTimeout(cancel);
+        emitter.onError(error -> lease.cancel());
+
+        // Every timeout publisher points at the same absolute deadline, even during output.
+        long deadlineNanos = started + properties.getTimeout().toNanos();
+        var subscription = Flux.defer(() -> lease.isClosed() ? Flux.<AiGateway.Chunk>empty() : gateway.stream(lease.prompt()))
+                .subscribeOn(Schedulers.boundedElastic())
+                .doOnSubscribe(ignored -> send(emitter, "start", Map.of("requestId", requestId, "conversationId", id)))
+                .timeout(Mono.delay(properties.getTimeout()), ignored -> Mono.delay(
+                        Duration.ofNanos(Math.max(0, deadlineNanos - System.nanoTime()))))
+                .doFinally(signal -> {
+                    lease.cancel();
+                    if (finished.compareAndSet(false, true)) {
+                        meters.counter("libseat.ai.requests", "outcome", outcome.get()).increment();
+                        meters.timer("libseat.ai.duration", "outcome", outcome.get())
+                                .record(System.nanoTime() - started, TimeUnit.NANOSECONDS);
+                        boolean known = inputTokens.get() + outputTokens.get() > 0;
+                        if (known) {
+                            meters.counter("libseat.ai.tokens", "kind", "input").increment(inputTokens.get());
+                            meters.counter("libseat.ai.tokens", "kind", "output").increment(outputTokens.get());
+                        } else meters.counter("libseat.ai.usage.missing").increment();
+                        log.info("AI request={} outcome={} durationMs={} inputTokens={} outputTokens={} usageKnown={}",
+                                requestId, outcome.get(), Duration.ofNanos(System.nanoTime() - started).toMillis(),
+                                inputTokens.get(), outputTokens.get(), known);
+                    }
+                }).subscribe(chunk -> {
+                    if (lease.isClosed()) return;
+                    if (chunk.inputTokens() + chunk.outputTokens() > 0) {
+                        inputTokens.set(chunk.inputTokens()); outputTokens.set(chunk.outputTokens());
+                    }
+                    if (!chunk.text().isEmpty()) {
+                        if (answer.length() + chunk.text().length() > 20000) throw new IllegalStateException("Response too long");
+                        answer.append(chunk.text());
+                        send(emitter, "delta", Map.of("text", chunk.text()));
+                    }
+                }, error -> {
+                    outcome.set(error instanceof TimeoutException ? "timeout" : "failed");
+                    if (!lease.isClosed()) {
+                        try { send(emitter, "error", Map.of("code", "C0002", "message",
+                                error instanceof TimeoutException ? "回答超时，请重试" : "AI 服务暂时不可用，请稍后重试")); }
+                        catch (RuntimeException ignored) { /* disconnected client */ }
+                    }
+                    lease.cancel();
+                }, () -> {
+                    if (answer.isEmpty()) {
+                        outcome.set("failed");
+                        try { send(emitter, "error", Map.of("code", "C0002", "message", "AI 未返回回答，请重试")); }
+                        finally { lease.cancel(); }
+                    } else if (lease.complete(answer.toString())) {
+                        outcome.set("succeeded");
+                        try { send(emitter, "done", Map.of("inputTokens", inputTokens.get(), "outputTokens", outputTokens.get(),
+                                "usageKnown", inputTokens.get() + outputTokens.get() > 0)); }
+                        finally { emitter.complete(); }
+                    }
+                });
+        lease.subscribe(subscription);
+        return emitter;
+    }
+
+    private static void send(SseEmitter emitter, String event, Object data) {
+        try { emitter.send(SseEmitter.event().name(event).data(data, MediaType.APPLICATION_JSON)); }
+        catch (IOException error) { throw new IllegalStateException("Stream disconnected"); }
+    }
+}

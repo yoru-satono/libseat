@@ -8,6 +8,7 @@ import {
   ClockIcon,
   UserCircleIcon,
   BellIcon,
+  ChatBubbleLeftRightIcon,
   ArrowRightEndOnRectangleIcon,
 } from '@heroicons/vue/24/outline'
 import {
@@ -15,6 +16,7 @@ import {
   BuildingLibraryIcon as BuildingLibrarySolid,
   CalendarDaysIcon as CalendarDaysSolid,
   ClockIcon as ClockSolid,
+  ChatBubbleLeftRightIcon as ChatBubbleLeftRightSolid,
   UserCircleIcon as UserCircleSolid,
 } from '@heroicons/vue/24/solid'
 import { useAuthStore } from '@/stores/auth'
@@ -51,6 +53,7 @@ const navLinks = computed(() => [
     ? [
         { to: '/reservations', label: '我的预约', icon: CalendarDaysIcon, solid: CalendarDaysSolid, name: 'reservations' },
         { to: '/waitlists', label: '等待队列', icon: ClockIcon, solid: ClockSolid, name: 'waitlists' },
+        { to: '/ai', label: 'AI 助手', icon: ChatBubbleLeftRightIcon, solid: ChatBubbleLeftRightSolid, name: 'ai-chat' },
         { to: '/profile', label: '我的', icon: UserCircleIcon, solid: UserCircleSolid, name: 'profile' },
       ]
     : []),

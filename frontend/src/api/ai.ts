@@ -1,0 +1,84 @@
+import http, { ApiError, clearAuthAndRedirect, refreshAccessToken } from './http'
+
+export interface AiMessage { role: 'user' | 'assistant'; content: string }
+export interface AiConversation { id: string; expiresAt: string; messages: AiMessage[]; generating: boolean }
+export interface AiEvent { event: string; data: Record<string, unknown> }
+
+export const aiApi = {
+  status: () => http.get<{ data: { enabled: boolean } }>('/ai/status'),
+  create: () => http.post<{ data: AiConversation }>('/ai/conversations'),
+  get: (id: string) => http.get<{ data: AiConversation }>(`/ai/conversations/${id}`),
+  remove: (id: string) => http.delete(`/ai/conversations/${id}`),
+  cancel: (id: string, requestId: string) => http.post(`/ai/conversations/${id}/cancel`, { requestId }),
+}
+
+/** Parse lines rather than packets: UTF-8 characters and SSE frames may span reads. */
+export async function readAiEvents(body: ReadableStream<Uint8Array>, onEvent: (event: AiEvent) => void) {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = '', event = '', data: string[] = [], done = false
+  function line(value: string) {
+    if (!value) {
+      if (data.length) {
+        const payload = JSON.parse(data.join('\n')) as Record<string, unknown>
+        if (event === 'error') throw new ApiError(String(payload.code || 'C0002'), String(payload.message || 'AI 服务暂时不可用'))
+        onEvent({ event, data: payload })
+        if (event === 'done') done = true
+      }
+      event = ''; data = []
+    } else if (value.startsWith('event:')) event = value.slice(6).trim()
+    else if (value.startsWith('data:')) data.push(value.slice(5).replace(/^ /, ''))
+  }
+  try {
+    while (!done) {
+      const chunk = await reader.read()
+      buffer += decoder.decode(chunk.value, { stream: !chunk.done })
+      if (buffer.length > 65536) throw new ApiError('C0002', '回答数据格式异常')
+      let end: number
+      while ((end = buffer.indexOf('\n')) >= 0 && !done) {
+        line(buffer.slice(0, end).replace(/\r$/, ''))
+        buffer = buffer.slice(end + 1)
+      }
+      if (chunk.done) break
+    }
+    if (!done) throw new ApiError('C0002', '连接已中断，回答未完成，请重试')
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
+}
+
+export async function streamAiMessage(id: string, message: string, signal: AbortSignal, onEvent: (event: AiEvent) => void) {
+  const controller = new AbortController()
+  const abort = () => controller.abort(signal.reason)
+  signal.addEventListener('abort', abort, { once: true })
+  if (signal.aborted) abort()
+  const timer = setTimeout(() => controller.abort(new DOMException('回答超时，请重试', 'TimeoutError')), 70000)
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await fetch(`${http.defaults.baseURL}/ai/conversations/${id}/messages`, {
+        method: 'POST', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json',
+          Authorization: `Bearer ${localStorage.getItem('accessToken') || ''}` },
+        body: JSON.stringify({ message }),
+      })
+      if (response.headers.get('content-type')?.includes('application/json')) {
+        const body = await response.json()
+        if (body.code === 'A0201' && attempt === 0) {
+          try { await refreshAccessToken(); continue }
+          catch (error) { clearAuthAndRedirect(); throw error }
+        }
+        if (['A0100', 'A0201', 'A0202', 'A0601', 'A0603'].includes(body.code)) clearAuthAndRedirect()
+        throw new ApiError(body.code || 'C0002', body.message || 'AI 服务暂时不可用')
+      }
+      if (!response.ok || !response.headers.get('content-type')?.includes('text/event-stream') || !response.body) {
+        throw new ApiError('C0002', '无法连接 AI 服务，请稍后重试')
+      }
+      await readAiEvents(response.body, onEvent)
+      return
+    }
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', abort)
+  }
+}

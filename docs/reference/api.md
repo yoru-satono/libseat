@@ -2,7 +2,7 @@
 
 2026-11-26 补充核对：更新空白校验、待审去重和响应空值约定；下列 V1 基线标识保留。实际修复验证见[测试指南](../guides/testing.md#2026-11-26-一致性修复验证)。
 
-核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。依据 9 个 Controller、DTO、SecurityConfig、Service 与前端 API 调用，共 **60 个方法/路径组合**（58 个业务接口、2 个分析接口）。本文件是当前接口入口；历史规范仅归档。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原 V1 为 9 个 Controller、60 个方法/路径组合（58 个业务接口、2 个分析接口）。2026-11-26 的 AI0 扩展增加 1 个控制器、6 个接口，当前合计 **66 个方法/路径组合**。本文件是当前接口入口；历史规范仅归档。
 
 导航：[约定与认证](#约定与认证) · [响应与错误](#响应与传输错误) · [查询和时间](#查询参数与时间格式) · [路由清单](#路由清单) · [请求结构](#请求结构) · [响应结构](#响应结构) · [枚举](#枚举) · [错误码](#错误码)
 
@@ -170,6 +170,30 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 | GET | `/admin/analytics/dashboard` | ADMIN | AnalyticsQuery | `AnalyticsDashboard` | 同一只读快照中的指标、覆盖与发布记录；范围/楼层/区域错误 A0400，日期/UUID 类型或缺参 A0402，分析维度无此馆 A0410，分析不可用 C0002 |
 
 沿用 ADMIN 权限和 Result 包装；未登录 A0100、令牌过期 A0201、普通用户 A0301。后端默认关闭分析功能，返回 C0002“运营分析尚未启用”；连接或读取失败返回 C0002“分析服务暂时不可用，业务功能仍可使用”，不回退到业务库计算。启用配置见[配置参考](configuration.md#分析连接与数据平台配置)。
+
+### AI 基础聊天
+
+来源为 `com.libseat.ai.AiController`，均要求登录；管理员只访问自己的会话。启用与容量见 [AI0 使用说明](../guides/ai-assistant.md)。
+
+| 方法 | 路径 | 输入 | 成功 data 或事件 |
+| --- | --- | --- | --- |
+| GET | `/ai/status` | 无 | `{enabled: boolean}`；关闭时仍可读取 |
+| POST | `/ai/conversations` | 无 | `AiConversation` |
+| GET | `/ai/conversations/{id}` | UUID 路径 | 本人 `AiConversation` |
+| DELETE | `/ai/conversations/{id}` | UUID 路径 | null，取消该会话生成并删除 |
+| POST | `/ai/conversations/{id}/messages` | `{message: string}`，非空白且长度最多 2000 | `text/event-stream` |
+| POST | `/ai/conversations/{id}/cancel` | `{requestId: UUID}`，必填 | null，只取消对应当前生成；已结束或旧请求幂等忽略 |
+
+`AiConversation` 为 `{id: UUID, expiresAt: ISO instant, messages: [{role: "user"|"assistant", content: string}], generating: boolean}`。
+
+| SSE 事件 | JSON data | 语义 |
+| --- | --- | --- |
+| `start` | `{requestId: UUID, conversationId: UUID}` | 接受生成，供停止操作关联 |
+| `delta` | `{text: string}` | 增量文本，按顺序拼接 |
+| `done` | `{inputTokens: integer, outputTokens: integer, usageKnown: boolean}` | 完整成功并保存历史；用量未知时计数为 0 且 usageKnown=false |
+| `error` | `{code: "C0002", message: string}` | 超时、上游失败或空回答；不会再发送 done |
+
+进入 SSE 前的鉴权、参数、会话和容量错误仍是 HTTP 200 Result JSON；客户端先判断 Content-Type。AI 关闭时除 status 外返回 C0002；无效输入 A0400、UUID 格式错误 A0402。流关闭不代表成功，必须收到 done；断流不自动重发消息。生成总超时默认 60 秒，仅 AI 路径已经认证请求的 ASYNC 继续派发放行，首次请求仍须 JWT。
 
 ## 请求结构
 

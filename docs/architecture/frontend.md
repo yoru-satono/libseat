@@ -60,6 +60,12 @@ SystemRulesPage 将读取作用域、请求序号和 loadedScope 绑定。过时
 
 普通开发后端默认关闭分析，页面会收到 C0002；完整环境和固定历史日期演示见[V1 交付说明](../guides/v1-delivery.md)，JSON 与空值约定见[接口契约](../reference/api.md#管理员运营分析)。桌面和手机布局、筛选、失败保留结果的历史复核记录见交付说明，本次文档核对不重复执行浏览器。
 
+## AI0 聊天页面
+
+`/ai` 使用用户布局和登录守卫。`api/ai.ts` 使用带 Bearer 的 fetch POST 解析 SSE，按 UTF-8 和完整行组装事件；预检 JSON 错误和流内 error 分开处理。`api/http.ts` 导出的共享刷新方法使 Axios 与聊天共用一次令牌刷新，已开始的流不自动重发。
+
+页面使用纯文本插值显示回答，支持新对话、停止和失败输入恢复。sessionStorage 按当前用户记录会话 ID，后端归属检查是权限依据。关闭时禁用输入，失败/取消回答标记未完成，卸载取消生成。服务历史在内存中，重启和闲置到期后清除。使用与容量见 [AI0 说明](../guides/ai-assistant.md)。
+
 ## 构建与测试
 
 Vite 的 `@` 指向 src，开发代理 `/api` 到 VITE_API_PROXY_TARGET，默认 localhost:8080；M3 演示设为 localhost:18081，并以 VITE_DISABLE_DEVTOOLS=true 关闭调试浮层。生产镜像构建后由 Nginx 提供 dist，history 路由回退 index.html，API 由同域 `/api/` 代理到 backend 服务。这两个 Vite 配置不改变生产 Nginx；VITE_API_BASE_URL 是构建期变量。

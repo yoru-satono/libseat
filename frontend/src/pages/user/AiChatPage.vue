@@ -1,0 +1,160 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { ChatBubbleLeftRightIcon, PaperAirplaneIcon, PlusIcon, StopIcon } from '@heroicons/vue/24/outline'
+import UserLayout from '@/layouts/UserLayout.vue'
+import AppButton from '@/components/common/AppButton.vue'
+import { aiApi, streamAiMessage, type AiMessage } from '@/api/ai'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
+const storageKey = `libseat.ai.conversation.${auth.currentUser?.id}`
+const loading = ref(true), enabled = ref(false), busy = ref(false)
+const stopping = ref(false)
+const error = ref(''), draft = ref(''), conversationId = ref(''), requestId = ref('')
+const messages = ref<(AiMessage & { incomplete?: boolean })[]>([])
+const transcript = ref<HTMLElement>()
+let controller: AbortController | undefined
+let disposed = false
+const canSend = computed(() => enabled.value && !loading.value && !busy.value && !stopping.value && !!draft.value.trim() && draft.value.length <= 2000)
+
+async function scrollDown() { await nextTick(); transcript.value?.scrollTo({ top: transcript.value.scrollHeight, behavior: 'smooth' }) }
+
+async function initialize() {
+  loading.value = true; error.value = ''
+  try {
+    enabled.value = (await aiApi.status()).data.data.enabled
+    const saved = sessionStorage.getItem(storageKey)
+    if (enabled.value && saved) {
+      try {
+        const conversation = (await aiApi.get(saved)).data.data
+        conversationId.value = conversation.id
+        messages.value = conversation.messages
+        if (conversation.generating) error.value = '上一条回答仍在生成，请稍后重新加载。'
+      } catch (failure: any) {
+        if (failure?.code !== 'A0410') throw failure
+        sessionStorage.removeItem(storageKey)
+      }
+    }
+  } catch (failure: any) { error.value = failure?.message || '助手加载失败，请重试' }
+  finally { loading.value = false; scrollDown() }
+}
+
+async function send() {
+  if (!canSend.value) return
+  const text = draft.value.trim()
+  busy.value = true; error.value = ''; requestId.value = ''
+  controller = new AbortController()
+  const signal = controller.signal
+  let reply: (typeof messages.value)[number] | undefined
+  try {
+    if (!conversationId.value) {
+      const conversation = (await aiApi.create()).data.data
+      if (disposed || signal.aborted) { await aiApi.remove(conversation.id); return }
+      conversationId.value = conversation.id
+      sessionStorage.setItem(storageKey, conversation.id)
+    }
+    messages.value.push({ role: 'user', content: text })
+    messages.value.push({ role: 'assistant', content: '', incomplete: true })
+    reply = messages.value[messages.value.length - 1]!
+    draft.value = ''; scrollDown()
+    await streamAiMessage(conversationId.value, text, signal, event => {
+      if (event.event === 'start') requestId.value = String(event.data.requestId)
+      if (event.event === 'delta') { reply!.content += String(event.data.text || ''); scrollDown() }
+      if (event.event === 'done') reply!.incomplete = false
+    })
+  } catch (failure: any) {
+    if (!signal.aborted) {
+      error.value = failure?.message || '回答失败，请稍后重试'
+      draft.value = text
+      if (failure?.code === 'A0410') {
+        conversationId.value = ''; sessionStorage.removeItem(storageKey)
+      }
+    }
+  } finally {
+    busy.value = false; controller = undefined; requestId.value = ''; scrollDown()
+  }
+}
+
+async function stop() {
+  if (stopping.value) return
+  stopping.value = true
+  const id = conversationId.value, pending = requestId.value
+  controller?.abort()
+  try { if (id && pending) await aiApi.cancel(id, pending) }
+  catch (failure: any) { if (!disposed) error.value = failure?.message || '停止请求未完成，请稍后重试' }
+  finally { stopping.value = false }
+}
+
+async function newConversation() {
+  if (busy.value || stopping.value) return
+  loading.value = true; error.value = ''
+  try {
+    if (conversationId.value) {
+      try { await aiApi.remove(conversationId.value) }
+      catch (failure: any) { if (failure?.code !== 'A0410') throw failure }
+    }
+    conversationId.value = ''; messages.value = []; draft.value = ''
+    sessionStorage.removeItem(storageKey)
+  } catch (failure: any) { error.value = failure?.message || '新建对话失败' }
+  finally { loading.value = false }
+}
+
+onMounted(initialize)
+onUnmounted(() => { disposed = true; void stop() })
+</script>
+
+<template>
+  <UserLayout>
+    <main class="max-w-5xl mx-auto w-full px-4 pb-6 sm:py-4">
+      <div class="flex items-start justify-between gap-3 mb-5">
+        <div>
+          <p class="text-xs font-medium tracking-widest text-accent-600 mb-1">LIBSEAT</p>
+          <h1 class="font-display text-2xl sm:text-3xl font-bold text-surface-900">AI 助手</h1>
+          <p class="text-sm text-surface-500 mt-2">从一个问题开始。</p>
+        </div>
+        <AppButton variant="secondary" size="sm" :disabled="busy || stopping || loading || !enabled" @click="newConversation">
+          <PlusIcon class="w-4 h-4" /><span class="whitespace-nowrap">新对话</span>
+        </AppButton>
+      </div>
+
+      <section class="bg-white border border-surface-200 rounded-card shadow-sm overflow-hidden">
+        <div class="px-4 sm:px-6 py-3 border-b border-surface-100 flex items-center gap-2 text-xs text-surface-500">
+          <span class="w-1.5 h-1.5 rounded-full" :class="enabled ? 'bg-success-500' : 'bg-surface-400'" />
+          {{ enabled ? '基础问答' : loading ? '正在连接' : '暂未启用' }}
+          <span class="ml-auto">对话会在闲置后清除</span>
+        </div>
+
+        <div ref="transcript" class="h-[clamp(16rem,calc(100dvh-30rem),35rem)] overflow-y-auto px-4 sm:px-6 py-6 space-y-6" aria-label="对话记录" aria-live="polite" :aria-busy="busy">
+          <div v-if="!messages.length" class="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto">
+            <div class="w-12 h-12 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center mb-4"><ChatBubbleLeftRightIcon class="w-6 h-6" /></div>
+            <h2 class="font-display text-lg font-semibold text-surface-800">{{ loading ? '正在准备对话' : enabled ? '今天想聊些什么？' : 'AI 助手尚未启用' }}</h2>
+            <p class="text-sm text-surface-500 leading-6 mt-2">{{ enabled ? '可以讨论学习计划或一般问题。查询空位、预约和账号信息，请使用现有业务页面。' : '服务启用后，你可以在这里发起对话。' }}</p>
+            <button v-if="enabled" class="mt-5 text-sm border border-surface-200 rounded-button px-3 py-2 text-primary-700 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-500" @click="draft = '帮我安排一个两小时的阅读计划'">帮我安排一个两小时的阅读计划</button>
+          </div>
+          <article v-for="(message, index) in messages" :key="index" class="flex" :class="message.role === 'user' ? 'justify-end' : 'justify-start'">
+            <div class="max-w-[90%] sm:max-w-[80%] min-w-0">
+              <p class="text-xs mb-2 text-surface-400" :class="message.role === 'user' && 'text-right'">{{ message.role === 'user' ? '你' : 'LibSeat 助手' }}</p>
+              <div class="rounded-xl px-4 py-3 text-sm leading-7 whitespace-pre-wrap break-words [overflow-wrap:anywhere]" :class="message.role === 'user' ? 'bg-primary-600 text-white' : 'bg-surface-50 text-surface-800 border border-surface-100'">{{ message.content || (busy && index === messages.length - 1 ? '正在思考…' : '回答未完成') }}</div>
+              <p v-if="message.incomplete && !busy" class="text-xs text-warning-700 mt-2">未完成 · 此回答不会用于后续对话</p>
+            </div>
+          </article>
+        </div>
+
+        <div v-if="error" role="alert" class="mx-4 sm:mx-6 mb-3 px-3 py-2 bg-danger-50 text-danger-700 text-sm rounded-lg flex gap-3 items-start">
+          <span class="flex-1 break-words">{{ error }}</span>
+          <button v-if="!enabled && !loading" class="underline shrink-0" @click="initialize">重试</button>
+        </div>
+        <form class="border-t border-surface-100 p-4 sm:p-5" @submit.prevent="send">
+          <label for="ai-message" class="sr-only">发送消息</label>
+          <textarea id="ai-message" v-model="draft" rows="3" maxlength="2000" :disabled="!enabled || loading || busy" placeholder="输入你的问题…" class="w-full resize-none rounded-input border border-surface-200 px-3 py-2 text-sm leading-6 outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 disabled:bg-surface-50 disabled:cursor-not-allowed" />
+          <div class="flex items-center justify-between gap-3 mt-3">
+            <p class="text-xs text-surface-400">{{ draft.length }} / 2000</p>
+            <AppButton v-if="busy || stopping" variant="secondary" size="sm" :disabled="stopping" @click="stop"><StopIcon class="w-4 h-4" />停止生成</AppButton>
+            <AppButton v-else type="submit" size="sm" :disabled="!canSend"><PaperAirplaneIcon class="w-4 h-4" />发送</AppButton>
+          </div>
+        </form>
+      </section>
+      <p class="text-xs text-surface-400 mt-3 leading-5">AI 回答可能有误，请勿输入密码、验证码或敏感信息。</p>
+    </main>
+  </UserLayout>
+</template>

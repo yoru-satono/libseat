@@ -11,6 +11,7 @@
 ## 从这里开始
 
 - [V1 交付与五分钟演示](docs/guides/v1-delivery.md)：完整范围、专用环境启动、演示、验证结果与限制。
+- [AI0 基础聊天](docs/guides/ai-assistant.md)：V1 之后的 Spring AI / DeepSeek 扩展，默认关闭；登录后使用 `/ai`。
 - [首次启动](docs/guides/getting-started.md)：准备环境、加载配置、启动 PostgreSQL/Mailpit 和应用。
 - [文档索引](docs/README.md)：全部现行文档、阅读顺序、维护约定与历史材料。
 - [开发指南](docs/guides/development.md) · [测试指南](docs/guides/testing.md) · [部署指南](docs/guides/deployment.md)

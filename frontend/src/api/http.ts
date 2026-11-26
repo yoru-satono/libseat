@@ -14,7 +14,7 @@ http.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config
 })
 let refreshPromise: Promise<string> | null = null
-function clearAuthAndRedirect() {
+export function clearAuthAndRedirect() {
   localStorage.removeItem('accessToken'); localStorage.removeItem('refreshToken')
   window.dispatchEvent(new Event('auth:changed'))
   window.location.href = '/login'
@@ -28,6 +28,10 @@ async function refresh(): Promise<string> {
   localStorage.setItem('accessToken', accessToken); localStorage.setItem('refreshToken', refreshToken)
   window.dispatchEvent(new Event('auth:changed'))
   return accessToken
+}
+export function refreshAccessToken(): Promise<string> {
+  if (!refreshPromise) refreshPromise = refresh().finally(() => { refreshPromise = null })
+  return refreshPromise
 }
 http.interceptors.response.use(async (response: AxiosResponse) => {
   let body = response.data
@@ -45,8 +49,7 @@ http.interceptors.response.use(async (response: AxiosResponse) => {
     if (original._retry) { clearAuthAndRedirect(); throw new ApiError(code, message) }
     original._retry = true
     try {
-      if (!refreshPromise) refreshPromise = refresh().finally(() => { refreshPromise = null })
-      original.headers.Authorization = `Bearer ${await refreshPromise}`
+      original.headers.Authorization = `Bearer ${await refreshAccessToken()}`
       return http(original)
     } catch (error) { clearAuthAndRedirect(); throw error }
   }

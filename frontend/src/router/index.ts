@@ -60,6 +60,12 @@ const router = createRouter({
 
     // Authenticated user pages
     {
+      path: '/ai',
+      name: 'ai-chat',
+      component: () => import('@/pages/user/AiChatPage.vue'),
+      meta: { layout: 'user', requiresAuth: true },
+    },
+    {
       path: '/reservations',
       name: 'reservations',
       component: () => import('@/pages/user/ReservationsPage.vue'),

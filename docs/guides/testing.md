@@ -1,8 +1,28 @@
 # 测试指南
 
-2026-11-26 新增一致性修复验证，见[本轮记录](#2026-11-26-一致性修复验证)；其余历史验收保留各自原日期。
+2026-11-26 新增一致性修复验证，见[本轮记录](#2026-11-26-一致性修复验证)；AI0 验证见下节，其余历史验收保留各自原日期。
 
-核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。命令说明覆盖 V1，历史执行结果保留原日期，不代表本次重新运行。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
+
+## 2026年11月26日 AI0 验证
+
+分支 `feature/spring-ai-assistant`；Windows / PowerShell、Java 25.0.3、Maven 3.9.16、Spring Boot 4.0.6、Spring AI 2.0.3、Node 24.18.0、pnpm 11.16.0、Playwright 1.59.1。AI0 的启动与配置见 [使用说明](ai-assistant.md)。
+
+| 范围 | 实际命令或方式 | 结果 |
+| --- | --- | --- |
+| 后端全量回归 | backend 中 `mvn -q test '-Dspring.profiles.active=prod'` | 277 通过，0 失败/错误/跳过 |
+| HTTP 补充验证 | `mvn -q test '-Dtest=AiHttpIntegrationTest' '-Dspring.profiles.active=prod'` | 增加静默上游超时后，6 通过；与前一行不叠加计数 |
+| Spring AI 原生客户端 | DeepSeekGatewayTest，本地 HTTP SSE 模拟服务 | 中文增量、用量和 429 不自动重试通过；计入全量 |
+| 前端全量 | frontend 中 `pnpm exec vitest run` | 11 文件、115 通过，无未处理异常 |
+| 类型和构建 | `pnpm run build`，另对 `e2e/ai0.spec.ts` 执行 TypeScript 6 的 `--ignoreConfig --noEmit` 检查 | 通过 |
+| 浏览器 | `PLAYWRIGHT_BASE_URL=http://localhost:15194`，`pnpm exec playwright test e2e/ai0.spec.ts --retries=0 --workers=1 --reporter=line` | 5 通过，0 重试；1440、768、390 宽度，无 pageerror 或横向溢出 |
+| Nginx 配置 | 本地 `nginx:1.29.5-alpine` 临时容器挂载配置，`nginx -t` | 通过；未验证原 Dockerfile 全新镜像构建 |
+
+后端流程使用真实 Tomcat、JWT 和 Testcontainers 独立 PostgreSQL，模型为受控替身，覆盖匿名/越权拒绝、正常流、错误脱敏、输入校验、并发拒绝、显式停止、持续输出与静默上游的总超时，以及失败半轮不入历史。关闭 AI 的独立上下文验证无密钥时业务 JPA 可用。会话测试覆盖到期回收、容量、历史截断和并发唯一获准。
+
+浏览器用例使用接口模拟验证前端，不能当作真实 DeepSeek 或前后端整体联网验收。检查过桌面、平板和手机截图，调整聊天区高度使发送按钮避开底部导航。首次前端检查发现重复图标/路由声明与 jsdom 缺少 scrollTo 夹具，修正后通过；后端超时检查发现取消传播问题，改为统一绝对期限的 timeout 后通过。
+
+本机未提供 DeepSeek API Key，真实服务冒烟未执行。报告在忽略的 `backend/target/ai0-*.log`、`backend/target/surefire-reports` 和 `frontend/test-results`，未写入现有开发库或分析库。原 V1 与一致性修复记录保留各自范围。
 
 ## 测试层次与数据影响
 
@@ -125,7 +145,7 @@ M0 使用临时存储；M1–M3 使用本次唯一项目名和卷，M3 另起协
 
 ## 本轮文档验收
 
-本节是 **2026-11-19 的历史业务文档验收**，保留原结果和标题锚点。表中的 58 路由、10 表及 DTO 数只对应当时业务基线，不包含后来 M3 的两个分析接口。当前接口总数为 60，见[接口契约](../reference/api.md)。
+本节是 **2026-11-19 的历史业务文档验收**，保留原结果和标题锚点。表中的 58 路由、10 表及 DTO 数只对应当时业务基线，不包含后来 M3 的两个分析接口。V1 接口总数为 60，AI0 另增 6 个，见[接口契约](../reference/api.md)。
 
 2026-11-19 在 Windows / PowerShell、JDK 25.0.3、Maven 3.9.16、Node 24.18.0、pnpm 11.16.0、Docker 29.9.3、Compose 5.7.1 环境执行。使用代码基线的临时独立副本、项目 `libseat-docs-smoke`、独立容器和数据库卷；PostgreSQL 17 实际镜像版本为 17.12。为避免历史 seed 被定时修改，冒烟环境显式关闭调度，未验证调度实际周期。
 

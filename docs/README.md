@@ -9,6 +9,7 @@
 | 查看 V1 交付、准备完整演示 | [V1 交付说明](guides/v1-delivery.md) |
 | 理解指标、采集、模型、编排与分析接口 | [数据平台入口](../data-platform/README.md)、[指标契约](../data-platform/docs/metrics.md)、[数据架构](../data-platform/docs/architecture.md) |
 | 第一次运行项目 | [首次启动](guides/getting-started.md) |
+| 启用 DeepSeek 基础聊天 | [AI0 使用说明](guides/ai-assistant.md) |
 | 修改代码、联调接口 | [开发指南](guides/development.md)、[接口契约](reference/api.md) |
 | 理解预约、签退、续约与候补 | [业务规则](reference/business-rules.md) |
 | 理解后端事务和前端状态 | [后端架构](architecture/backend.md)、[前端架构](architecture/frontend.md) |
