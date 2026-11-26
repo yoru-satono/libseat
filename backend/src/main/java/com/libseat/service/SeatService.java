@@ -87,6 +87,9 @@ public class SeatService {
 
     @Transactional
     public SeatResponse updateSeat(UUID seatId, UpdateSeatRequest req) {
+        if (req.getSeatNo() != null && req.getSeatNo().isBlank()) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "座位编号不能为空白");
+        }
         seatRepository.lockById(seatId);
         Seat seat = findSeat(seatId);
         if (req.getSeatNo() != null && !req.getSeatNo().equals(seat.getSeatNo()) && seatRepository.existsByLibraryIdAndSeatNo(seat.getLibrary().getId(), req.getSeatNo())) throw new BusinessException(ErrorCode.SEAT_NO_DUPLICATE);

@@ -221,6 +221,8 @@ CREATE TABLE user_change_requests (
 );
 
 CREATE INDEX idx_ucr_user_status ON user_change_requests (user_id, status);
+CREATE UNIQUE INDEX uq_user_change_requests_pending
+    ON user_change_requests (user_id, field_name) WHERE status = 'PENDING';
 
 -- ----------------------------------------------------------------
 -- 9. 站内通知

@@ -1,5 +1,7 @@
 # 数据库参考
 
+2026-11-26 补充核对：新增同用户同字段 PENDING 部分唯一索引。本轮按空库重建交付，不提供历史数据迁移。
+
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。本文的 10 张表、9 个 ENUM、初始化和业务升级脚本均仅指业务库。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，ORM 映射位于 `backend/src/main/java/com/libseat/entity`。
 
 ## 业务库与分析库边界
@@ -48,7 +50,9 @@ user_no、email、email token 全局唯一；座位 `(library_id, seat_no)` 联�
 
 reservations 的用户/日期/时段、座位/日期/时段和状态/日期分别建索引；waitlists 索引覆盖座位/日期/开始/状态/创建；seats 覆盖馆/楼层/区域/状态；notifications 覆盖用户/已读/创建；申请、令牌和审计也有查询索引。
 
-数据库没有排他区间约束、开始早于结束 CHECK、候补去重唯一约束或同字段待审唯一约束。API 校验与事务锁承担对应职责，直接 SQL 导入不具备同样保护。不要用数据库架构图推断所有业务不变量都由 SQL 保证。
+user_change_requests 的 uq_user_change_requests_pending 是 (user_id, field_name) 在 status='PENDING' 下的部分唯一索引；不同字段或不同用户互不限制，APPROVED/REJECTED 历史记录可重复。数据库直接写入也不能生成同字段重复待审。
+
+数据库仍没有排他区间约束、开始早于结束 CHECK 或候补去重唯一约束。对应职责由 API 校验与事务锁承担，直接 SQL 导入不具备同样保护。不要用数据库架构图推断所有业务不变量都由 SQL 保证。
 
 users、seats、reservations、system_rules 有 set_updated_at 触发器。多数历史业务记录外键不级联删除；服务禁止删除有任何预约/候补历史的座位，禁止删除仍有座位或馆级规则的馆，优先停用。
 
@@ -71,7 +75,9 @@ Compose 将 `backend/sql/init` 挂载至 PostgreSQL 的 `/docker-entrypoint-init
 
 这意味着 Compose 的 prod profile 首次启动也会导入开发种子；仓库没有独立的生产初始化流程。不要把默认部署视为已经移除开发账号的正式上线方案。
 
-已有旧库先备份并停止应用写入，再执行 [20261119_api_fixes.sql](../../backend/sql/migrations/20261119_api_fixes.sql)，随后发布应用。该脚本在 BEGIN/COMMIT 中执行：
+本轮修复仅通过当前 01_schema.sql 初始化全新业务库（含上述部分唯一索引），测试重建专用可丢弃数据库；不清理历史重复申请、不新增升级脚本，也不重建分析库或 Airflow 元库。既有业务卷不会因更新源码自动获得该索引，不能把旧升级脚本当作本轮升级路径。
+
+以下保留历史 [20261119_api_fixes.sql](../../backend/sql/migrations/20261119_api_fixes.sql) 的用途说明，该脚本在 BEGIN/COMMIT 中执行：
 
 1. 按需添加 target_email、offered_start_time、offered_end_time。
 2. 作废无法确定目标邮箱的旧 EMAIL_CHANGE 未用令牌。
@@ -80,7 +86,7 @@ Compose 将 `backend/sql/init` 挂载至 PostgreSQL 的 `/docker-entrypoint-init
 
 脚本可重复执行，但不是任意旧数据库到当前结构的通用迁移器：它假设核心表和 completed_at 等既有列已存在，不重建约束或枚举，也不记录迁移版本。新库直接使用当前初始化脚本；不要对已有库重复运行 01_schema 或 02_seed。
 
-备份、执行和失败恢复命令见[部署指南](../guides/deployment.md#数据库升级与备份)。修改结构时同时考虑空库路径与已有库路径，不使用删卷作为升级方法。
+历史备份、执行和失败恢复命令见[部署指南](../guides/deployment.md#数据库升级与备份)。本轮明确不迁移旧数据；重建仅适用于已确认可丢弃的专用业务库，不将删卷作为保留历史数据的升级方式。
 
 ## 开发数据与测试
 

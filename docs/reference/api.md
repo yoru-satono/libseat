@@ -1,5 +1,7 @@
 # 接口契约
 
+2026-11-26 补充核对：更新空白校验、待审去重和响应空值约定；下列 V1 基线标识保留。实际修复验证见[测试指南](../guides/testing.md#2026-11-26-一致性修复验证)。
+
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。依据 9 个 Controller、DTO、SecurityConfig、Service 与前端 API 调用，共 **60 个方法/路径组合**（58 个业务接口、2 个分析接口）。本文件是当前接口入口；历史规范仅归档。
 
 导航：[约定与认证](#约定与认证) · [响应与错误](#响应与传输错误) · [查询和时间](#查询参数与时间格式) · [路由清单](#路由清单) · [请求结构](#请求结构) · [响应结构](#响应结构) · [枚举](#枚举) · [错误码](#错误码)
@@ -254,6 +256,8 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 
 fieldName 只接受 userNo、realName、department；服务进一步限制 newValue 非空白，最大长度分别 20、50、100。
 
+同用户同字段仅允许一条 PENDING：提交时锁定用户后检查，数据库部分唯一索引兜底；重复返回 A0400“该字段已有待审核申请”。不同字段可以分别待审；原申请批准或拒绝后可重新提交。
+
 ### CreateReservationRequest
 
 [字段来源](../../backend/src/main/java/com/libseat/dto/reservation/CreateReservationRequest.java)
@@ -328,7 +332,7 @@ date/startTime/endTime 还受整分钟、未来、开放时间、提前天数、
 
 | 字段 | 类型 | 必填 | 约束 / 默认 |
 | --- | --- | --- | --- |
-| `seatNo` | String | 否 | 长度 max=20 |
+| `seatNo` | String | 否 | 非 null 时不能空白；长度 max=20 |
 | `floor` | Short | 否 | — |
 | `area` | SeatArea | 否 | — |
 | `hasComputer` | Boolean | 否 | — |
@@ -338,7 +342,7 @@ date/startTime/endTime 还受整分钟、未来、开放时间、提前天数、
 | `posX` | BigDecimal | 否 | — |
 | `posY` | BigDecimal | 否 | — |
 
-不接受 libraryId 换馆；null 不清除坐标。seatNo 当前只有长度校验，没有非空白校验；数据库和运行限制见已知问题。
+不接受 libraryId 换馆；null 不清除坐标。seatNo 省略或 null 表示不修改；非 null 的空串、空格、制表符、换行等由服务按 String.isBlank() 拒绝，返回 A0400；有效值原样保存，不自动裁剪。
 
 ### CreateLibraryRequest
 
@@ -356,11 +360,11 @@ date/startTime/endTime 还受整分钟、未来、开放时间、提前天数、
 
 | 字段 | 类型 | 必填 | 约束 / 默认 |
 | --- | --- | --- | --- |
-| `name` | String | 否 | 长度 max=100 |
+| `name` | String | 否 | 非 null 时不能空白；长度 max=100 |
 | `address` | String | 否 | 长度 max=255 |
 | `logoUrl` | String | 否 | 长度 max=500 |
 
-name 当前只有最大长度校验；空字符串与 null 不等价，null 表示不修改。
+name 省略或 null 表示不修改；非 null 的空串或纯空白由服务拒绝，返回 A0400。其他可选字段仍可单独更新，有效名称不自动裁剪。
 
 ### UpdateUserRequest
 
@@ -445,7 +449,7 @@ expiresIn 为 access token 有效秒数，默认 7200；refresh 有效期不作�
 | --- | --- |
 | `id` | UUID |
 | `fieldName` | String |
-| `oldValue` | String |
+| `oldValue` | String / null |
 | `newValue` | String |
 | `status` | ChangeRequestStatus |
 | `handleNote` | String |
@@ -615,7 +619,7 @@ startTime/endTime 为原等待范围；offeredStartTime/offeredEndTime 为通知
 | `userNo` | String |
 | `realName` | String |
 | `fieldName` | String |
-| `oldValue` | String |
+| `oldValue` | String / null |
 | `newValue` | String |
 | `status` | ChangeRequestStatus |
 | `handleNote` | String |

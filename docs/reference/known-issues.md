@@ -1,14 +1,14 @@
 # 已知问题与验证边界
 
-文档核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。下述问题探针和部署观测发生于 2026-11-19，本次未重测或重新完成全量缺陷审计，不把旧复现日期更新为今天。以下编号与历史 A01–A22 / E01–E08 分开，避免把旧的已修复记录重新当作未解决问题。
+文档核对日期：2026-11-26；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。D01、D02 本轮已修复并复测，实际命令和范围见[测试记录](../guides/testing.md#2026-11-26-一致性修复验证)。下文仍保留修复前 2026-11-19 的探针和部署观测，不改写其历史日期。以下编号与历史 A01–A22 / E01–E08 分开。
 
-## 已复现的程序问题
+## 已修复的程序问题
 
 ### D01：更新接口接受空名称和空座位号
 
-状态：已复现，未修复。位置：[UpdateSeatRequest](../../backend/src/main/java/com/libseat/dto/seat/UpdateSeatRequest.java)、[UpdateLibraryRequest](../../backend/src/main/java/com/libseat/dto/library/UpdateLibraryRequest.java)及 SeatService / LibraryService。
+状态：2026-11-26 已修复。更新服务对非 null 名称/座位号按 String.isBlank() 拒绝空串、纯空白；null/省略字段仍支持局部更新。真实 API 已验证拒绝后原值不变。位置：[UpdateSeatRequest](../../backend/src/main/java/com/libseat/dto/seat/UpdateSeatRequest.java)、[UpdateLibraryRequest](../../backend/src/main/java/com/libseat/dto/library/UpdateLibraryRequest.java)及 SeatService / LibraryService。
 
-两份更新 DTO 对 seatNo/name 只有最大长度校验，没有非空白校验，服务对非 null 字段直接赋值。2026-11-19 在独立 PostgreSQL 17 环境中先创建合法馆和座位，分别请求：
+修复前，两份更新 DTO 对 seatNo/name 只有最大长度校验，没有非空白校验，服务对非 null 字段直接赋值。2026-11-19 在独立 PostgreSQL 17 环境中先创建合法馆和座位，分别请求：
 
 ```http
 PUT /api/v1/seats/{seatId}
@@ -18,15 +18,15 @@ PUT /api/v1/admin/libraries/{id}
 {"name":""}
 ```
 
-两者均返回 00000，回读字段为空字符串。影响：管理员可以形成无可见名称/编号的记录，与创建接口的 NotBlank 要求不一致。修复时应同时覆盖空串、纯空白与正常局部更新，不能直接让所有更新字段变成必填。
+修复前两者均返回 00000，回读字段为空字符串，管理员可以形成无可见名称/编号的记录，与创建接口的 NotBlank 要求不一致。本轮已覆盖空串、纯空白拒绝和正常局部更新，未把可选更新字段改成必填。
 
 ### D02：并发提交可绕过同字段待审申请去重
 
-状态：已复现，未修复。位置：[UserService.createChangeRequest](../../backend/src/main/java/com/libseat/service/UserService.java)、[申请仓储](../../backend/src/main/java/com/libseat/repository/UserChangeRequestRepository.java)、[申请表结构](../../backend/sql/init/01_schema.sql)。
+状态：2026-11-26 已修复。提交先锁定并刷新申请人，再检查同字段待审；空库初始化增加 uq_user_change_requests_pending 部分唯一索引。三轮各五个真实并发请求均恰好一次成功、四次 A0400；处理后重提和数据库绕过服务写入的约束也已验证。本轮不迁移旧数据，使用新初始化的专用测试库验收。位置：[UserService.createChangeRequest](../../backend/src/main/java/com/libseat/service/UserService.java)、[申请仓储](../../backend/src/main/java/com/libseat/repository/UserChangeRequestRepository.java)、[申请表结构](../../backend/sql/init/01_schema.sql)。
 
-服务按“查询是否存在 PENDING → 保存新申请”处理，没有锁定申请人，数据库也没有 `(user_id, field_name)` 在 PENDING 下的唯一约束。对同一新建 ACTIVE 用户，用屏障同时发起 5 次 POST /users/me/change-requests，fieldName 均为 department，得到 4 次 00000、1 次 A0400；随后本人列表确认 4 条同字段 PENDING。
+修复前，服务按“查询是否存在 PENDING → 保存新申请”处理，没有锁定申请人，数据库也没有 `(user_id, field_name)` 在 PENDING 下的唯一约束。对同一新建 ACTIVE 用户，用屏障同时发起 5 次 POST /users/me/change-requests，fieldName 均为 department，得到 4 次 00000、1 次 A0400；随后本人列表确认 4 条同字段 PENDING。
 
-影响：重复审核、冲突值依次覆盖和多余审计。现有审核锁可以串行决定同一申请，不能防止创建多条不同申请。后续修复需覆盖并发创建、正常重复拒绝及处理后允许再次申请；本轮未选择或实施修复方案。
+修复前影响：重复审核、冲突值依次覆盖和多余审计。原有审核锁仅能串行决定同一申请，不能防止创建多条不同申请；本轮新增创建锁与数据库兜底，并覆盖并发创建、正常重复拒绝及处理后允许再次申请。
 
 ## 当前能力与部署限制
 

@@ -30,6 +30,7 @@ class UserServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock com.libseat.repository.EmailTokenRepository emailTokenRepository;
     @Mock EmailService emailService;
+    @Mock jakarta.persistence.EntityManager entityManager;
     @InjectMocks UserService userService;
 
     private User user;
@@ -37,6 +38,7 @@ class UserServiceTest {
 
     @BeforeEach
     void setUp() {
+        org.springframework.test.util.ReflectionTestUtils.setField(userService, "entityManager", entityManager);
         userId = UUID.randomUUID();
         user = new User();
         user.setId(userId); user.setUserNo("S001"); user.setRealName("张三");
@@ -101,7 +103,7 @@ class UserServiceTest {
 
     @Test
     void createChangeRequest_success() {
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.lockById(userId)).thenReturn(Optional.of(user));
         when(changeRequestRepository.existsByUserIdAndFieldNameAndStatus(userId, "realName", ChangeRequestStatus.PENDING))
                 .thenReturn(false);
         when(changeRequestRepository.save(any())).thenAnswer(i -> {
@@ -118,7 +120,7 @@ class UserServiceTest {
 
     @Test
     void createChangeRequest_pendingExists_throws() {
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(userRepository.lockById(userId)).thenReturn(Optional.of(user));
         when(changeRequestRepository.existsByUserIdAndFieldNameAndStatus(userId, "realName", ChangeRequestStatus.PENDING))
                 .thenReturn(true);
 

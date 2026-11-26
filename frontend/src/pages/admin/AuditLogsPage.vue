@@ -46,6 +46,7 @@ onMounted(fetchItems)
       <select v-model="filter.targetType" class="input-field w-32 py-2">
         <option value="">全部类型</option>
         <option value="user">用户</option>
+        <option value="reservation">预约</option>
         <option value="change_request">修改申请</option>
         <option value="rule">系统规则</option>
       </select>

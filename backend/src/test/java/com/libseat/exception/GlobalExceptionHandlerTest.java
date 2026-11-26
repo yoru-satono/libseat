@@ -26,6 +26,24 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class GlobalExceptionHandlerTest {
 
+    @Test
+    void pendingRequestUniqueIndexUsesTheSameBusinessError() {
+        var violation = mock(org.hibernate.exception.ConstraintViolationException.class);
+        when(violation.getConstraintName()).thenReturn("uq_user_change_requests_pending");
+        var result = handler.handleIntegrity(new org.springframework.dao.DataIntegrityViolationException("write failed", violation));
+        assertThat(result.getCode()).isEqualTo("A0400");
+        assertThat(result.getMessage()).isEqualTo("该字段已有待审核申请");
+    }
+
+    @Test
+    void unrelatedConstraintDoesNotUseThePendingRequestMessage() {
+        var violation = mock(org.hibernate.exception.ConstraintViolationException.class);
+        when(violation.getConstraintName()).thenReturn("other_constraint");
+        var result = handler.handleIntegrity(new org.springframework.dao.DataIntegrityViolationException("write failed", violation));
+        assertThat(result.getCode()).isEqualTo("A0400");
+        assertThat(result.getMessage()).isEqualTo("数据重复或仍被其他记录引用，无法完成操作");
+    }
+
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
 
     @Test

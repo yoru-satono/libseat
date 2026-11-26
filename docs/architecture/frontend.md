@@ -1,5 +1,7 @@
 # 前端架构
 
+2026-11-26 补充核对：楼层范围、预约审计筛选以及申请/候补响应类型已与后端对齐。
+
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。
 
 前端包名 `frontend`，Vue 3 Composition API、TypeScript 6、Vite 8、Pinia、Vue Router、Axios、Tailwind CSS 4。依赖由 pnpm 11.16.0 管理；精确解析版本见 pnpm-lock.yaml，不能把 package.json 的版本范围当成全部安装版本。
@@ -33,6 +35,8 @@ Axios baseURL 默认为 `/api/v1`，超时 15 秒；请求时从 localStorage �
 ## 预约与规则表单的一致性
 
 SeatsPage 将筛选草稿与 appliedQuery 分开，校验日期和时间三项同时提供、开始早于结束；请求序号确保旧响应不会覆盖新查询。只有成功查询才更新 appliedQuery，预约弹窗从它取得实际查询时段。桌面与移动筛选共用 SeatFilterFields。
+
+楼层为空时不传参数；0 和负数保留，范围为 -32768–32767 的整数，非法输入在发请求前提示。审计页支持 reservation（预约）类型，查询从第一页开始。ChangeRequest.oldValue 接受 null；Waitlist 明确声明 floor 和 area，与已有后端响应一致。
 
 ReserveModal 的满座判断绑定日期/起止时间键。改时间清除旧冲突，重新按新时段尝试预约；仅当前时段已知占用或返回 B0200 时进入候补流程。contextVersion 防止旧请求覆盖新弹窗状态；提交中禁用编辑和关闭。
 

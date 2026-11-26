@@ -38,7 +38,7 @@ export interface UserProfile {
 export interface ChangeRequest {
   id: string
   fieldName: 'userNo' | 'realName' | 'department'
-  oldValue: string
+  oldValue: string | null
   newValue: string
   status: 'PENDING' | 'APPROVED' | 'REJECTED'
   handleNote: string | null
@@ -121,6 +121,8 @@ export interface Waitlist {
   seatId: string
   seatNo: string
   libraryName: string
+  floor: number
+  area: SeatArea
   date: string
   startTime: string
   endTime: string

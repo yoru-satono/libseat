@@ -1,5 +1,7 @@
 # 部署、升级与故障排查
 
+2026-11-26 补充：本轮一致性修复按业务空库初始化交付，新增待审部分唯一索引；不提供历史迁移，也不重建分析库或 Airflow 元库。
+
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。以下业务部署命令以仓库根目录为工作目录；数据库示例使用 libseat 用户/库，自定义后替换为实际值。完整 V1 演示使用下节独立入口。
 
 ## V1 专用演示与业务部署的区别
@@ -62,7 +64,9 @@ Invoke-WebRequest 'http://localhost/seats' -UseBasicParsing | Select-Object Stat
 
 ## 数据库升级与备份
 
-本段仅用于已有旧库。先完成外部备份规划，以下演示把 PostgreSQL 自定义格式备份复制到仓库外，避免 PowerShell 对二进制 stdout 重定向造成损坏：
+本轮版本使用当前 01_schema.sql 初始化全新业务库。测试使用独立 Compose 项目与 tmpfs，结束后删除该项目的临时数据库，不操作现有业务卷。旧卷不会自动获得 uq_user_change_requests_pending 索引；本轮不提供旧库迁移，也不自动处置重复待审申请。
+
+下面保留历史 20261119_api_fixes.sql 的备份和执行示例，仅说明当时的升级流程，不包含本次唯一索引，不能据此声称已完成本轮升级。以下演示把 PostgreSQL 自定义格式备份复制到仓库外，避免 PowerShell 对二进制 stdout 重定向造成损坏：
 
 ```powershell
 $backupDir = Join-Path $env:USERPROFILE 'libseat-backups'

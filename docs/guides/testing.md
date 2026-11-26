@@ -1,5 +1,7 @@
 # 测试指南
 
+2026-11-26 新增一致性修复验证，见[本轮记录](#2026-11-26-一致性修复验证)；其余历史验收保留各自原日期。
+
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。命令说明覆盖 V1，历史执行结果保留原日期，不代表本次重新运行。
 
 ## 测试层次与数据影响
@@ -18,6 +20,8 @@
 RepositoryTestBase 使用事务回滚；BookingWorkflowIntegrationTest 与 BusinessErrorRegressionIntegrationTest 显式使用 `Propagation.NOT_SUPPORTED`，自行建立提交事务并在 `@AfterEach` 清理。不能将全部后端测试描述成“每个方法自动回滚”。
 
 API 与浏览器测试不是只读验收。它们包括修改账号、通知、规则、审核、创建预约与候补等操作；部分数据不会逐条恢复。请使用可以重建的专用测试数据库，按 API → 浏览器顺序串行运行，必要时在两轮之间重新创建测试数据，避免两套测试相互干扰。
+
+本轮待审唯一索引直接加入业务初始化 SQL，验收使用全新专用库；没有历史重复数据迁移或清理脚本。已有旧卷不能仅更新应用后当作本轮完整结构。
 
 ## 后端
 
@@ -163,3 +167,30 @@ M0 使用临时存储；M1–M3 使用本次唯一项目名和卷，M3 另起协
 旧数量、旧项目名和未实现措辞已按上下文复核：58 只指原业务接口或历史结果，8 只指业务控制器；旧分组仅用于迁移和历史证据，M4/M5 为可选规划。M1/M2 子系统边界没有被改写成整个 V1 的能力边界。原 CLI 的 argparse 参数错误也可能返回 2，文档已注明不能仅据此判断锁冲突。
 
 静态检查脚本、计数及解析输入保存在忽略目录 `data-platform/.artifacts/docs-v1-20261125/`，未纳入 Git。此次不重新验证生产部署、网络依赖或既有缺陷，不把链接/语法检查当作命令实际执行成功。
+
+## 2026-11-26 一致性修复验证
+
+Windows / PowerShell、JDK 25.0.3、Maven 3.9.16、Node 24.18.0、pnpm 11.16.0、PostgreSQL 17.12、Chromium 147.0.7727.15 / Playwright 1.59.1。验证针对本次六项修复，不将旧报告数量计入本轮。
+
+| 检查 | 实际命令 / 范围 | 结果 |
+| --- | --- | --- |
+| 后端全量 | backend 中 `mvn -o -q test '-Dspring.profiles.active=prod'`；仓储/流程采用 Testcontainers 新库 | 259 通过，0 失败/错误/跳过 |
+| 前端全量 | frontend 中 `pnpm exec vitest run` | 9 文件、102 通过 |
+| 前端构建与类型 | `pnpm run build`；另以 `pnpm exec tsc --ignoreConfig --noEmit --target ES2022 --module ESNext --moduleResolution bundler --skipLibCheck --types node e2e/consistency.spec.ts` 检查新增 E2E 文件 | 通过 |
+| 后端打包 | `mvn -o -q package -DskipTests` | 通过；本行不计为测试 |
+| 真实 API / Chromium | 专用后端 18091、前端 15191，`pnpm exec playwright test e2e/consistency.spec.ts --retries=0 --workers=1 --reporter=json` | 6 通过，0 失败/跳过/重试 |
+| 新库约束 | 全新 schema 及 seed；查 pg_indexes，另由真实 PostgreSQL 集成测试绕过服务插入 | 部分唯一索引存在；重复 PENDING 拒绝，已处理历史可重复 |
+
+真实环境为独立 Compose 项目 `libseat-consistency-fix-20261126`，PostgreSQL 数据目录使用 tmpfs，配套独立 Mailpit。应用显式关闭 Compose 自动管理与业务调度；不连接根开发库、分析库或 Airflow 元库。前端依赖使用 `pnpm install --offline --frozen-lockfile` 安装，未修改锁文件。
+
+覆盖的行为：
+
+- 桌面/移动端查询楼层 0、-1、1 及清空，核对真实请求参数和结果数量；组件测试还覆盖 short 两端及非整数、越界拒绝。
+- 页面筛选预约审计，真实请求使用 reservation 且 page=1，只显示该类型。
+- 未填写院系时创建、本人列表、管理员列表的 oldValue 均为 null，页面无 pageerror；候补创建/列表包含 floor、area。
+- 空串、空格、制表符/换行和 Unicode 空白更新均 A0400，回读原值不变；null、字段省略、正常局部更新以及有效值不裁剪正常。
+- 三轮各五次真实并发申请均一次成功、四次 A0400；不同字段可并存，批准/拒绝后可重提。集成测试另以五个独立连接/事务起跑，验证锁后刷新旧值和数据库兜底。
+
+初次受影响后端测试中，两项 UserServiceTest 因新增 EntityManager 未在 Mockito 测试对象中注入而失败；补齐测试夹具后，受影响集合及上述全量均通过。新增 E2E 文件的首次独立类型检查因 TypeScript 6 要求 --ignoreConfig 未执行，补齐命令后通过；未修改依赖或编译器配置。
+
+本轮报告和环境日志位于忽略目录 `data-platform/.artifacts/consistency-fix-20261126/`，Maven 报告仍在 backend/target/surefire-reports。测试结束停止本次 Java/Vite 进程并移除本次两个容器及网络；tmpfs 数据随容器移除，无持久测试卷。未执行历史数据迁移或改写归档报告。

@@ -25,6 +25,26 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class SeatServiceTest {
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", " ", "\t\r\n", "\u2003"})
+    void updateSeat_rejectsBlankNumberWithoutChangingSeat(String blank) {
+        var req = new UpdateSeatRequest(); req.setSeatNo(blank);
+        assertThatThrownBy(() -> seatService.updateSeat(seatId, req))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PARAM_INVALID);
+        assertThat(seat.getSeatNo()).isEqualTo("3F-001");
+        verifyNoInteractions(seatRepository);
+    }
+
+    @Test
+    void updateSeat_nullNumberAllowsPartialUpdate() {
+        when(seatRepository.findById(seatId)).thenReturn(Optional.of(seat));
+        var req = new UpdateSeatRequest(); req.setSeatNo(null); req.setFloor((short) 0);
+        var result = seatService.updateSeat(seatId, req);
+        assertThat(result.seatNo()).isEqualTo("3F-001");
+        assertThat(result.floor()).isZero();
+    }
+
     @Mock SeatRepository seatRepository;
     @Mock com.libseat.repository.ReservationRepository reservations;
     @Mock com.libseat.repository.WaitlistRepository waitlists;

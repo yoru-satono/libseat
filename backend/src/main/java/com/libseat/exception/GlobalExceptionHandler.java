@@ -65,7 +65,14 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
     public Result<?> handleIntegrity(org.springframework.dao.DataIntegrityViolationException e) {
-        if (e.getMostSpecificCause().getMessage().contains("seat_no")) return Result.fail(ErrorCode.SEAT_NO_DUPLICATE);
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
+                    && "uq_user_change_requests_pending".equals(violation.getConstraintName())) {
+                return Result.fail(ErrorCode.PARAM_INVALID, "该字段已有待审核申请");
+            }
+        }
+        String message = e.getMostSpecificCause().getMessage();
+        if (message != null && message.contains("seat_no")) return Result.fail(ErrorCode.SEAT_NO_DUPLICATE);
         return Result.fail(ErrorCode.PARAM_INVALID, "数据重复或仍被其他记录引用，无法完成操作");
     }
     @ExceptionHandler({java.time.DateTimeException.class, IllegalArgumentException.class, org.springframework.web.HttpRequestMethodNotSupportedException.class,

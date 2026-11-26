@@ -72,9 +72,17 @@ async function fetchSeats() {
     loading.value = false
     return false
   }
+  // A cleared number input is an empty string at runtime; zero is a valid floor.
+  const floorValue: unknown = filter.floor
+  const floor = floorValue === '' || floorValue == null ? undefined : Number(floorValue)
+  if (floor !== undefined && (!Number.isInteger(floor) || floor < -32768 || floor > 32767)) {
+    filterError.value = '楼层须为 -32768–32767 范围内的整数'
+    loading.value = false
+    return false
+  }
   const params: SeatFilter = {
     availableOnly: filter.availableOnly, page: filter.page, pageSize: filter.pageSize,
-    libraryId: filter.libraryId, floor: filter.floor || undefined, area: filter.area,
+    libraryId: filter.libraryId, floor, area: filter.area,
     hasComputer: filter.hasComputer || undefined, hasPower: filter.hasPower || undefined, hasWindow: filter.hasWindow || undefined,
     date: filter.date || undefined, startTime: filter.startTime || undefined, endTime: filter.endTime || undefined,
   }

@@ -47,6 +47,9 @@ public class LibraryService {
 
     @Transactional
     public LibraryResponse updateLibrary(UUID id, UpdateLibraryRequest req) {
+        if (req.getName() != null && req.getName().isBlank()) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "图书馆名称不能为空白");
+        }
         Library lib = findLibrary(id);
         if (req.getName() != null && !req.getName().equals(lib.getName())) {
             if (libraryRepository.existsByName(req.getName())) {

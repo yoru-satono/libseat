@@ -1,5 +1,7 @@
 # 业务规则与状态流转
 
+2026-11-26 补充核对：同字段待审去重已由用户锁和部分唯一索引共同保障，验证见[测试指南](../guides/testing.md#2026-11-26-一致性修复验证)。
+
 文档核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。依据 ReservationService、WaitlistService、AuthService、UserService、AdminService、AccountPolicy 和 ReservationScheduler。字段与错误码见[接口契约](api.md)。
 
 ## 时间、规则和账号
@@ -103,7 +105,7 @@ JWT access 默认 2 小时、refresh 默认 7 天，刷新重新读取账号状�
 
 换邮箱先将目标写入 pendingEmail 和令牌 targetEmail，作废此前未用的换邮箱令牌，确认时要求目标仍与当前 pendingEmail 相同并检查唯一性。原邮箱在确认前保持生效。忘记密码请求无论邮箱存在与否均返回成功；重置密码消费令牌并更改密码，不解除账号状态。
 
-phone 直接修改；密码通过 oldPassword 验证后修改；userNo、realName、department 需提交审核。串行提交时拒绝同字段已有待审申请，长度上限分别 20、50、100；并发提交可绕过去重，见[已知问题 D02](known-issues.md#d02并发提交可绕过同字段待审申请去重)。审核只接受 APPROVED/REJECTED，对申请人和申请串行处理，已处理记录不能再次决定；批准时重新验证字段并写入用户，再写审计记录。
+phone 直接修改；密码通过 oldPassword 验证后修改；userNo、realName、department 需提交审核，长度上限分别 20、50、100。提交时先锁定并刷新申请人，再检查同字段 PENDING 和保存；部分唯一索引保证同用户同字段最多一条待审。重复提交返回 A0400，不同字段可分别申请，批准或拒绝后可重新提交。旧值从锁后用户读取，未填写院系时 oldValue 为 null。审核只接受 APPROVED/REJECTED，对申请人和申请串行处理，已处理记录不能再次决定；批准时重新验证字段并写入用户，再写审计记录。
 
 ## 调度、通知与审计
 

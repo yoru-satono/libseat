@@ -32,6 +32,8 @@ public class UserService extends com.libseat.common.BusinessTime {
     private final PasswordEncoder passwordEncoder;
     private final EmailTokenRepository emailTokenRepository;
     private final EmailService emailService;
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
 
     @Value("${app.email.token-expiry-hours:24}")
     private int tokenExpiryHours;
@@ -78,7 +80,10 @@ public class UserService extends com.libseat.common.BusinessTime {
 
     @Transactional
     public ChangeRequestResponse createChangeRequest(UUID userId, ChangeFieldRequest req) {
-        User user = findUser(userId);
+        // Share the reviewer lock order, and reload any entity already read by JWT authentication.
+        User user = userRepository.lockById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        entityManager.refresh(user);
 
         String fieldName = req.getFieldName();
         if (!fieldName.equals("userNo") && !fieldName.equals("realName") && !fieldName.equals("department")) {

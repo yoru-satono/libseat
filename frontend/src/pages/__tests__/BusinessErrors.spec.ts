@@ -3,11 +3,13 @@ import { flushPromises, mount } from '@vue/test-utils'
 import ReserveModal from '@/components/reservations/ReserveModal.vue'
 import SeatsPage from '@/pages/user/SeatsPage.vue'
 import SystemRulesPage from '@/pages/admin/SystemRulesPage.vue'
+import AuditLogsPage from '@/pages/admin/AuditLogsPage.vue'
 
 const mocks = vi.hoisted(() => ({
   seats: vi.fn(), create: vi.fn(), join: vi.fn(), libraries: vi.fn(),
   getRules: vi.fn(), getLibraryRules: vi.fn(), updateRules: vi.fn(), updateLibraryRules: vi.fn(), deleteLibraryRules: vi.fn(),
   success: vi.fn(), error: vi.fn(),
+  listAuditLogs: vi.fn(),
 }))
 vi.mock('@/api/seats', () => ({ seatsApi: { list: mocks.seats } }))
 vi.mock('@/api/reservations', () => ({ reservationsApi: { create: mocks.create } }))
@@ -17,6 +19,7 @@ vi.mock('@/api/admin/libraries', () => ({ adminLibrariesApi: { list: mocks.libra
 vi.mock('@/api/admin/system', () => ({ adminSystemApi: {
   getRules: mocks.getRules, getLibraryRules: mocks.getLibraryRules,
   updateRules: mocks.updateRules, updateLibraryRules: mocks.updateLibraryRules, deleteLibraryRules: mocks.deleteLibraryRules,
+  listAuditLogs: mocks.listAuditLogs,
 } }))
 vi.mock('vue-toastification', () => ({ useToast: () => ({ success: mocks.success, error: mocks.error }) }))
 vi.mock('@/layouts/UserLayout.vue', () => ({ default: { template: '<main><slot /></main>' } }))
@@ -56,6 +59,39 @@ describe('Business error regressions', () => {
     mocks.seats.mockResolvedValue(pageResult())
     mocks.libraries.mockResolvedValue(response([{ id: 'lib-A', name: 'A' }, { id: 'lib-B', name: 'B' }]))
     mocks.getRules.mockResolvedValue(response(rules(null, 15)))
+    mocks.listAuditLogs.mockResolvedValue(pageResult())
+  })
+
+  it.each([0, -1, 1, -32768, 32767])('preserves floor %s when querying seats', async floor => {
+    const wrapper = mount(SeatsPage); await flushPromises()
+    await wrapper.get('#desktop-filter-floor').setValue(String(floor))
+    await wrapper.findAll('button').find(button => button.text() === '查询')!.trigger('click')
+    await flushPromises()
+    expect(mocks.seats).toHaveBeenLastCalledWith(expect.objectContaining({ floor }))
+    await wrapper.get('#desktop-filter-floor').setValue('')
+    await wrapper.findAll('button').find(button => button.text() === '查询')!.trigger('click')
+    await flushPromises()
+    expect(mocks.seats).toHaveBeenLastCalledWith(expect.objectContaining({ floor: undefined }))
+    wrapper.unmount()
+  })
+
+  it.each(['1.5', '-32769', '32768'])('rejects invalid floor %s before requesting seats', async floor => {
+    const wrapper = mount(SeatsPage); await flushPromises()
+    await wrapper.get('#desktop-filter-floor').setValue(floor)
+    await wrapper.findAll('button').find(button => button.text() === '查询')!.trigger('click')
+    await flushPromises()
+    expect(mocks.seats).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[role="alert"]').text()).toContain('楼层须为')
+    wrapper.unmount()
+  })
+
+  it('queries reservation audit records from page one', async () => {
+    const wrapper = mount(AuditLogsPage); await flushPromises()
+    await wrapper.get('select').setValue('reservation')
+    await wrapper.findAll('button').find(button => button.text() === '查询')!.trigger('click')
+    await flushPromises()
+    expect(mocks.listAuditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ targetType: 'reservation', page: 1 }))
+    wrapper.unmount()
   })
 
   it('E04 ignores an old library response and saves the current library rules', async () => {

@@ -1,5 +1,7 @@
 # 后端架构
 
+2026-11-26 补充核对：资料修改申请的提交锁和数据库唯一索引已加入；下列 V1 基线标识保留。
+
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。业务写入与分析读取使用独立连接和权限。
 
 ## 请求与分层
@@ -47,7 +49,7 @@ Result 包含 code、message、data、timestamp，成功码 00000。过滤器鉴
 
 候补加入、取消和转换按用户→座位顺序；通知队列主要以座位锁串行，过期处理采用座位→候补记录。释放前 flush 预约或候补状态，随后在相同事务中计算下一位。ReservationService 与 WaitlistService 相互调用，其中到 ReservationService 的注入使用 `@Lazy` 解除依赖环。
 
-审批先锁申请人，再以 PESSIMISTIC_WRITE 刷新申请，锁后再次检查 PENDING；邮件令牌消费先锁用户、刷新用户和令牌、再次验证有效性。改邮箱也先锁用户。不要将这些保障推广到所有服务：管理员直接编辑用户、创建资料修改申请等入口没有同样的显式锁协议，待验证风险见[已知问题](../reference/known-issues.md)。
+资料修改申请提交先锁定并刷新用户，再检查同字段待审、读取旧值并保存；数据库 uq_user_change_requests_pending 部分唯一索引兜底，只有该索引冲突被映射为同字段待审 A0400。审批先锁申请人，再以 PESSIMISTIC_WRITE 刷新申请，锁后再次检查 PENDING；两条路径保持用户→申请的锁顺序。邮件令牌消费先锁用户、刷新用户和令牌、再次验证有效性，改邮箱也先锁用户。管理员直接编辑用户等其他入口没有同样的显式锁协议，不能推广这些保障。
 
 大多数业务 Service 声明只读事务，写方法单独标注 `@Transactional`；分析服务使用单独 TransactionTemplate，见下节。AuthService.login 使用 `noRollbackFor=BusinessException.class` 保留失败计数和锁定通知，且 UserRepository.findByUserNo 本身带 PESSIMISTIC_WRITE 锁，不能只看 Service 中有无 lockById 判断登录是否加锁。Notification 与审计通常在业务事务内写库。
 

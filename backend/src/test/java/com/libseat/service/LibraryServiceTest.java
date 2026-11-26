@@ -26,6 +26,26 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class LibraryServiceTest {
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", " ", "\t\r\n", "\u2003"})
+    void updateLibrary_rejectsBlankNameWithoutChangingLibrary(String blank) {
+        var req = new UpdateLibraryRequest(); req.setName(blank);
+        assertThatThrownBy(() -> libraryService.updateLibrary(libraryId, req))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PARAM_INVALID);
+        assertThat(library.getName()).isEqualTo("总馆");
+        verifyNoInteractions(libraryRepository);
+    }
+
+    @Test
+    void updateLibrary_nullNameAllowsPartialUpdate() {
+        when(libraryRepository.findById(libraryId)).thenReturn(Optional.of(library));
+        var req = new UpdateLibraryRequest(); req.setName(null); req.setAddress("新地址");
+        var result = libraryService.updateLibrary(libraryId, req);
+        assertThat(result.name()).isEqualTo("总馆");
+        assertThat(result.address()).isEqualTo("新地址");
+    }
+
     @Mock LibraryRepository libraryRepository;
     @Mock SeatRepository seatRepository;
     @Mock com.libseat.repository.SystemRulesRepository rules;
