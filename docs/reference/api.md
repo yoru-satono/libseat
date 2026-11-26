@@ -2,7 +2,7 @@
 
 2026-11-26 补充核对：更新空白校验、待审去重和响应空值约定；下列 V1 基线标识保留。实际修复验证见[测试指南](../guides/testing.md#2026-11-26-一致性修复验证)。
 
-核对日期：2026-11-26；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原 V1 为 9 个 Controller、60 个方法/路径组合（58 个业务接口、2 个分析接口）。AI0 增加1个控制器、6个接口，AI2 增加1个控制器、1个来源读取接口，AI3 增加1个控制器、4个确认操作接口，当前合计 **12 个控制器、71 个方法/路径组合**。本文件是当前接口入口；历史规范仅归档。
+核对日期：2026-11-26；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原 V1 为 9 个 Controller、60 个方法/路径组合（58 个业务接口、2 个分析接口）。AI0 增加1个控制器、6个接口，AI2 增加1个控制器、1个来源读取接口，AI3 增加1个控制器、4个确认操作接口，AI4 增加1个控制器、6个管理员接口，当前合计 **13 个控制器、77 个方法/路径组合**。本文件是当前接口入口；历史规范仅归档。
 
 导航：[约定与认证](#约定与认证) · [响应与错误](#响应与传输错误) · [查询和时间](#查询参数与时间格式) · [路由清单](#路由清单) · [请求结构](#请求结构) · [响应结构](#响应结构) · [枚举](#枚举) · [错误码](#错误码)
 
@@ -231,6 +231,38 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 已知操作状态（包括 FAILED/EXPIRED/CANCELLED）返回 **Result.code=00000 + AiActionView**，必须检查 data.status；只有 SUCCEEDED 表示写入成功。身份、无效参数等接口错误仍按常规 Result 错误返回。系统异常可能返回服务器/传输错误，业务事务回滚，不能据此推断执行成功；按同一 id GET 状态或重试确认，不自动创建新操作。
 
 确认不依赖模型或原聊天存活，按数据库锁串行执行，预约/通知和成功回执同事务提交。每用户每会话最多一个 PENDING；相同目标重复准备复用原 id 与有效期，不同目标替换旧项。停止模型不关闭已完整生成的卡片；显式删除会话会关闭该会话待确认项。详细流程和升级见 [AI3 使用说明](../guides/ai-actions.md)。
+
+### AI 管理员运营助手
+
+来源：[AiAnalyticsController](../../backend/src/main/java/com/libseat/ai/analytics/AiAnalyticsController.java)。所有路由要求当前数据库角色为 ADMIN，匿名 A0100、普通用户 A0301；同角色其他用户、跨用途会话与不存在的会话均 A0410。
+
+| 方法 | 路径 | 输入 | 成功 data 或事件 |
+| --- | --- | --- | --- |
+| GET | `/admin/ai/status` | 无 | `{enabled: boolean, analyticsEnabled: boolean}`，只报告配置开关，不证明连接健康 |
+| POST | `/admin/ai/conversations` | 无 | `AiConversation`，绑定 ANALYTICS 用途，actions 为空 |
+| GET | `/admin/ai/conversations/{id}` | UUID | 本人运营会话，包含成功文字、运营工具快照和知识来源 |
+| DELETE | `/admin/ai/conversations/{id}` | UUID | null，删除会话并停止生成 |
+| POST | `/admin/ai/conversations/{id}/messages` | `{message: string}`，非空白、最多2000字符 | SSE，沿用 start/delta/tool_result/knowledge_sources/done/error |
+| POST | `/admin/ai/conversations/{id}/cancel` | `{requestId: UUID}` | null，仅停止对应当前生成 |
+
+除 status 外沿用 AI 开关及会话预算。分析关闭仍可建立会话或解释口径，但数据工具返回 C0002；页面根据 analyticsEnabled 禁用发送。分析故障不返回伪造空数据，也不读取业务库汇总。运营入口与原 `/ai/conversations` 不交叉访问，不注册个人查询或预约准备工具。
+
+运营 `tool_result` 沿用 `{id, type, query, queriedAt, data}`；type 为 getAnalyticsFilters/queryMetrics/comparePeriods/getPublicationStatus。完整数据直接展示并随成功历史保存。模型的工具响应及后续历史副本去除冗长趋势和批次明细。运营文本先缓冲，取得工具结果时由后端按事实生成最终 delta 和历史文字；无结果的追问或知识解释使用模型文本。
+
+| 工具参数 | 字段 |
+| --- | --- |
+| getAnalyticsFilters | 可选 name、page（1–1000，默认1）；固定每页20馆 |
+| queryMetrics | 可选 dateFrom/dateTo、libraryId、floor、area、metric、groupBy、direction |
+| comparePeriods | 同上，另加可选 previousFrom/previousTo；两期须等长 |
+| getPublicationStatus | 可选 dateFrom/dateTo |
+
+日期两端同时省略时默认上海最近七个完整自然日；只给一端 A0400，每期1–366天。前期两端省略时取上一等长周期。floor 为 short 范围整数，area 为 QUIET/DISCUSSION/COMPUTER。metric 为 ROOT_RESERVATIONS（默认）/CHECKIN_RATE/NO_SHOW_RATE/USAGE_MINUTES/WAITLIST_CONVERSION_RATE，groupBy 为 TOTAL（默认）/LIBRARY，direction 为 DESC（默认）/ASC。工具拒绝额外参数与未知枚举；库中不存在的 libraryId 为 A0410。身份由服务端传入，不属于工具参数。
+
+queryMetrics/comparePeriods 的 data 包含 kind（METRICS/COMPARISON）、metric、groupBy、direction、filter（libraryId/libraryName/floor/area）、current、previous、comparable、comparisonReason、change、ranking、excludedLibraries、totalLibraries。getPublicationStatus 的 data 为 `{kind: "PUBLICATION", current}`。getAnalyticsFilters 返回 `{items: [{id,name}], total, page, pageSize, locations: [{libraryId,floor,area}]}`。
+
+每期 current/previous 包含 dateFrom/dateTo、publishedDays/publishedDates、missingDates、coverage（COMPLETE/PARTIAL/NONE）、quality（PASS/WARN/null）、asOfFrom/asOfTo 及 partitions。partitions 沿用分析接口的业务日期、模型/输入批次、截点与发布时间。指标查询另带 summary（复用 Metrics 或 null）和所选指标的 daily（businessDate、published、value、numerator、denominator）。previous 在非比较时为 null。
+
+change 为 `{delta, percentagePoints, relativeChange, reason}`，均为后端计算。比例的 percentagePoints 是百分点值，relativeChange 为小数比例；分母零则变化字段为空，前期零则仅相对变化为空。任一期未完整发布时 change=null、ranking=[]、comparable=false，已发布汇总仍保留。排名行含 rank、libraryId/libraryName、value、numerator/denominator、previousValue、change；最多10行，并列采用竞赛名次，按馆名/ID稳定排序，当前比例分母零不参与排名。空值与发布边界见 [AI4 指南](../guides/ai-analytics.md)。
 
 ## 请求结构
 

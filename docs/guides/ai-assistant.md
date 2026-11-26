@@ -4,6 +4,8 @@
 
 ## 启用
 
+AI4 的管理员运营助手使用独立入口 `/admin/ai`，读取已发布分析指标，见 [AI4 使用说明](ai-analytics.md)。个人会话不会注册运营工具。
+
 后端使用 Java 25、Spring Boot 4.0.6、Spring AI 2.0.3。采用 `spring-ai-deepseek` 和 `spring-ai-client-chat` 显式创建客户端，避免功能关闭时触发模型自动配置。2.1.0 依赖 Spring Framework 7.1，本阶段保留现有 Boot 的 7.0 依赖线。
 
 先按[首次启动](getting-started.md)准备业务数据库和应用。在启动后端的 PowerShell 终端设置：

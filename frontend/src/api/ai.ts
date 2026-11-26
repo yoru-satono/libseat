@@ -14,13 +14,13 @@ export type AiQueryResult = QuerySnapshot & (
 export interface KnowledgeSource { number: number; sourceId: string; sectionId: string; title: string; heading: string; version: string; excerpt: string; url: string; score: number }
 export interface KnowledgeEvidence { status: 'available' | 'empty' | 'unavailable'; indexVersion: string | null; sources: KnowledgeSource[] }
 export interface KnowledgeSection { sourceId: string; sectionId: string; title: string; heading: string; version: string; body: string }
-export interface AiMessage { role: 'user' | 'assistant'; content: string; results?: AiQueryResult[]; knowledge?: KnowledgeEvidence | null }
+export interface AiMessage<T = AiQueryResult> { role: 'user' | 'assistant'; content: string; results?: T[]; knowledge?: KnowledgeEvidence | null }
 export interface AiAction {
   id: string; conversationId: string; type: 'CREATE' | 'CANCEL'; status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED'
   target: { seat: Pick<Seat, 'id' | 'libraryId' | 'libraryName' | 'seatNo' | 'floor' | 'area' | 'hasPower' | 'hasComputer' | 'hasWindow'>; reservationId: string | null; date: string; startTime: string; endTime: string }
   createdAt: string; expiresAt: string; completedAt: string | null; result: Reservation | null; error: { code: string; message: string } | null
 }
-export interface AiConversation { id: string; expiresAt: string; messages: AiMessage[]; generating: boolean; actions?: AiAction[] }
+export interface AiConversation<T = AiQueryResult> { id: string; expiresAt: string; messages: AiMessage<T>[]; generating: boolean; actions?: AiAction[] }
 export interface AiEvent { event: string; data: Record<string, unknown> }
 
 export const aiApi = {
@@ -41,6 +41,7 @@ export async function readAiEvents(body: ReadableStream<Uint8Array>, onEvent: (e
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = '', event = '', data: string[] = [], done = false
+  let eventSize = 0
   function line(value: string) {
     if (!value) {
       if (data.length) {
@@ -49,20 +50,24 @@ export async function readAiEvents(body: ReadableStream<Uint8Array>, onEvent: (e
         onEvent({ event, data: payload })
         if (event === 'done') done = true
       }
-      event = ''; data = []
+      event = ''; data = []; eventSize = 0
     } else if (value.startsWith('event:')) event = value.slice(6).trim()
-    else if (value.startsWith('data:')) data.push(value.slice(5).replace(/^ /, ''))
+    else if (value.startsWith('data:')) {
+      eventSize += value.length
+      if (eventSize > 524288) throw new ApiError('C0002', '回答数据格式异常')
+      data.push(value.slice(5).replace(/^ /, ''))
+    }
   }
   try {
     while (!done) {
       const chunk = await reader.read()
       buffer += decoder.decode(chunk.value, { stream: !chunk.done })
-      if (buffer.length > 65536) throw new ApiError('C0002', '回答数据格式异常')
       let end: number
       while ((end = buffer.indexOf('\n')) >= 0 && !done) {
         line(buffer.slice(0, end).replace(/\r$/, ''))
         buffer = buffer.slice(end + 1)
       }
+      if (buffer.length > 524288) throw new ApiError('C0002', '回答数据格式异常')
       if (chunk.done) break
     }
     if (!done) throw new ApiError('C0002', '连接已中断，回答未完成，请重试')
@@ -72,7 +77,7 @@ export async function readAiEvents(body: ReadableStream<Uint8Array>, onEvent: (e
   }
 }
 
-export async function streamAiMessage(id: string, message: string, signal: AbortSignal, onEvent: (event: AiEvent) => void) {
+export async function streamAiMessage(id: string, message: string, signal: AbortSignal, onEvent: (event: AiEvent) => void, path: '/ai' | '/admin/ai' = '/ai') {
   const controller = new AbortController()
   const abort = () => controller.abort(signal.reason)
   signal.addEventListener('abort', abort, { once: true })
@@ -80,7 +85,7 @@ export async function streamAiMessage(id: string, message: string, signal: Abort
   const timer = setTimeout(() => controller.abort(new DOMException('回答超时，请重试', 'TimeoutError')), 70000)
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const response = await fetch(`${http.defaults.baseURL}/ai/conversations/${id}/messages`, {
+      const response = await fetch(`${http.defaults.baseURL}${path}/conversations/${id}/messages`, {
         method: 'POST', signal: controller.signal,
         headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json',
           Authorization: `Bearer ${localStorage.getItem('accessToken') || ''}` },

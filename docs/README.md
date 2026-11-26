@@ -12,6 +12,7 @@
 | 启用 AI 业务查询助手 | [AI 使用说明](guides/ai-assistant.md) |
 | 启用和维护规则知识库 | [AI2 使用说明](guides/ai-knowledge.md) |
 | 在 AI 助手中确认预约和取消、升级已有业务库 | [AI3 使用说明](guides/ai-actions.md) |
+| 管理员指标问答、周期比较、各馆排名 | [AI4 使用说明](guides/ai-analytics.md) |
 | 修改代码、联调接口 | [开发指南](guides/development.md)、[接口契约](reference/api.md) |
 | 理解预约、签退、续约与候补 | [业务规则](reference/business-rules.md) |
 | 理解后端事务和前端状态 | [后端架构](architecture/backend.md)、[前端架构](architecture/frontend.md) |

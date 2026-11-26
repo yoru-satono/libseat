@@ -32,7 +32,7 @@ flowchart LR
 | `common` | Result、ErrorCode、Pages、AccountPolicy、BusinessTime、BookingLocks |
 | `security` / `config` | JWT、权限、CORS、BCrypt、时钟和调度开关 |
 | `scheduler` | 分批发现到期对象并调用逐项事务处理 |
-| `ai` | AI0 聊天、AI1 业务工具、AI2 权限知识库与来源、AI3 确认操作；11 个 AI 接口，当前共 71 个 |
+| `ai` | AI0 聊天、AI1 业务工具、AI2 权限知识库、AI3 确认操作、AI4 运营助手；17 个 AI 接口，当前共 77 个 |
 
 源码统一位于 `backend/src/main/java/com/libseat`；数据库结构见[数据库参考](../reference/database.md)。
 
@@ -109,6 +109,14 @@ AI2 在工具循环外增加 KnowledgeAdvisor，每条用户消息只检索一�
 部分唯一索引保证同用户同会话最多一个 PENDING。准备新目标、主动关闭、删除对话或访问范围变化会关闭待确认项；过期以服务端 Clock 判定，无需后台清理调度。记录包含来源关联、目标、有效期、错误或结果，不复制完整聊天内容。历史列表投影过期/权限状态，独立读取和确认时落库；目前不自动清理操作历史。
 
 SSE 的 action_proposed 传递已完整持久化的操作卡，停止/失败的本轮聊天不撤销该卡。前端操作状态独立于模型生成，丢失确认响应后读取同一操作；终态不被延迟的 PENDING 事件覆盖。后端重启后可凭前端保存的最近操作 ID 恢复该条回执。会话本身仍是内存状态。接口和手动迁移见 [AI3 使用说明](../guides/ai-actions.md)。
+
+## AI4 管理员运营助手
+
+AiAnalyticsController 提供 `/v1/admin/ai`，会话用途 PERSONAL/ANALYTICS 在创建时绑定，不由消息参数变更。入口、原聊天入口和服务检查用途，不能交叉读写；运营模式仅注册四个白名单分析工具，个人模式不包含它们。运营工具复用 AnalyticsService.readSnapshot，独立只读 REPEATABLE READ、10秒超时，每次比较把两期及逐馆数据放在一个事务内。指标公式复用 AnalyticsService.metrics；差值、百分点、相对变化和稳定并列排名由程序计算。
+
+AiAnalyticsAccess 用业务 JdbcTemplate 直接查询当前账号角色与登录限制，避免实体缓存延迟；工具执行前后和每个输出块交付前均检查。生成期间发现降权会取消并移除该用户运营会话。没有跨业务库与分析库的长事务，不在模型网络等待时持有分析快照；分析故障不回退业务库。
+
+完整趋势和发布证据通过既有 tool_result 事件与成功历史保存；模型使用的响应和历史副本移除每日点、批次列表及冗长缺失日期，只保留摘要和比较事实。运营模型文本先缓冲，取得工具结果时由 AiAnalyticsAnswer 根据事实生成最终数值说明再发送 delta，成功历史也保存这份说明，防止模型改写分母、排除原因或时区；无工具结果的追问和口径解释仍使用模型文本。前端 SSE 单事件上限为524288个JavaScript字符，逐事件计量；不再把同一网络包的多事件总长度当作单事件大小。现有 PERSONAL 请求构造器、聊天数据和 API 保持兼容。配置、比较边界和操作说明见 [AI4 指南](../guides/ai-analytics.md)。
 
 ## 验证入口
 

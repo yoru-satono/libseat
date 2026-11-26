@@ -29,7 +29,7 @@ public class AnalyticsService {
         this.source = source; this.manager = manager;
     }
 
-    private Map<String,Object> read(Function<JdbcTemplate,Map<String,Object>> action) {
+    public Map<String,Object> readSnapshot(Function<JdbcTemplate,Map<String,Object>> action) {
         DataSource data = source.getIfAvailable();
         PlatformTransactionManager tx = manager.getIfAvailable();
         if (data == null || tx == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "运营分析尚未启用");
@@ -60,7 +60,7 @@ public class AnalyticsService {
     }
 
     public Map<String,Object> filters() {
-        return read(jdbc -> {
+        return readSnapshot(jdbc -> {
             Map<String,Object> result = new LinkedHashMap<>();
             result.put("libraries", jdbc.queryForList("select distinct l.library_id as id,l.name from dim.library l join ads.library_dashboard d using(library_id) order by l.name,l.library_id"));
             result.put("locations", jdbc.queryForList("select distinct library_id as \"libraryId\",floor,area from dws.library_day order by library_id,floor,area"));
@@ -77,7 +77,7 @@ public class AnalyticsService {
 
     public Map<String,Object> dashboard(LocalDate from, LocalDate to, UUID library, Integer floor, String area) {
         validate(from,to,floor,area);
-        return read(jdbc -> {
+        return readSnapshot(jdbc -> {
             if (library != null && jdbc.queryForObject("select count(*) from dim.library where library_id=?",Long.class,library) == 0)
                 throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,"图书馆不存在于分析数据中");
             List<Object> args = new ArrayList<>(List.of(from,to));

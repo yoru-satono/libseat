@@ -1,0 +1,169 @@
+package com.libseat.ai.analytics;
+
+import com.libseat.common.ErrorCode;
+import com.libseat.exception.BusinessException;
+import com.libseat.service.AnalyticsService;
+import java.math.*;
+import java.time.*;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+/** Bounded facts only. Every compound answer is calculated inside one warehouse snapshot. */
+@Service @RequiredArgsConstructor
+public class AiAnalyticsTools {
+    public enum Metric {
+        ROOT_RESERVATIONS("rootReservationCount",null,null), CHECKIN_RATE("checkinRate","checkinNumerator","checkinDenominator"),
+        NO_SHOW_RATE("noShowRate","noShowNumerator","noShowDenominator"), USAGE_MINUTES("usageMinutes",null,null),
+        WAITLIST_CONVERSION_RATE("waitlistConversionRate","waitlistNumerator","waitlistDenominator");
+        public final String key,numerator,denominator;
+        Metric(String key,String numerator,String denominator){this.key=key;this.numerator=numerator;this.denominator=denominator;}
+    }
+    public enum Group { TOTAL, LIBRARY }
+    public enum Direction { ASC, DESC }
+    public record Filters(String name,Integer page) {}
+    public record Query(LocalDate dateFrom,LocalDate dateTo,UUID libraryId,Integer floor,String area,Metric metric,Group groupBy,Direction direction) {}
+    public record Comparison(LocalDate dateFrom,LocalDate dateTo,LocalDate previousFrom,LocalDate previousTo,
+            UUID libraryId,Integer floor,String area,Metric metric,Group groupBy,Direction direction) {}
+    public record Publication(LocalDate dateFrom,LocalDate dateTo) {}
+    private static final String[] COUNTS={"root_reservation_count","checked_root_count","no_show_root_count","active_root_count",
+        "cancelled_root_count","usage_seconds","converted_waitlist_count","expired_waitlist_count","pending_waitlist_count"};
+    private final AnalyticsService analytics;
+    private final AiAnalyticsAccess access;
+    private final Clock clock;
+    private record Range(LocalDate from,LocalDate to) {}
+    private record Where(String sql,List<Object> args) {}
+
+    public Map<String,Object> filters(UUID owner,Filters q) {
+        return authorized(owner,() -> analytics.readSnapshot(jdbc -> {
+            int page=q.page()==null?1:q.page(); require(page>=1 && page<=1000,"页码须在1到1000之间");
+            String name=q.name()==null?"":q.name().strip().toLowerCase(Locale.ROOT);
+            var all=jdbc.queryForList("select library_id as id,name from dim.library order by name,library_id").stream()
+                    .filter(row -> row.get("name").toString().toLowerCase(Locale.ROOT).contains(name)).toList();
+            var items=all.stream().skip((page-1L)*20).limit(20).toList();
+            var locations=new ArrayList<Map<String,Object>>();
+            for(var item:items) locations.addAll(jdbc.queryForList("select distinct library_id as \"libraryId\",floor,area from dws.library_day where library_id=? order by floor,area",item.get("id")));
+            return map("items",items,"total",all.size(),"page",page,"pageSize",20,"locations",locations);
+        }));
+    }
+    public Map<String,Object> query(UUID owner,Query q) {
+        var range=range(q.dateFrom(),q.dateTo()); validate(range,q.libraryId(),q.floor(),q.area());
+        return authorized(owner,() -> analytics.readSnapshot(jdbc -> result(jdbc,range,null,q.libraryId(),q.floor(),q.area(),
+                metric(q.metric()),q.groupBy()==null?Group.TOTAL:q.groupBy(),q.direction()==null?Direction.DESC:q.direction())));
+    }
+    public Map<String,Object> compare(UUID owner,Comparison q) {
+        var current=range(q.dateFrom(),q.dateTo()); validate(current,q.libraryId(),q.floor(),q.area());
+        long days=ChronoUnit.DAYS.between(current.from(),current.to())+1;
+        var previous=q.previousFrom()==null && q.previousTo()==null ? new Range(current.from().minusDays(days),current.from().minusDays(1)) : range(q.previousFrom(),q.previousTo());
+        validate(previous,q.libraryId(),q.floor(),q.area());
+        require(ChronoUnit.DAYS.between(previous.from(),previous.to())+1==days,"比较须使用等长周期，请调整日期");
+        return authorized(owner,() -> analytics.readSnapshot(jdbc -> result(jdbc,current,previous,q.libraryId(),q.floor(),q.area(),
+                metric(q.metric()),q.groupBy()==null?Group.TOTAL:q.groupBy(),q.direction()==null?Direction.DESC:q.direction())));
+    }
+    public Map<String,Object> publication(UUID owner,Publication q) {
+        var range=range(q.dateFrom(),q.dateTo()); validate(range,null,null,null);
+        return authorized(owner,() -> analytics.readSnapshot(jdbc -> map("kind","PUBLICATION","current",publication(jdbc,range))));
+    }
+    private Map<String,Object> result(JdbcTemplate jdbc,Range current,Range previous,UUID library,Integer floor,String area,Metric metric,Group group,Direction direction) {
+        if(library!=null && jdbc.queryForObject("select count(*) from dim.library where library_id=?",Long.class,library)==0)
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,"图书馆不存在于分析数据中");
+        var a=period(jdbc,current,library,floor,area,metric); var b=previous==null?null:period(jdbc,previous,library,floor,area,metric);
+        boolean complete="COMPLETE".equals(a.get("coverage")) && (b==null || "COMPLETE".equals(b.get("coverage")));
+        var ranking=new ArrayList<Map<String,Object>>(); int excluded=0,total=0;
+        if(group==Group.LIBRARY && complete) {
+            var libraries=jdbc.queryForList("select library_id as id,name from dim.library"+(library==null?"":" where library_id=?"),library==null?new Object[]{}:new Object[]{library});
+            var values=aggregate(jdbc,current,library,floor,area,"library_id");
+            var old=previous==null?List.<Map<String,Object>>of():aggregate(jdbc,previous,library,floor,area,"library_id");
+            Map<String,Map<String,Object>> byId=new HashMap<>(),oldById=new HashMap<>();
+            values.forEach(row -> byId.put(row.get("library_id").toString(),AnalyticsService.metrics(row)));
+            old.forEach(row -> oldById.put(row.get("library_id").toString(),AnalyticsService.metrics(row)));
+            total=libraries.size();
+            for(var l:libraries) {
+                var value=byId.getOrDefault(l.get("id").toString(),AnalyticsService.metrics(Map.of()));
+                var baseline=previous==null?null:oldById.getOrDefault(l.get("id").toString(),AnalyticsService.metrics(Map.of()));
+                if(value.get(metric.key)==null){excluded++;continue;}
+                ranking.add(map("libraryId",l.get("id"),"libraryName",l.get("name"),"value",value.get(metric.key),
+                        "numerator",metric.numerator==null?null:value.get(metric.numerator),"denominator",metric.denominator==null?null:value.get(metric.denominator),
+                        "previousValue",baseline==null?null:baseline.get(metric.key),"change",baseline==null?null:change(value,baseline,metric)));
+            }
+            Comparator<Map<String,Object>> comparator=Comparator.comparing(row -> decimal(row.get("value")));
+            if(direction==Direction.DESC) comparator=comparator.reversed();
+            ranking.sort(comparator.thenComparing(row -> row.get("libraryName").toString()).thenComparing(row -> row.get("libraryId").toString()));
+            BigDecimal last=null; int rank=0;
+            for(int i=0;i<ranking.size();i++){var value=decimal(ranking.get(i).get("value"));if(last==null || value.compareTo(last)!=0)rank=i+1;ranking.get(i).put("rank",rank);last=value;}
+        }
+        var summary=cast(a.get("summary")); var baseline=b==null?null:cast(b.get("summary"));
+        return map("kind",previous==null?"METRICS":"COMPARISON","metric",metric.name(),"groupBy",group.name(),"direction",direction.name(),
+                "filter",map("libraryId",library,"libraryName",library==null?null:jdbc.queryForObject("select name from dim.library where library_id=?",String.class,library),"floor",floor,"area",area),"current",a,"previous",b,"comparable",complete,
+                "comparisonReason",complete?null:"所选日期未完整发布，暂不计算差值或排名", "change",previous!=null && complete?change(summary,baseline,metric):null,
+                "ranking",ranking.stream().limit(10).toList(),"excludedLibraries",excluded,"totalLibraries",total);
+    }
+    private Map<String,Object> period(JdbcTemplate jdbc,Range range,UUID library,Integer floor,String area,Metric metric) {
+        var result=publication(jdbc,range); var rows=aggregate(jdbc,range,library,floor,area,"business_date");
+        var published=new HashSet<>((List<String>)result.get("publishedDates")); var byDate=new HashMap<String,Map<String,Object>>();
+        var total=new HashMap<String,Object>(); for(String c:COUNTS)total.put(c,0L);
+        for(var row:rows) if(published.contains(row.get("business_date").toString())) {
+            byDate.put(row.get("business_date").toString(),row);
+            for(String c:COUNTS)total.put(c,((Number)total.get(c)).longValue()+((Number)row.get(c)).longValue());
+        }
+        var daily=new ArrayList<Map<String,Object>>();
+        for(LocalDate day=range.from();!day.isAfter(range.to());day=day.plusDays(1)){
+            boolean present=published.contains(day.toString());var m=AnalyticsService.metrics(byDate.getOrDefault(day.toString(),Map.of()));
+            daily.add(map("businessDate",day.toString(),"published",present,"value",present?m.get(metric.key):null,
+                    "numerator",present && metric.numerator!=null?m.get(metric.numerator):null,"denominator",present && metric.denominator!=null?m.get(metric.denominator):null));
+        }
+        result.put("summary",published.isEmpty()?null:AnalyticsService.metrics(total));result.put("daily",daily); return result;
+    }
+    private Map<String,Object> publication(JdbcTemplate jdbc,Range range) {
+        var partitions=jdbc.queryForList("select business_date as \"businessDate\",run_id as \"modelRunId\",input_run_id as \"inputRunId\",as_of as \"asOf\",quality_status as quality,generated_at as \"generatedAt\" from meta.analytics_partitions where business_date between ? and ? order by business_date",range.from(),range.to());
+        var present=partitions.stream().map(p -> p.get("businessDate").toString()).toList();var missing=new ArrayList<String>();
+        for(LocalDate day=range.from();!day.isAfter(range.to());day=day.plusDays(1))if(!present.contains(day.toString()))missing.add(day.toString());
+        var cutoffs=partitions.stream().map(p -> ((java.sql.Timestamp)p.get("asOf")).toInstant().toString()).sorted().toList();
+        return map("dateFrom",range.from().toString(),"dateTo",range.to().toString(),"publishedDates",present,"publishedDays",present.size(),
+                "asOfFrom",cutoffs.isEmpty()?null:cutoffs.getFirst(),"asOfTo",cutoffs.isEmpty()?null:cutoffs.getLast(),
+                "missingDates",missing,"partitions",partitions,"coverage",present.isEmpty()?"NONE":missing.isEmpty()?"COMPLETE":"PARTIAL",
+                "quality",present.isEmpty()?null:partitions.stream().anyMatch(p -> "WARN".equals(p.get("quality")))?"WARN":"PASS");
+    }
+    private List<Map<String,Object>> aggregate(JdbcTemplate jdbc,Range range,UUID library,Integer floor,String area,String group) {
+        var where=where(range,library,floor,area);var fields=new StringJoiner(",");
+        for(String c:COUNTS)fields.add("coalesce(sum("+c+"),0)::bigint as "+c);
+        return jdbc.queryForList("select "+group+","+fields+" from dws.library_day"+where.sql()+" group by "+group,where.args().toArray());
+    }
+    private Where where(Range range,UUID library,Integer floor,String area){
+        var sql=new StringBuilder(" where business_date between ? and ?");var args=new ArrayList<Object>(List.of(range.from(),range.to()));
+        if(library!=null){sql.append(" and library_id=?");args.add(library);}if(floor!=null){sql.append(" and floor=?");args.add(floor);}if(area!=null){sql.append(" and area=?");args.add(area);}return new Where(sql.toString(),args);
+    }
+    public static Map<String,Object> change(Map<String,Object> current,Map<String,Object> previous,Metric metric){
+        var a=current==null?null:current.get(metric.key);var b=previous==null?null:previous.get(metric.key);
+        if(a==null || b==null)return map("delta",null,"percentagePoints",null,"relativeChange",null,"reason","比例分母为零，暂无可判定数据");
+        var delta=decimal(a).subtract(decimal(b));var base=decimal(b);
+        return map("delta",delta,"percentagePoints",metric.numerator==null?null:delta.multiply(BigDecimal.valueOf(100)),
+                "relativeChange",base.signum()==0?null:delta.divide(base,8,RoundingMode.HALF_UP),"reason",base.signum()==0?"前期为零，无法计算相对变化":null);
+    }
+    private Map<String,Object> authorized(UUID owner,Supplier<Map<String,Object>> work){access.requireAdmin(owner);var result=work.get();access.requireAdmin(owner);return result;}
+    private Range range(LocalDate from,LocalDate to){
+        if(from==null && to==null){var today=LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai")));return new Range(today.minusDays(7),today.minusDays(1));}
+        require(from!=null && to!=null,"请同时提供起止日期");return new Range(from,to);
+    }
+    private static void validate(Range range,UUID library,Integer floor,String area){AnalyticsService.validate(range.from(),range.to(),floor,area);}
+    private static Metric metric(Metric metric){return metric==null?Metric.ROOT_RESERVATIONS:metric;}
+    private static BigDecimal decimal(Object value){return new BigDecimal(value.toString());}
+    @SuppressWarnings("unchecked") private static Map<String,Object> cast(Object value){return (Map<String,Object>)value;}
+    private static void require(boolean valid,String message){if(!valid)throw new BusinessException(ErrorCode.PARAM_INVALID,message);}
+    private static Map<String,Object> map(Object... values){var result=new LinkedHashMap<String,Object>();for(int i=0;i<values.length;i+=2)result.put(values[i].toString(),values[i+1]);return result;}
+    /** Keep full evidence in UI/history, but don't spend model context on hundreds of batch IDs. */
+    public static Object forModel(Object value){
+        var json=new tools.jackson.databind.ObjectMapper();var tree=json.valueToTree(value);
+        compact(tree);return tree;
+    }
+    private static void compact(tools.jackson.databind.JsonNode node){
+        if(node instanceof tools.jackson.databind.node.ObjectNode object){
+            object.remove(List.of("daily","partitions","publishedDates"));
+            var missing=object.get("missingDates");if(missing!=null && missing.isArray() && missing.size()>31){object.put("missingDateCount",missing.size());var days=object.putArray("missingDates");for(int i=0;i<31;i++)days.add(missing.get(i));}
+            object.propertyStream().forEach(e -> compact(e.getValue()));
+        } else if(node.isArray())node.forEach(AiAnalyticsTools::compact);
+    }
+}

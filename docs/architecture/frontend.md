@@ -68,6 +68,10 @@ SystemRulesPage 将读取作用域、请求序号和 loadedScope 绑定。过时
 
 AiQueryCard 展示真实工具快照，成功查询可发出准备预约/取消事件；AiActionCard 独立展示数据库确认项、5分钟倒计时与终态回执。action_proposed 到达后即保存，不依赖聊天 done；模型停止不会关闭完整卡片。确认与生成使用独立请求，确认响应丢失后 GET 同一操作编号，终态不会被延迟 PENDING 事件覆盖。刷新先恢复会话动作历史，再回读最近操作；会话丢失时仍可恢复该条回执。只有 status=SUCCEEDED 显示业务成功，Result.code=00000 本身不足以判断。详细流程见 [AI3 说明](../guides/ai-actions.md)。
 
+## AI4 管理员运营页面
+
+`/admin/ai` 位于 AdminLayout 下，侧栏“AI 运营助手”与现有运营分析并列。它使用独立 adminAiApi、会话存储键和只读结果类型，复用原 SSE 解析、令牌刷新与知识来源组件；个人 `/ai` 的存储和预约动作不共享。AiAnalyticsCard 直接展示后端摘要、分子分母、比较、排名和证据，浏览器仅进行数值格式化与趋势坐标换算。缺失日期和空分母分别显示；分析未启用时禁用发送并保留原分析页入口。详见 [AI4 指南](../guides/ai-analytics.md)。
+
 ## 构建与测试
 
 Vite 的 `@` 指向 src，开发代理 `/api` 到 VITE_API_PROXY_TARGET，默认 localhost:8080；M3 演示设为 localhost:18081，并以 VITE_DISABLE_DEVTOOLS=true 关闭调试浮层。生产镜像构建后由 Nginx 提供 dist，history 路由回退 index.html，API 由同域 `/api/` 代理到 backend 服务。这两个 Vite 配置不改变生产 Nginx；VITE_API_BASE_URL 是构建期变量。

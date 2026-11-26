@@ -4,6 +4,37 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年11月26日 AI4 运营助手验收
+
+在 `feature/spring-ai-assistant` 增加独立管理员运营会话、四个白名单分析工具、同快照周期比较与排名、结构化结果卡，以及基于工具事实生成的数值说明。环境沿用 Java25、Boot4.0.6、Spring AI2.0.3、PostgreSQL17、pnpm11.16.0、Playwright1.59.1；模型默认 deepseek-flash。没有新增常驻容器、外部密钥或数据库迁移。
+
+| 范围 | 实际命令或方式 | 结果 |
+| --- | --- | --- |
+| 后端最终全量 | backend 中 `mvn -o -q test '-Dspring.profiles.active=prod'`，清除付费/本地验收开关及进程密钥 | 417项，411通过，6项显式开启的验收默认跳过，0失败/错误 |
+| 固定指标样例 | AiAnalyticsIntegrationTest 内25条问题/参数/手算黄金值 | 三种范围各五项指标，另五项比较与五项排名；属于确定性服务验收，不代表25题自然语言理解准确率 |
+| 分析库与一致性 | 真实独立 PostgreSQL、SELECT-only账号 | 加权分母、百分点与相对变化、缺失发布日期、发布空事实、空分母、零基数、并列名次、日期/楼层边界、质量告警及并发发布快照通过；写权限实际拒绝 |
+| 权限与事实说明 | AiAnalyticsToolsTest、AiAnalyticsHttpIntegrationTest | 普通用户、匿名、跨用户、跨用途、注入身份/SQL及未知枚举拒绝；生成中降权停止交付并清除会话；模型错误数值不进入响应和成功历史 |
+| 最长结果 | 两个366天周期，732条真实发布记录 | 完整证据小于524288字符事件上限，模型副本移除趋势/批次后小于10000字符 |
+| 前端 | `pnpm exec vitest run`；`pnpm run build` | 148项通过，类型检查与构建通过；新增E2E文件单独tsc检查通过 |
+| 浏览器最终 | `pnpm exec playwright test e2e/ai0.spec.ts e2e/ai1.spec.ts e2e/ai2.spec.ts e2e/ai3.spec.ts e2e/ai4.spec.ts --workers=1 --retries=0` | 17项通过，无重试；1440/768/390px，运营比较、排名、发布证据、缺失日期及刷新恢复通过，截图复核无横向溢出/浏览器异常 |
+| 知识同步与召回 | `scripts/ai-knowledge.ps1 sync`；LIBSEAT_LOCAL_KNOWLEDGE_TEST=true 执行 KnowledgeOllamaEvaluationTest | 更新2章、复用30章，共32章；40题命中39题（97.5%），10条权限/无答案探针通过 |
+| 真实DeepSeek | LIBSEAT_LIVE_AI4_TEST=true 执行 AiLiveAnalyticsIntegrationTest | 最终1通过，四轮真实登录/HTTP SSE/DeepSeek/Ollama/pgvector及只读合成分析库，无模型/工具替身 |
+
+最终真实模型验收完成于2026-11-26 22:51（Asia/Shanghai），实际交互如下。响应的数字说明由后端按照本轮工具结果生成；模型负责理解需求、选择工具、追问及无数据查询结果时的口径解释。
+
+| 问题 | 已核对事实 | 耗时 | 输入/输出Token |
+| --- | --- | --- | --- |
+| 11月3–4日全部馆五项指标 | 根预约24、签到率83.33%、爽约率16.67%、使用70分钟、候补转化率50% | 3575ms | 7445/301 |
+| 甲馆两期爽约率比较 | 50% 对10%，变化40个百分点，相对变化400% | 3077ms | 13166/293 |
+| 各馆爽约率排名及前期变化 | 甲馆首位，空分母排除1馆，不误称缺少发布 | 2951ms | 10960/308 |
+| 含11月5日未发布的比较 | comparable=false，汇总保留，差值与排名为空 | 2670ms | 12815/357 |
+
+输入合计44386、输出1259 Token；这是四轮用户交互，不能据此推断内部模型请求次数。确认8条成功历史、合成管理员清理及隔离数据库关闭。普通回归不会调用收费模型；重跑需可用密钥、已同步本地知识服务，在backend设置 `$env:LIBSEAT_LIVE_AI4_TEST='true'` 后运行 `mvn -o -q test '-Dtest=AiLiveAnalyticsIntegrationTest' '-Dspring.profiles.active=prod'`，结束后移除开关。
+
+初次开发检查曾出现测试辅助方法同名与可空Integer拆箱导致的夹具错误，已修正；真实模型初次缺失日期问题选择先查发布而不调用比较，是允许的正确路径，验收已接受该路径。另发现自由模型说明会误读空分母排除及UTC时区，改为事实生成数值说明并加入HTTP反例测试，最终重新验收。首次浏览器并行运行出现旧AI1桌面发送按钮等待超时；后续AI1单独三项与最终全部17项均在无重试条件下通过。
+
+产物位于忽略的 backend/target/ai4-*.log、ai4-final-summary.json、ai4-final-reports、ai4-live-evidence.json、ai4-live-reports、ai4-retrieval-evidence.json 及 frontend/test-results。浏览器使用接口模拟，不能代替真实模型验收。未对日常业务库、既有分析库或Airflow元库写入，也未启动/重跑整套M3持久演示；部署仍复用已有分析环境，见 [AI4 指南](ai-analytics.md)。
+
 ## 2026年11月26日 AI3 确认操作验收
 
 在 `feature/spring-ai-assistant` 实现本人预约/取消的待确认操作、独立确认接口、数据库回执和前端操作卡。环境沿用本页 AI2 的 Java 25、Boot 4.0.6、Spring AI 2.0.3、PostgreSQL 17、pnpm 11.16.0 和 Playwright 1.59.1。无新增外部密钥或常驻容器；测试业务库均为隔离的 Testcontainers PostgreSQL。

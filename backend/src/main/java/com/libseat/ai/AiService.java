@@ -35,6 +35,18 @@ public class AiService {
     private final ObjectProvider<AiGateway> gateways;
     private final MeterRegistry meters;
     private final ObjectProvider<AiActionService> actions;
+    private final ObjectProvider<com.libseat.ai.analytics.AiAnalyticsAccess> analyticsAccess;
+
+    public void authorizeAnalytics(UUID owner) {
+        try { analyticsAccess.getObject().requireAdmin(owner); }
+        catch(BusinessException denied){conversations.invalidateAnalytics(owner);throw denied;}
+    }
+    public AiConversations.View createAnalytics(User user){requireEnabled();authorizeAnalytics(user.getId());return conversations.create(user.getId(),UserRole.ADMIN,AiConversations.Purpose.ANALYTICS);}
+    public AiConversations.View getAnalytics(User user,UUID id){checkAnalytics(user,id);return conversations.get(user.getId(),id);}
+    public void deleteAnalytics(User user,UUID id){checkAnalytics(user,id);conversations.delete(user.getId(),id);}
+    public void cancelAnalytics(User user,UUID id,UUID request){checkAnalytics(user,id);conversations.cancel(user.getId(),id,request);}
+    public SseEmitter streamAnalytics(User user,UUID id,String message){checkAnalytics(user,id);return stream(user.getId(),id,message,UserRole.ADMIN);}
+    private void checkAnalytics(User user,UUID id){requireEnabled();authorizeAnalytics(user.getId());conversations.checkPurpose(user.getId(),id,AiConversations.Purpose.ANALYTICS);}
 
     public boolean enabled() { return properties.isActive(); }
     public AiConversations.View create(User user) { requireEnabled(); return conversations.create(user.getId(), user.getRole()); }
@@ -48,15 +60,16 @@ public class AiService {
     public SseEmitter stream(User user, UUID id, String message) { checkAudience(user, id); return stream(user.getId(), id, message, user.getRole()); }
     private void checkAudience(User user, UUID id) {
         requireEnabled();
+        conversations.checkPurpose(user.getId(),id,AiConversations.Purpose.PERSONAL);
         try { conversations.checkAudience(user.getId(), id, user.getRole()); }
         catch (AiConversations.AudienceChangedException invalid) {
             var service=actions.getIfAvailable(); if(service!=null) service.closeConversation(user.getId(),id); throw invalid;
         }
     }
     public AiConversations.View create(UUID owner) { requireEnabled(); return conversations.create(owner); }
-    public AiConversations.View get(UUID owner, UUID id) { requireEnabled(); return conversations.get(owner, id); }
+    public AiConversations.View get(UUID owner, UUID id) { requireEnabled();conversations.checkPurpose(owner,id,AiConversations.Purpose.PERSONAL); return conversations.get(owner, id); }
     public void delete(UUID owner, UUID id) {
-        requireEnabled(); conversations.delete(owner,id);
+        requireEnabled(); conversations.checkPurpose(owner,id,AiConversations.Purpose.PERSONAL);conversations.delete(owner,id);
         var service=actions.getIfAvailable(); if(service!=null) service.closeConversation(owner,id);
     }
     public void cancel(UUID owner, UUID id, UUID requestId) { requireEnabled(); conversations.cancel(owner, id, requestId); }
@@ -66,6 +79,7 @@ public class AiService {
     }
 
     public SseEmitter stream(UUID owner, UUID id, String message) {
+        conversations.checkPurpose(owner,id,AiConversations.Purpose.PERSONAL);
         return stream(owner, id, message, UserRole.STUDENT);
     }
     private SseEmitter stream(UUID owner, UUID id, String message, UserRole role) {
@@ -73,6 +87,7 @@ public class AiService {
         var gateway = gateways.getIfAvailable();
         if (gateway == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE);
         var lease = conversations.begin(owner, id, message);
+        boolean analytics=lease.purpose()==AiConversations.Purpose.ANALYTICS;
         var emitter = new SseEmitter(properties.getTimeout().plusSeconds(5).toMillis());
         var finished = new AtomicBoolean();
         var answer = new StringBuilder();
@@ -94,7 +109,7 @@ public class AiService {
         long deadlineNanos = started + properties.getTimeout().toNanos();
         var subscription = Flux.defer(() -> lease.isClosed() ? Flux.<AiGateway.Chunk>empty() : gateway.stream(
                         new AiGateway.Request(owner, lease.prompt(), () -> !lease.isClosed() && System.nanoTime() < deadlineNanos, role,
-                                id,lease.requestId(),actions.getIfAvailable()==null?java.util.List.of():actions.getObject().history(owner,role,id))))
+                                id,lease.requestId(),analytics || actions.getIfAvailable()==null?java.util.List.of():actions.getObject().history(owner,role,id),lease.purpose())))
                 .subscribeOn(Schedulers.boundedElastic())
                 .doOnSubscribe(ignored -> send(emitter, "start", Map.of("requestId", requestId, "conversationId", id)))
                 .timeout(Mono.delay(properties.getTimeout()), ignored -> Mono.delay(
@@ -116,6 +131,7 @@ public class AiService {
                     }
                 }).subscribe(chunk -> {
                     if (lease.isClosed()) return;
+                    if(analytics) authorizeAnalytics(owner);
                     if(chunk.action()!=null) send(emitter,"action_proposed",chunk.action());
                     if (chunk.knowledge() != null) {
                         knowledge.set(chunk.knowledge());
@@ -132,7 +148,7 @@ public class AiService {
                     if (!chunk.text().isEmpty()) {
                         if (answer.length() + chunk.text().length() > 20000) throw new IllegalStateException("Response too long");
                         answer.append(chunk.text());
-                        send(emitter, "delta", Map.of("text", chunk.text()));
+                        if(!analytics) send(emitter, "delta", Map.of("text", chunk.text()));
                     }
                 }, error -> {
                     outcome.set(error instanceof TimeoutException ? "timeout" : "failed");
@@ -143,6 +159,12 @@ public class AiService {
                     }
                     lease.cancel();
                 }, () -> {
+                    if(analytics){try{authorizeAnalytics(owner);}catch(BusinessException denied){lease.cancel();return;}}
+                    if(analytics){
+                        var verified=com.libseat.ai.analytics.AiAnalyticsAnswer.render(results);
+                        if(verified!=null){answer.setLength(0);answer.append(verified);}
+                        if(!answer.isEmpty())send(emitter,"delta",Map.of("text",answer.toString()));
+                    }
                     if (answer.isEmpty()) {
                         outcome.set("failed");
                         try { send(emitter, "error", Map.of("code", "C0002", "message", "AI 未返回回答，请重试")); }

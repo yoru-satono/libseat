@@ -19,6 +19,7 @@ import reactor.core.Disposables;
 /** Atomic ownership, capacity and history management for this single-instance AI0. */
 @Component
 public class AiConversations {
+    public enum Purpose { PERSONAL, ANALYTICS }
     public static final class AudienceChangedException extends BusinessException {
         public AudienceChangedException() { super(ErrorCode.RESOURCE_NOT_FOUND, "知识访问范围已变化，请新建对话"); }
     }
@@ -31,10 +32,11 @@ public class AiConversations {
         final UUID id = UUID.randomUUID();
         final UUID owner;
         final boolean administrator;
+        final Purpose purpose;
         final List<AiGateway.Turn> turns = new ArrayList<>();
         Instant touched;
         Lease active;
-        Conversation(UUID owner, Instant touched, UserRole role) { this.owner = owner; this.touched = touched; this.administrator = role == UserRole.ADMIN; }
+        Conversation(UUID owner, Instant touched, UserRole role,Purpose purpose) { this.owner = owner; this.touched = touched; this.administrator = role == UserRole.ADMIN;this.purpose=purpose; }
     }
 
     public final class Lease {
@@ -56,6 +58,7 @@ public class AiConversations {
         public List<AiGateway.Turn> prompt() { return prompt; }
         public UUID id() { return conversation.id; }
         public UUID requestId() { return requestId; }
+        public Purpose purpose() { return conversation.purpose; }
         public boolean isClosed() { return closed.get(); }
         public void subscribe(Disposable disposable) { subscription.update(disposable); }
         public void onCancel(Runnable callback) {
@@ -84,17 +87,27 @@ public class AiConversations {
         return create(owner, UserRole.STUDENT);
     }
     public synchronized View create(UUID owner, UserRole role) {
+        return create(owner,role,Purpose.PERSONAL);
+    }
+    public synchronized View create(UUID owner,UserRole role,Purpose purpose) {
         expire();
         if (conversations.size() >= properties.getMaxSessions()
                 || conversations.values().stream().filter(c -> c.owner.equals(owner)).count() >= properties.getMaxSessionsPerUser()) {
             throw unavailable("会话数量已达上限，请先删除旧会话");
         }
-        var conversation = new Conversation(owner, clock.instant(), role);
+        var conversation = new Conversation(owner, clock.instant(), role,purpose);
         conversations.put(conversation.id, conversation);
         return view(conversation);
     }
 
     public synchronized View get(UUID owner, UUID id) { return view(owned(owner, id)); }
+    public synchronized void checkPurpose(UUID owner,UUID id,Purpose purpose) {
+        if(owned(owner,id).purpose!=purpose) throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+    public synchronized void invalidateAnalytics(UUID owner) {
+        var ids=conversations.values().stream().filter(c -> c.owner.equals(owner) && c.purpose==Purpose.ANALYTICS).map(c -> c.id).toList();
+        for(var id:ids){var c=conversations.remove(id);if(c.active!=null)c.active.cancel();}
+    }
 
     public synchronized void checkAudience(UUID owner, UUID id, UserRole role) {
         var conversation = owned(owner, id);

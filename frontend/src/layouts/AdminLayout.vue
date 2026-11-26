@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { RouterLink, useRouter, useRoute } from 'vue-router'
 import {
   HomeIcon,
+  ChatBubbleLeftRightIcon,
   UsersIcon,
   CalendarDaysIcon,
   DocumentCheckIcon,
@@ -31,6 +32,7 @@ async function logout() {
 const navItems = [
   { to: '/admin', label: '仪表盘', icon: HomeIcon },
   { to: '/admin/analytics', label: '运营分析', icon: CalendarDaysIcon },
+  { to: '/admin/ai', label: 'AI 运营助手', icon: ChatBubbleLeftRightIcon },
   { to: '/admin/users', label: '用户管理', icon: UsersIcon },
   { to: '/admin/reservations', label: '预约管理', icon: CalendarDaysIcon },
   { to: '/admin/change-requests', label: '信息修改申请', icon: DocumentCheckIcon },

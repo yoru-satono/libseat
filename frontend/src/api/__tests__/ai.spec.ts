@@ -17,6 +17,16 @@ function response(text: string, type = 'text/event-stream') {
 const completed = 'event:delta\ndata:{"text":"你好"}\n\nevent:done\ndata:{"usageKnown":false}\n\n'
 
 describe('AI 流传输', () => {
+  it('支持完整年度运营证据和同包多事件，按单事件限制容量', async () => {
+    const events: unknown[] = []
+    const result = { partitions: 'x'.repeat(180000) }
+    await readAiEvents(stream(`event:tool_result\ndata:${JSON.stringify(result)}\n\nevent:done\ndata:{}\n\n`), event => events.push(event))
+    expect(events).toHaveLength(2)
+  })
+  it('拒绝超过单事件上限的证据和未结束行', async () => {
+    for (const text of [`data:${'x'.repeat(524289)}`, `data:${'x'.repeat(524289)}\n\n`])
+      await expect(readAiEvents(stream(text), () => {})).rejects.toMatchObject({ code: 'C0002' })
+  })
   beforeEach(() => {
     localStorage.clear()
     Object.defineProperty(window, 'location', { value: { href: '' }, writable: true })

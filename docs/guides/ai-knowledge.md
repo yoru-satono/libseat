@@ -1,6 +1,6 @@
 # AI2 规则知识库
 
-更新日期：2026-11-26。DeepSeek 负责对话，本地 Ollama `bge-m3:567m` 负责嵌入，独立 pgvector PostgreSQL 保存知识索引。仍只需要一个外部 API Key：DEEPSEEK_API_KEY。本阶段解释操作规则和指标口径，不代执行预约，也不查询实时运营指标。
+更新日期：2026-11-26。DeepSeek 负责对话，本地 Ollama `bge-m3:567m` 负责嵌入，独立 pgvector PostgreSQL 保存知识索引。仍只需要一个外部 API Key：DEEPSEEK_API_KEY。知识库解释操作规则和指标口径；实际预约执行由 [AI3 确认接口](ai-actions.md)完成，已发布运营指标由 [AI4 只读工具](ai-analytics.md)查询，向量检索本身不读写业务数据。
 
 ## 本地启动
 

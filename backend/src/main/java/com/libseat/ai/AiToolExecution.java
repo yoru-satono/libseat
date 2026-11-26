@@ -3,6 +3,7 @@ package com.libseat.ai;
 import com.libseat.common.ErrorCode;
 import com.libseat.exception.BusinessException;
 import com.libseat.ai.action.*;
+import com.libseat.ai.analytics.AiAnalyticsTools;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.*;
 import java.util.*;
@@ -55,6 +56,14 @@ final class AiToolExecution {
             callback("listMyReservations", "查询当前登录者本人预约；可按status、dateFrom/dateTo筛选，每页10条。动作布尔值由业务服务计算。", AiQueryTools.ReservationsQuery.class, Set.of(), q -> tools.listMyReservations(owner(), q)),
             callback("getMyReservation", "按真实预约编号查询本人预约详情及当前可用动作，不允许查询他人预约。", AiQueryTools.ReservationQuery.class, Set.of("reservationId"), q -> tools.getMyReservation(owner(), q)),
             callback("listMyWaitlists", "查询当前登录者本人候补，按status筛选，每页10条；展示通知时段及到期时间，不能加入或取消候补。", AiQueryTools.WaitlistsQuery.class, Set.of(), q -> tools.listMyWaitlists(owner(), q)));
+    }
+    List<ToolCallback> analyticsCallbacks(AiAnalyticsTools tools) {
+        if(request.purpose()!=AiConversations.Purpose.ANALYTICS || request.userRole()!=com.libseat.entity.UserRole.ADMIN) return List.of();
+        return List.of(
+            callback("getAnalyticsFilters","按馆名片段查分析库真实图书馆ID及可用楼层区域，多匹配须追问。page从1开始。",AiAnalyticsTools.Filters.class,Set.of(),q -> tools.filters(owner(),q)),
+            callback("queryMetrics","查询离线五项运营指标与所选metric每日趋势。日期YYYY-MM-DD，同时不填默认最近7个完整自然日。metric: ROOT_RESERVATIONS/CHECKIN_RATE/NO_SHOW_RATE/USAGE_MINUTES/WAITLIST_CONVERSION_RATE。groupBy TOTAL或LIBRARY，后者按所选指标排名前10。direction ASC或DESC。缺发布日期不排名。",AiAnalyticsTools.Query.class,Set.of(),q -> tools.query(owner(),q)),
+            callback("comparePeriods","在同一数据快照比较等长周期并计算差值。dateFrom/dateTo当前期，previousFrom/previousTo前期；前期均不填默认上一等长周期。相同馆/楼层/区域筛选。groupBy LIBRARY同时给各馆排名及其两期变化，勿分两次查询后自己比较。任一期未完整发布禁止差值或排名。metric枚举同queryMetrics。",AiAnalyticsTools.Comparison.class,Set.of(),q -> tools.compare(owner(),q)),
+            callback("getPublicationStatus","查日期范围每日发布、缺失日期、质量及数据截点。日期均不填默认最近7个完整自然日；不启动采集或发布。",AiAnalyticsTools.Publication.class,Set.of(),q -> tools.publication(owner(),q)));
     }
     List<ToolCallback> callbacks(AiQueryTools tools,AiActionService actions,Consumer<AiActionView> proposed) {
         this.proposed=proposed;
@@ -119,7 +128,7 @@ final class AiToolExecution {
                     references.put(result.id(),result);
                     results.accept(result);
                     outcome = "success";
-                    return json.writeValueAsString(result);
+                    return json.writeValueAsString(request.purpose()==AiConversations.Purpose.ANALYTICS ? AiAnalyticsTools.forModel(result) : result);
                 } catch (BusinessException error) {
                     outcome = "rejected";
                     return json.writeValueAsString(Map.of("code", error.getErrorCode().getCode(), "message",

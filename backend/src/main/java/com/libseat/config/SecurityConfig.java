@@ -46,7 +46,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Only the already-authenticated AI SSE request may resume asynchronously.
                 .requestMatchers(request -> request.getDispatcherType() == jakarta.servlet.DispatcherType.ASYNC
-                        && request.getServletPath().startsWith("/v1/ai/")).permitAll()
+                        && (request.getServletPath().startsWith("/v1/ai/") || request.getServletPath().startsWith("/v1/admin/ai/"))).permitAll()
                 // 认证接口：完全公开
                 .requestMatchers(
                         "/v1/auth/register",

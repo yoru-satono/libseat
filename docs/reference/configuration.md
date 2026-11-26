@@ -56,6 +56,8 @@ AI0 只需配置 `DEEPSEEK_API_KEY`：未指定或留空 `AI_ENABLED` 时，按�
 
 ## 分析连接与数据平台配置
 
+AI4 `/admin/ai` 复用本节分析连接及原 `DEEPSEEK_API_KEY`，没有新增外部密钥或数据源配置。入口、缺失发布策略和已有 M3 环境用法见 [AI4 使用说明](../guides/ai-analytics.md)。
+
 | 环境变量 | 默认值 | 生效规则 |
 | --- | --- | --- |
 | `ANALYTICS_ENABLED` | `false` | 为 true 才创建独立分析连接池和事务管理器；不替换业务 JPA 数据源 |
