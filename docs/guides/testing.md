@@ -4,6 +4,20 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年11月26日 服务商解耦重构验证
+
+在 `feature/spring-ai-assistant` 分支拆分通用 SpringAiGateway 与 DeepSeekModelConfiguration，保留 AiGateway、现有接口和单密钥启动方式。Boot 4.0.6、Spring AI 2.0.3 未升级，本轮未引入第二家 SDK。模型/地址默认值集中在 DeepSeek 配置，验收证据改为读取实际 ChatModel 选项。
+
+| 范围 | 实际命令或方式 | 结果 |
+| --- | --- | --- |
+| 通用与原生单元 | backend 中 `mvn -o -q test '-Dtest=SpringAiGatewayTest,AiConfigTest,DeepSeekGatewayTest'` | 18 通过；受控 ChatModel 替换、消息顺序、文本与用量、异常传递、取消、默认值和自定义覆盖均正常 |
+| 后端全量 | 清除测试进程中的密钥和联网开关后，`mvn -o -q test '-Dspring.profiles.active=prod'` | 291 项中 290 通过，0 失败/错误，真实模型用例按设计跳过 1 项 |
+| 真实 DeepSeek | 显式开启 LIBSEAT_LIVE_AI_TEST，`mvn -o -q test '-Dtest=AiLiveDeepSeekIntegrationTest' '-Dspring.profiles.active=prod'` | 1 通过、0 跳过；仅两次真实模型请求，合成账号与独立 PostgreSQL |
+
+2026-11-26 18:10（Asia/Shanghai）的真实模型结果：请求模型为 deepseek-flash，第一轮 HTTP 流耗时 1042ms，输入 94 / 输出 3 Token；第二轮 764ms，输入 116 / 输出 7 Token，正确回忆第一轮随机标记。共 4 条历史消息，匿名/跨用户拒绝、用量返回和数据清理正常。此次单次观测不代表延迟 SLA。
+
+全量汇总及日志位于忽略的 `backend/target/ai-provider-full-summary.json`、`ai-provider-all-tests.log`，真实调用证据与成功报告位于 `backend/target/ai-provider-refactor/`。模型密钥不写入这些证据。本轮没有前端或数据库结构变更，未重复运行浏览器测试；本次开始时 Docker Linux 引擎尚未就绪，确认恢复后运行了全部仓储与流程集成检查。
+
 ## 2026年11月26日 真实 DeepSeek 验收
 
 2026-11-26 16:26（Asia/Shanghai），在 AI0 基线 `9176c31` 上增加显式开启的 `AiLiveDeepSeekIntegrationTest`，使用真实 Spring AI 2.0.3 DeepSeek 客户端，没有模型替身。密钥从 Windows 用户环境变量读取到测试进程，不写入源码、命令行、配置文件或证据。

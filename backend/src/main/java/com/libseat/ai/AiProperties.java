@@ -6,7 +6,6 @@ import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.AssertTrue;
 
 @Getter
@@ -16,8 +15,8 @@ import jakarta.validation.constraints.AssertTrue;
 public class AiProperties {
     private Boolean enabled;
     private String apiKey = "";
-    @NotBlank private String baseUrl = "https://api.deepseek.com";
-    @NotBlank private String model = "deepseek-flash";
+    private String baseUrl = "";
+    private String model = "";
     @Min(1) private int maxOutputTokens = 1024;
     private Duration timeout = Duration.ofSeconds(60);
     private Duration sessionTtl = Duration.ofMinutes(30);

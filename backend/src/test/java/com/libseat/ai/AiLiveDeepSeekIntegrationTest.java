@@ -23,6 +23,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
@@ -46,6 +47,7 @@ class AiLiveDeepSeekIntegrationTest {
     @Autowired PasswordEncoder passwords;
     @Autowired AiService service;
     @Autowired AiProperties properties;
+    @Autowired ChatModel model;
     @Autowired ObjectMapper json;
     final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
@@ -81,7 +83,7 @@ class AiLiveDeepSeekIntegrationTest {
             assertTrue(first.usage().path("usageKnown").asBoolean(), "Provider token usage must reach done");
             assertTrue(second.usage().path("usageKnown").asBoolean(), "Provider token usage must reach done");
 
-            evidence.put("model", properties.getModel());
+            evidence.put("model", model.getOptions().getModel());
             evidence.put("provider", properties.getBaseUrl());
             evidence.put("rounds", 2);
             evidence.put("first", Map.of("reply", first.text(), "deltaCount", first.deltaCount(),

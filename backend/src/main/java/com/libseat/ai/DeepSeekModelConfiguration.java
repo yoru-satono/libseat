@@ -1,0 +1,34 @@
+package com.libseat.ai;
+
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.deepseek.DeepSeekChatModel;
+import org.springframework.ai.deepseek.DeepSeekChatOptions;
+import org.springframework.ai.deepseek.api.DeepSeekApi;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.retry.RetryPolicy;
+import org.springframework.core.retry.RetryTemplate;
+import org.springframework.util.StringUtils;
+
+/** The only production configuration that knows DeepSeek's SDK and defaults. */
+@Configuration(proxyBeanMethods = false)
+@Conditional(AiConfig.Enabled.class)
+public class DeepSeekModelConfiguration {
+    private static final String DEFAULT_BASE_URL = "https://api.deepseek.com";
+    private static final String DEFAULT_MODEL = "deepseek-flash";
+
+    @Bean
+    ChatModel aiChatModel(AiProperties properties) {
+        if (properties.getApiKey().isBlank()) {
+            throw new IllegalStateException("AI_ENABLED=true requires DEEPSEEK_API_KEY");
+        }
+        String baseUrl = StringUtils.hasText(properties.getBaseUrl()) ? properties.getBaseUrl() : DEFAULT_BASE_URL;
+        String model = StringUtils.hasText(properties.getModel()) ? properties.getModel() : DEFAULT_MODEL;
+        var api = DeepSeekApi.builder().baseUrl(baseUrl).apiKey(properties.getApiKey()).build();
+        return DeepSeekChatModel.builder().deepSeekApi(api)
+                .options(DeepSeekChatOptions.builder().model(model)
+                        .disableThinking().maxTokens(properties.getMaxOutputTokens()).build())
+                .retryTemplate(new RetryTemplate(RetryPolicy.withMaxRetries(0))).build();
+    }
+}

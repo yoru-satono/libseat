@@ -39,6 +39,8 @@ mvn spring-boot:run
 
 ## 传输与错误
 
+通用 `SpringAiGateway` 负责消息与响应转换，`AiConfig` 提供系统提示词，`DeepSeekModelConfiguration` 负责 DeepSeek 的模型创建和专属选项。当前仍只提供 DeepSeek；未来添加服务商时复用通用网关，另行增加模型配置及选择机制，本轮没有新增服务商开关。
+
 普通 AI 请求继续使用现有 Axios 和 Result 约定。聊天通过带 Bearer 的 fetch POST 读取 SSE；Axios 和 fetch 共用令牌刷新 Promise。仅流开始前的 A0201 可刷新并重发一次，已开始的流不会自动重发。
 
 SSE 事件为 `start`、`delta`、`done`、`error`。只有 `done` 表示成功，连接关闭不能替代成功事件。预检失败仍为 HTTP 200 Result JSON，流开始后的失败为 `error` 事件。完整字段见[接口契约](../reference/api.md#ai-基础聊天)。
@@ -51,7 +53,7 @@ Micrometer 记录 `libseat.ai.requests`、`libseat.ai.duration`、`libseat.ai.to
 
 ```powershell
 # backend
-mvn test '-Dtest=AiConversationsTest,AiConfigTest,DeepSeekGatewayTest,AiHttpIntegrationTest,AiDisabledIsolationTest'
+mvn test '-Dtest=AiConversationsTest,AiConfigTest,SpringAiGatewayTest,DeepSeekGatewayTest,AiHttpIntegrationTest,AiDisabledIsolationTest'
 
 # frontend
 pnpm exec vitest run

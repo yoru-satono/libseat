@@ -82,7 +82,11 @@ Spring 默认 Open EntityManager in View 仍启用，部分 DTO 映射会读取 
 
 ## AI0 基础聊天
 
-Spring AI 2.0.3 显式模型客户端沿用现有 Boot 4.0.6。配置默认关闭，开启时才要求密钥。生成不持有业务数据库事务；内存会话绑定认证用户，只保存成功的完整轮次，过期清理在会话操作时进行。
+Spring AI 2.0.3 显式模型客户端沿用现有 Boot 4.0.6。只配置 DEEPSEEK_API_KEY 即可启用，无密钥时关闭。生成不持有业务数据库事务；内存会话绑定认证用户，只保存成功的完整轮次，过期清理在会话操作时进行。
+
+业务层只依赖 `AiGateway`。`SpringAiGateway` 接收通用 `ChatClient`，统一转换消息、流式文本和用量；`AiConfig` 负责系统提示词、通用网关和指标装配。`DeepSeekModelConfiguration` 单独创建 Spring AI `ChatModel`，封装 DeepSeek SDK、模型/地址默认值、关闭推理和禁用自动重试等专属设置。通用层不引用 DeepSeek SDK，缺失用量归一为 0，保留现有 done 的 usageKnown 语义。
+
+本轮只有一个真实服务商实现，不增加 AI_PROVIDER、动态切换或自动降级。以后增加服务商时，补充对应的 ChatModel 配置并明确选择方式，复用通用网关。当前接口、SSE 事件、会话规则和前端无需改变。
 
 SSE 支持总超时、客户端断连及显式取消。停止携带 requestId，旧取消不会终止新生成。仅 AI 路径的 ASYNC 继续派发放行，初始 REQUEST 仍经 JWT。前端仅在流开始前处理令牌刷新，流中断不自动重试。配置、指标和验证见 [AI0 使用说明](../guides/ai-assistant.md)。
 

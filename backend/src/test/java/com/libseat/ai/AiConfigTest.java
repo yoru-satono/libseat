@@ -4,11 +4,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Map;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 class AiConfigTest {
-    final ApplicationContextRunner context = new ApplicationContextRunner().withUserConfiguration(AiConfig.class);
+    final ApplicationContextRunner context = new ApplicationContextRunner()
+            .withUserConfiguration(AiConfig.class, DeepSeekModelConfiguration.class);
 
     @Test void disabledNeedsNoKeyOrProvider() {
         context.run(app -> { assertThat(app).hasNotFailed(); assertThat(app).doesNotHaveBean(AiGateway.class); });
@@ -58,7 +60,24 @@ class AiConfigTest {
                 .withInitializer(new ConfigDataApplicationContextInitializer()).run(app -> {
                     assertThat(app).hasNotFailed().hasSingleBean(AiGateway.class);
                     assertThat(app.getBean(AiProperties.class).isActive()).isTrue();
-                    assertThat(app.getBean(AiProperties.class).getModel()).isEqualTo("deepseek-flash");
+                    assertThat(app.getBean(ChatModel.class).getOptions().getModel()).isEqualTo("deepseek-flash");
                 });
+    }
+
+    @Test void explicitModelAndOutputLimitOverrideProviderDefaults() {
+        context.withPropertyValues("ai.api-key=fixture-key", "ai.model=custom-model", "ai.max-output-tokens=64")
+                .run(app -> {
+                    assertThat(app).hasNotFailed();
+                    var options = app.getBean(ChatModel.class).getOptions();
+                    assertThat(options.getModel()).isEqualTo("custom-model");
+                    assertThat(options.getMaxTokens()).isEqualTo(64);
+                });
+    }
+
+    @Test void emptyConnectionSettingsUseProviderDefaults() {
+        context.withPropertyValues("ai.api-key=fixture-key", "ai.model=", "ai.base-url=").run(app -> {
+            assertThat(app).hasNotFailed().hasSingleBean(ChatModel.class).hasSingleBean(AiGateway.class);
+            assertThat(app.getBean(ChatModel.class).getOptions().getModel()).isEqualTo("deepseek-flash");
+        });
     }
 }

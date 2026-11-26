@@ -61,6 +61,6 @@ class DeepSeekGatewayTest {
     private AiGateway gateway(HttpServer server) {
         var properties = new AiProperties(); properties.setApiKey("fixture-key");
         properties.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
-        return new AiConfig().deepSeekGateway(properties);
+        return new AiConfig().aiGateway(new DeepSeekModelConfiguration().aiChatModel(properties));
     }
 }
