@@ -12,7 +12,7 @@
 
 命令启动 docker-compose.ai.yml 的两个独立服务，首次拉取约1.2GB模型，再编译并同步知识。模型和索引保存在 Docker 数据卷，后续不会重复下载完整模型。不启动业务后端、不需要 DeepSeek 密钥，也不触碰业务库或分析库。随后按 [AI 助手说明](ai-assistant.md)启动本机后端和前端，访问 /ai。
 
-Ollama 默认 localhost:11434，知识库为 localhost:55432/libseat_knowledge，均只绑定主机回环地址，默认不用GPU。项目名 libseat-ai 与业务 Compose 分开。停止保留数据：
+Ollama 容器名为 libseat-ollama，默认 localhost:11434；知识库容器名为 libseat-pgvector，地址 localhost:55432/libseat_knowledge。两者均只绑定主机回环地址，默认不用GPU。项目名 libseat-ai 与业务 Compose 分开。停止保留数据：
 
 ```powershell
 ./scripts/ai-knowledge.ps1 status

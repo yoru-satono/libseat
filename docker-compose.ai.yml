@@ -2,6 +2,7 @@ name: libseat-ai
 services:
   vectors:
     image: pgvector/pgvector:pg17
+    container_name: libseat-pgvector
     restart: "no"
     environment:
       POSTGRES_DB: libseat_knowledge
@@ -19,6 +20,7 @@ services:
       retries: 30
   ollama:
     image: ollama/ollama:0.13.0
+    container_name: libseat-ollama
     restart: "no"
     ports: ["127.0.0.1:11434:11434"]
     volumes: ["ollama_models:/root/.ollama"]
