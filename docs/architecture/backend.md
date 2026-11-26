@@ -32,7 +32,7 @@ flowchart LR
 | `common` | Result、ErrorCode、Pages、AccountPolicy、BusinessTime、BookingLocks |
 | `security` / `config` | JWT、权限、CORS、BCrypt、时钟和调度开关 |
 | `scheduler` | 分批发现到期对象并调用逐项事务处理 |
-| `ai` | AI0 配置、控制器、内存会话、生成生命周期与 DeepSeek 适配；另增 6 个接口，当前共 66 个 |
+| `ai` | AI0 聊天基础、AI1 只读业务工具与查询快照、生成生命周期和模型适配；6 个 AI 接口，当前共 66 个 |
 
 源码统一位于 `backend/src/main/java/com/libseat`；数据库结构见[数据库参考](../reference/database.md)。
 
@@ -80,15 +80,19 @@ Spring 默认 Open EntityManager in View 仍启用，部分 DTO 映射会读取 
 
 开发 profile 可自动启动 Compose，但[首次启动指南](../guides/getting-started.md)采用手动基础设施加显式禁用自动管理。镜像采用 Maven/JDK 25 构建、Temurin 25 JRE 运行，运行用户为 libseat。配置与部署限制见[配置参考](../reference/configuration.md)、[部署指南](../guides/deployment.md)。
 
-## AI0 基础聊天
+## AI0 聊天与 AI1 业务查询
 
 Spring AI 2.0.3 显式模型客户端沿用现有 Boot 4.0.6。只配置 DEEPSEEK_API_KEY 即可启用，无密钥时关闭。生成不持有业务数据库事务；内存会话绑定认证用户，只保存成功的完整轮次，过期清理在会话操作时进行。
 
 业务层只依赖 `AiGateway`。`SpringAiGateway` 接收通用 `ChatClient`，统一转换消息、流式文本和用量；`AiConfig` 负责系统提示词、通用网关和指标装配。`DeepSeekModelConfiguration` 单独创建 Spring AI `ChatModel`，封装 DeepSeek SDK、模型/地址默认值、关闭推理和禁用自动重试等专属设置。通用层不引用 DeepSeek SDK，缺失用量归一为 0，保留现有 done 的 usageKnown 语义。
 
-本轮只有一个真实服务商实现，不增加 AI_PROVIDER、动态切换或自动降级。以后增加服务商时，补充对应的 ChatModel 配置并明确选择方式，复用通用网关。当前接口、SSE 事件、会话规则和前端无需改变。
+目前只有一个真实服务商实现，不增加 AI_PROVIDER、动态切换或自动降级。以后增加服务商时，补充支持 Spring AI ToolCallingChatOptions 的 ChatModel 配置并明确选择方式，复用通用网关和业务工具。
 
-SSE 支持总超时、客户端断连及显式取消。停止携带 requestId，旧取消不会终止新生成。仅 AI 路径的 ASYNC 继续派发放行，初始 REQUEST 仍经 JWT。前端仅在流开始前处理令牌刷新，流中断不自动重试。配置、指标和验证见 [AI0 使用说明](../guides/ai-assistant.md)。
+AI1 的 AiGateway.Request 携带服务端用户 ID、成功历史与生成有效性检查。SpringAiGateway 使用 ToolCallingAdvisor 执行六个只读工具，AiToolExecution 每轮独立持有可信上下文、参数白名单、模型和工具调用预算；身份不会进入模型工具参数。AiQueryTools 以短只读事务调用原业务服务，馆级规则复用 ReservationService 的全局回退；生成和模型请求本身不持有数据库事务。
+
+工具执行成功后产生统一 AiQueryResult，直接通过 tool_result 事件展示卡片；完整成功的文字与快照共同保存，刷新后可恢复。历史快照加入后续提示仅用于指代理解，提示词要求重新查询当前状态。模型与工具的调用次数、耗时另记指标，成功用量累计各轮。
+
+SSE 支持总超时、客户端断连及显式取消。停止携带 requestId，旧取消不会终止新生成。仅 AI 路径的 ASYNC 继续派发放行，初始 REQUEST 仍经 JWT。前端仅在流开始前处理令牌刷新，流中断不自动重试。配置、指标和验证见 [AI 助手使用说明](../guides/ai-assistant.md)。
 
 ## 验证入口
 

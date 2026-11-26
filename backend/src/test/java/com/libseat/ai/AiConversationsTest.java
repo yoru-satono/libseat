@@ -14,6 +14,17 @@ import reactor.core.Disposables;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AiConversationsTest {
+    @Test void successfulSnapshotsAreRestoredAndCancelledSnapshotsAreNotSaved() {
+        var owner = UUID.randomUUID();
+        var id = store.create(owner).id();
+        var result = new AiQueryResult(UUID.randomUUID(), "listLibraries", java.util.Map.of(),
+                java.time.OffsetDateTime.now(), java.util.Map.of("total", 0));
+        store.begin(owner, id, "查馆").complete("没有匹配", java.util.List.of(result));
+        assertEquals(java.util.List.of(result), store.get(owner, id).messages().getLast().results());
+        var cancelled = store.begin(owner, id, "再查"); cancelled.cancel();
+        assertFalse(cancelled.complete("晚到的回答", java.util.List.of(result)));
+        assertEquals(2, store.get(owner, id).messages().size());
+    }
     final AiProperties properties = new AiProperties();
     final UUID owner = UUID.randomUUID();
     final AiConversations store = new AiConversations(properties, Clock.systemUTC());

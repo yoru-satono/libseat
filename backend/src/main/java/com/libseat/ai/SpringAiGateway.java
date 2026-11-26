@@ -1,28 +1,70 @@
 package com.libseat.ai;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import reactor.core.publisher.Flux;
+import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
+import org.springframework.ai.chat.client.advisor.api.StreamAdvisor;
+import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
+import org.springframework.ai.chat.client.ChatClientRequest;
+import org.springframework.ai.chat.client.ChatClientResponse;
+import tools.jackson.databind.ObjectMapper;
 
-/** Converts the application's text contract to Spring AI without provider-specific types. */
+/** Spring AI text and read-only tool calling, independent of the model provider. */
 public final class SpringAiGateway implements AiGateway {
     private final ChatClient client;
+    private final AiQueryTools tools;
+    private final Clock clock;
+    private final MeterRegistry meters;
 
-    public SpringAiGateway(ChatClient client) { this.client = client; }
+    public SpringAiGateway(ChatClient client) { this(client, null, Clock.system(java.time.ZoneId.of("Asia/Shanghai")), new SimpleMeterRegistry()); }
+    public SpringAiGateway(ChatClient client, AiQueryTools tools, Clock clock, MeterRegistry meters) {
+        this.client = client; this.tools = tools; this.clock = clock; this.meters = meters;
+    }
 
     @Override
     public Flux<Chunk> stream(List<Turn> turns) {
-        var messages = turns.stream().map(turn -> (Message) (turn.role().equals("user")
-                ? new UserMessage(turn.content()) : new AssistantMessage(turn.content()))).toList();
-        return client.prompt().messages(messages).stream().chatResponse().map(response -> {
-            var usage = response.getMetadata().getUsage();
-            String text = response.getResult() == null ? "" : response.getResult().getOutput().getText();
-            return new Chunk(text == null ? "" : text,
-                    usage == null ? 0 : tokens(usage.getPromptTokens()),
-                    usage == null ? 0 : tokens(usage.getCompletionTokens()));
+        return stream(new Request(null, turns, () -> true));
+    }
+
+    @Override
+    public Flux<Chunk> stream(Request request) {
+        return Flux.create(sink -> {
+            var execution = new AiToolExecution(request, () -> !sink.isCancelled(),
+                    result -> sink.next(new Chunk("", 0, 0, result)), clock, meters);
+            var json = new ObjectMapper();
+            var messages = request.turns().stream().map(turn -> (Message) (turn.role().equals("user")
+                    ? new UserMessage(turn.content()) : new AssistantMessage(turn.content() + (turn.results().isEmpty() ? ""
+                    : "\n历史查询快照（仅供指代理解，当前空位和动作权限必须重新查询）：" + json.writeValueAsString(turn.results()))))).toList();
+            var spec = client.prompt().messages(messages).toolContext(Map.of(AiToolExecution.CONTEXT_KEY, execution))
+                    .advisors(new StreamAdvisor() {
+                        public String getName() { return "libseatModelBudget"; }
+                        public int getOrder() { return ToolCallingAdvisor.DEFAULT_ORDER + 100; }
+                        public Flux<ChatClientResponse> adviseStream(ChatClientRequest value, StreamAdvisorChain chain) {
+                            return Flux.defer(() -> { execution.beforeModel(); return chain.nextStream(value); });
+                        }
+                    });
+            if (tools != null) {
+                spec.toolCallbacks(execution.callbacks(tools));
+                spec.system(s -> s.text("{instructions}\n当前业务时间：{now}；时区：Asia/Shanghai。")
+                        .param("instructions", AiConfig.SYSTEM_PROMPT).param("now", OffsetDateTime.now(clock).toString()));
+            }
+            var subscription = spec.stream().chatResponse().map(response -> {
+                var usage = response.getMetadata().getUsage();
+                String text = response.getResult() == null ? "" : response.getResult().getOutput().getText();
+                return new Chunk(text == null ? "" : text,
+                        usage == null ? 0 : tokens(usage.getPromptTokens()),
+                        usage == null ? 0 : tokens(usage.getCompletionTokens()));
+            }).subscribe(sink::next, sink::error, sink::complete);
+            sink.onDispose(subscription);
         });
     }
 

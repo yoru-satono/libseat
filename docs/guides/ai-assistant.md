@@ -1,6 +1,6 @@
-# AI0 DeepSeek 基础聊天
+# AI 业务查询助手
 
-更新日期：2026-11-26。AI0 在已交付的 V1 之外增加基础聊天，包含登录保护、内存会话、流式回答、停止生成和调用统计。尚未连接业务工具或知识库；实际空位和预约操作继续使用现有页面。
+更新日期：2026-11-26。AI0 提供登录保护、内存会话、流式回答、停止生成和调用统计；AI1 增加空位、有效规则、本人预约和候补的只读业务查询及结果卡片。预约、取消、签到等操作继续使用现有页面，知识库问答留到 AI2。
 
 ## 启用
 
@@ -33,7 +33,23 @@ mvn spring-boot:run
 | `ai.max-sessions` / `ai.max-sessions-per-user` | 1000 / 5 | 内存会话容量 |
 | `ai.max-concurrent` | 4 | 全局同时生成数；同用户最多一个 |
 
-单条输入为 1–2000 个 Java UTF-16 字符且不能全为空白，历史只保留最近十轮成功对话。会话绑定当前认证用户，前端 sessionStorage 只保存会话 ID；后端重启后清空。过期清理由后续会话操作触发，内存容量有上限。首版适用于单应用实例，暂不支持跨实例共享。
+单条输入为 1–2000 个 Java UTF-16 字符且不能全为空白，历史只保留最近十轮成功对话及对应查询快照。会话绑定当前认证用户，前端 sessionStorage 只保存会话 ID；后端重启后清空。过期清理由后续会话操作触发，内存容量有上限。首版适用于单应用实例，暂不支持跨实例共享。
+
+## 业务查询
+
+可以直接提问：“帮我查明天14点到16点，有电源的安静区空位”“中心馆最多能提前几天预约”“我的预约现在能取消吗”“我的候补通知了吗”。缺少日期或完整时段时助手会追问；相对日期使用后端 Asia/Shanghai 时钟，卡片显示绝对日期和时段。馆名有多个匹配时须确认具体馆。
+
+| 工具 | 内容与限制 |
+| --- | --- |
+| `listLibraries` | 真实馆 ID、名称和地址，名称片段匹配，每页 20 条 |
+| `searchAvailableSeats` | 未来同日完整时段，可筛馆、楼层（含 0 和负数）、区域、电源、电脑和靠窗，每页 5 条 |
+| `getEffectiveRules` | 指定馆有效规则及来源，馆级缺失回退全局；不指定馆仅查全局 |
+| `listMyReservations` / `getMyReservation` | 本人预约、状态和业务服务计算的可用动作；列表每页 10 条 |
+| `listMyWaitlists` | 本人候补、通知时段和到期时间，每页 10 条 |
+
+列表可继续要求“下一页”。空位仅表示查询时没有冲突占用，不保证个人资格、开放时间、提前天数或累计时长符合预约条件。卡片显示查询时间；历史卡片是快照，确认当前空位与动作状态需要重新查询。点击卡片链接可进入现有业务页面。
+
+用户身份通过服务端可信 ToolContext 传递，工具参数不接受 userId 等额外字段，预约详情继续执行归属校验。工具只返回 DTO，不返回实体、二维码或账号资料。模型最多调用 6 轮、工具最多执行 8 次；每次业务查询使用最长 5 秒的只读事务，总回答期限仍为 60 秒。停止或过期后不再启动后续调用；已经发出的数据库查询可能要等语句结束或数据库超时才释放。
 
 取消、失败或超时的半轮不进入后续模型上下文，页面保留未完成标记。停止请求携带生成请求 ID，延迟到达的旧停止请求不会终止新的回答。模型生成期间不持有业务数据库事务。模型客户端不自动重试，也没有自动切换备用模型。
 
@@ -43,17 +59,17 @@ mvn spring-boot:run
 
 普通 AI 请求继续使用现有 Axios 和 Result 约定。聊天通过带 Bearer 的 fetch POST 读取 SSE；Axios 和 fetch 共用令牌刷新 Promise。仅流开始前的 A0201 可刷新并重发一次，已开始的流不会自动重发。
 
-SSE 事件为 `start`、`delta`、`done`、`error`。只有 `done` 表示成功，连接关闭不能替代成功事件。预检失败仍为 HTTP 200 Result JSON，流开始后的失败为 `error` 事件。完整字段见[接口契约](../reference/api.md#ai-基础聊天)。
+SSE 事件为 `start`、`delta`、`tool_result`、`done`、`error`。只有 `done` 表示成功，连接关闭不能替代成功事件。预检失败仍为 HTTP 200 Result JSON，流开始后的失败为 `error` 事件。完整字段见[接口契约](../reference/api.md#ai-基础聊天)。
 
 Nginx 的 `/api/v1/ai/` 使用 HTTP/1.1、关闭缓冲和缓存，读取超时 75 秒；后端同时返回 `X-Accel-Buffering: no` 和 `Cache-Control: no-store`。Vite 开发代理沿用既有 `/api` 配置。
 
 ## 观测与验证
 
-Micrometer 记录 `libseat.ai.requests`、`libseat.ai.duration`、`libseat.ai.tokens` 和 `libseat.ai.usage.missing`。默认使用进程内 SimpleMeterRegistry，没有新增公开指标端点；每次生成完成记录一行请求 ID、耗时、结果和 Token 日志，不记录对话正文或密钥。上游未提供用量时标记 usageKnown=false，不能把零值解释成免费调用。
+Micrometer 记录 `libseat.ai.requests`、`libseat.ai.duration`、`libseat.ai.tokens` 和 `libseat.ai.usage.missing`，另有 `libseat.ai.model.calls`、按工具和结果分类的 `libseat.ai.tools`、`libseat.ai.tools.duration`。成功工具循环的 Token 用量累计各轮模型响应。默认使用进程内 SimpleMeterRegistry，没有新增公开指标端点；每次生成完成记录一行请求 ID、耗时、结果和 Token 日志，不记录对话正文或密钥。上游未提供用量时标记 usageKnown=false，不能把零值解释成免费调用。
 
 ```powershell
 # backend
-mvn test '-Dtest=AiConversationsTest,AiConfigTest,SpringAiGatewayTest,DeepSeekGatewayTest,AiHttpIntegrationTest,AiDisabledIsolationTest'
+mvn test '-Dtest=AiConversationsTest,AiConfigTest,SpringAiGatewayTest,DeepSeekGatewayTest,AiToolCallingTest,AiQuerySamplesTest,AiQueryIntegrationTest,AiHttpIntegrationTest,AiDisabledIsolationTest'
 
 # frontend
 pnpm exec vitest run
@@ -78,3 +94,5 @@ try {
 ```
 
 正常使用聊天仍然只需 `DEEPSEEK_API_KEY`；这个额外开关只控制付费验收测试。若刚在 Windows 用户环境变量中设置密钥，请新开终端以获得更新。证据位于忽略的 `backend/target/ai0-live-evidence.json` 和日志；模型回答本身具有非确定性，默认不自动重试失败的真实调用。
+
+AI1 业务验收使用独立开关 `LIBSEAT_LIVE_AI1_TEST=true`，执行 `mvn test '-Dtest=AiLiveBusinessIntegrationTest' '-Dspring.profiles.active=prod'`，结束后移除该开关。测试创建专用合成馆、座位、预约和候补，经真实登录和 HTTP SSE 完成四轮查询，再清理数据。正常回归默认跳过；证据位于忽略的 `backend/target/ai1-live-evidence.json`。36 条固定样例用于确定性验证工具参数与权限边界，不代表模型自然语言理解准确率；真实模型只验收上述业务链路。

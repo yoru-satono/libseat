@@ -10,9 +10,36 @@ const { aiApi, streamAiMessage } = await import('@/api/ai')
 const mountPage = () => mount(AiChatPage, { global: { stubs: { UserLayout: { template: '<div><slot /></div>' } } } })
 
 describe('AI 助手页面', () => {
+  const result = { id: 'result', type: 'listLibraries', query: {}, queriedAt: '2026-11-26T10:00:00+08:00', data: { items: [{ id: 'library', name: '中心馆', address: '东区' }], total: 1, page: 1, totalPages: 1, pageSize: 20 } }
   beforeEach(() => {
     vi.resetAllMocks(); sessionStorage.clear()
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', { value: vi.fn(), configurable: true })
+  })
+
+  it('流式结果显示卡片，成功后保留完整状态', async () => {
+    vi.mocked(aiApi.status).mockResolvedValue({ data: { data: { enabled: true } } } as any)
+    vi.mocked(aiApi.create).mockResolvedValue({ data: { data: { id: 'conversation' } } } as any)
+    vi.mocked(streamAiMessage).mockImplementation(async (_id, _message, _signal, event) => {
+      event({ event: 'tool_result', data: result })
+      event({ event: 'delta', data: { text: '找到一个馆' } })
+      event({ event: 'done', data: {} })
+    })
+    const wrapper = mountPage(); await flushPromises()
+    await wrapper.get('textarea').setValue('查图书馆'); await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(wrapper.text()).toContain('中心馆')
+    expect(wrapper.text()).toContain('查询快照')
+    expect(wrapper.text()).not.toContain('未完成 ·')
+    wrapper.unmount()
+  })
+
+  it('重新加载会话恢复服务端保存的卡片', async () => {
+    sessionStorage.setItem('libseat.ai.conversation.user-1', 'conversation')
+    vi.mocked(aiApi.status).mockResolvedValue({ data: { data: { enabled: true } } } as any)
+    vi.mocked(aiApi.get).mockResolvedValue({ data: { data: { id: 'conversation', messages: [{ role: 'assistant', content: '查询完成', results: [result] }] } } } as any)
+    const wrapper = mountPage(); await flushPromises()
+    expect(wrapper.text()).toContain('中心馆')
+    expect(streamAiMessage).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
   it('服务关闭时显示明确状态并禁用输入', async () => {

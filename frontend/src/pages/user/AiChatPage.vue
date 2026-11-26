@@ -3,7 +3,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { ChatBubbleLeftRightIcon, PaperAirplaneIcon, PlusIcon, StopIcon } from '@heroicons/vue/24/outline'
 import UserLayout from '@/layouts/UserLayout.vue'
 import AppButton from '@/components/common/AppButton.vue'
-import { aiApi, streamAiMessage, type AiMessage } from '@/api/ai'
+import { aiApi, streamAiMessage, type AiMessage, type AiQueryResult } from '@/api/ai'
+import AiQueryCard from '@/components/ai/AiQueryCard.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -60,6 +61,7 @@ async function send() {
     await streamAiMessage(conversationId.value, text, signal, event => {
       if (event.event === 'start') requestId.value = String(event.data.requestId)
       if (event.event === 'delta') { reply!.content += String(event.data.text || ''); scrollDown() }
+      if (event.event === 'tool_result') { (reply!.results ||= []).push(event.data as unknown as AiQueryResult); scrollDown() }
       if (event.event === 'done') reply!.incomplete = false
     })
   } catch (failure: any) {
@@ -120,7 +122,7 @@ onUnmounted(() => { disposed = true; void stop() })
       <section class="bg-white border border-surface-200 rounded-card shadow-sm overflow-hidden">
         <div class="px-4 sm:px-6 py-3 border-b border-surface-100 flex items-center gap-2 text-xs text-surface-500">
           <span class="w-1.5 h-1.5 rounded-full" :class="enabled ? 'bg-success-500' : 'bg-surface-400'" />
-          {{ enabled ? '基础问答' : loading ? '正在连接' : '暂未启用' }}
+          {{ enabled ? '业务查询' : loading ? '正在连接' : '暂未启用' }}
           <span class="ml-auto">对话会在闲置后清除</span>
         </div>
 
@@ -128,13 +130,14 @@ onUnmounted(() => { disposed = true; void stop() })
           <div v-if="!messages.length" class="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto">
             <div class="w-12 h-12 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center mb-4"><ChatBubbleLeftRightIcon class="w-6 h-6" /></div>
             <h2 class="font-display text-lg font-semibold text-surface-800">{{ loading ? '正在准备对话' : enabled ? '今天想聊些什么？' : 'AI 助手尚未启用' }}</h2>
-            <p class="text-sm text-surface-500 leading-6 mt-2">{{ enabled ? '可以讨论学习计划或一般问题。查询空位、预约和账号信息，请使用现有业务页面。' : '服务启用后，你可以在这里发起对话。' }}</p>
-            <button v-if="enabled" class="mt-5 text-sm border border-surface-200 rounded-button px-3 py-2 text-primary-700 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-500" @click="draft = '帮我安排一个两小时的阅读计划'">帮我安排一个两小时的阅读计划</button>
+            <p class="text-sm text-surface-500 leading-6 mt-2">{{ enabled ? '告诉我日期和时段，帮你查空位；也可以查询图书馆规则、我的预约和候补。' : '服务启用后，你可以在这里发起对话。' }}</p>
+            <button v-if="enabled" class="mt-5 text-sm border border-surface-200 rounded-button px-3 py-2 text-primary-700 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-500" @click="draft = '帮我查明天14点到16点，有电源的安静区空位'">查明天下午有电源的空位</button>
           </div>
           <article v-for="(message, index) in messages" :key="index" class="flex" :class="message.role === 'user' ? 'justify-end' : 'justify-start'">
             <div class="max-w-[90%] sm:max-w-[80%] min-w-0">
               <p class="text-xs mb-2 text-surface-400" :class="message.role === 'user' && 'text-right'">{{ message.role === 'user' ? '你' : 'LibSeat 助手' }}</p>
               <div class="rounded-xl px-4 py-3 text-sm leading-7 whitespace-pre-wrap break-words [overflow-wrap:anywhere]" :class="message.role === 'user' ? 'bg-primary-600 text-white' : 'bg-surface-50 text-surface-800 border border-surface-100'">{{ message.content || (busy && index === messages.length - 1 ? '正在思考…' : '回答未完成') }}</div>
+              <AiQueryCard v-for="result in message.results || []" :key="result.id" :result="result" />
               <p v-if="message.incomplete && !busy" class="text-xs text-warning-700 mt-2">未完成 · 此回答不会用于后续对话</p>
             </div>
           </article>

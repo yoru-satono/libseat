@@ -30,7 +30,7 @@ import reactor.core.publisher.Flux;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -55,8 +55,15 @@ class AiHttpIntegrationTest {
 
     @BeforeEach void setup() {
         owner = user(); token = jwt.generateAccessToken(owner);
-        when(gateway.stream(anyList())).thenAnswer(call -> {
-            List<AiGateway.Turn> turns = call.getArgument(0);
+        when(gateway.stream(any(AiGateway.Request.class))).thenAnswer(call -> {
+            AiGateway.Request request = call.getArgument(0);
+            List<AiGateway.Turn> turns = request.turns();
+            if (turns.getLast().content().equals("cards")) {
+                assertEquals(owner.getId(), request.owner());
+                var result = new AiQueryResult(UUID.randomUUID(), "listLibraries", java.util.Map.of(),
+                        java.time.OffsetDateTime.now(), com.libseat.dto.PageResult.of(List.of(), 0, 1, 20));
+                return Flux.just(new AiGateway.Chunk("", 0, 0, result), new AiGateway.Chunk("查询完成", 10, 2));
+            }
             if (turns.getLast().content().equals("stall")) return Flux.<AiGateway.Chunk>never().doOnCancel(() -> { cancelled.set(true); providerCancelled.countDown(); });
             if (turns.getLast().content().equals("tick")) return Flux.interval(Duration.ofMillis(100))
                     .map(i -> new AiGateway.Chunk("片段", 0, 0)).doOnCancel(() -> { cancelled.set(true); providerCancelled.countDown(); });
@@ -101,6 +108,17 @@ class AiHttpIntegrationTest {
         assertFalse(failure.body().contains("provider secret"));
         assertFalse(failure.body().contains("event:done"));
         assertEquals(2, body(send("GET", "/conversations/" + id, null, token)).path("data").path("messages").size());
+    }
+
+    @Test void trustedOwnerAndQueryCardsTravelThroughHttpAndRestoreFromHistory() throws Exception {
+        UUID id = create();
+        var stream = send("POST", "/conversations/" + id + "/messages", "{\"message\":\"cards\"}", token);
+        assertTrue(stream.body().contains("event:tool_result"));
+        assertTrue(stream.body().indexOf("event:tool_result") < stream.body().indexOf("event:delta"));
+        assertTrue(stream.body().contains("event:done"));
+        var history = body(send("GET", "/conversations/" + id, null, token)).path("data").path("messages");
+        assertEquals("listLibraries", history.get(1).path("results").get(0).path("type").asString());
+        assertEquals(0, history.get(1).path("results").get(0).path("data").path("total").asInt());
     }
 
     @Test void totalDeadlineCancelsEvenAContinuouslyEmittingProvider() throws Exception {

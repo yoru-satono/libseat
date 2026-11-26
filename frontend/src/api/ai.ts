@@ -1,6 +1,17 @@
 import http, { ApiError, clearAuthAndRedirect, refreshAccessToken } from './http'
+import type { Library, Seat, Reservation, Waitlist, SystemRules } from '@/types/api'
 
-export interface AiMessage { role: 'user' | 'assistant'; content: string }
+interface QueryPage<T> { items: T[]; total: number; page: number; pageSize: number; totalPages: number }
+interface QuerySnapshot { id: string; query: Record<string, string | number | boolean | null>; queriedAt: string }
+export type AiQueryResult = QuerySnapshot & (
+  | { type: 'listLibraries'; data: QueryPage<Pick<Library, 'id' | 'name' | 'address'>> }
+  | { type: 'searchAvailableSeats'; data: QueryPage<Omit<Seat, 'status' | 'posX' | 'posY'>> }
+  | { type: 'listMyReservations'; data: QueryPage<Reservation> }
+  | { type: 'getMyReservation'; data: Reservation }
+  | { type: 'listMyWaitlists'; data: QueryPage<Waitlist> }
+  | { type: 'getEffectiveRules'; data: { requestedLibraryName: string | null; source: 'GLOBAL' | 'LIBRARY'; rules: SystemRules; cancelBeforeMinutes: number; renewBeforeMinutes: number } }
+)
+export interface AiMessage { role: 'user' | 'assistant'; content: string; results?: AiQueryResult[] }
 export interface AiConversation { id: string; expiresAt: string; messages: AiMessage[]; generating: boolean }
 export interface AiEvent { event: string; data: Record<string, unknown> }
 

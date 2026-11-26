@@ -4,6 +4,33 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年11月26日 AI1 业务查询验收
+
+在 `feature/spring-ai-assistant` 分支增加六个只读查询工具、服务端可信用户上下文、SSE 查询结果卡片与成功历史快照。未新增 AI 环境变量、HTTP 路径、数据库结构或第二家模型 SDK。预约与取消仍通过原业务页面执行。
+
+| 范围 | 实际命令或方式 | 结果 |
+| --- | --- | --- |
+| 后端全量 | 清除测试进程的模型密钥和两个联网测试开关后，`mvn -o -q test '-Dspring.profiles.active=prod'` | 341 项，339 通过、2 项真实模型验收按设计跳过，0 失败/错误 |
+| 工具查询样例 | AiQuerySamplesTest | 36 条固定问题及预期规范化工具入参，验证日期/时段、零层/负楼层、近似馆名、空结果、枚举、分页、规则回退、本人查询及参数注入边界；这是工具契约测试，不是自然语言准确率评测 |
+| 工具执行与业务数据 | AiToolCallingTest、AiQueryIntegrationTest、AiHttpIntegrationTest | 验证模型循环与跨轮用量、6 轮/8 次限制、取消、身份隔离，真实 PostgreSQL 对照原业务服务，HTTP 事件和历史卡片恢复 |
+| 前端单元 | frontend 中 `pnpm exec vitest run` | 123 通过；覆盖五类卡片、纯文本渲染、业务链接、流式卡片与恢复 |
+| 类型与构建 | frontend 中 `pnpm build` | 通过 |
+| 浏览器 | `pnpm exec playwright test e2e/ai0.spec.ts e2e/ai1.spec.ts --reporter=line` | 8 通过；1440/768/390px 布局、刷新恢复、无横向溢出及浏览器异常；规则列宽调整后另跑 AI1 三项通过，并检查截图 |
+| 真实 DeepSeek | 设置 LIBSEAT_LIVE_AI1_TEST=true，`mvn -o -q test '-Dtest=AiLiveBusinessIntegrationTest' '-Dspring.profiles.active=prod'` | 1 通过；独立 PostgreSQL、合成数据、真实登录及 HTTP SSE，无模型替身 |
+
+真实调用完成于 2026-11-26 20:25（Asia/Shanghai），使用官方 deepseek-flash，测试单次模型输出上限 512 Token。下表为每轮业务对话的累计模型用量；一次对话可以包含多次工具和模型调用，输出总数因此可以超过单次上限。
+
+| 用户轮次 | 实际结果 | HTTP 流耗时 | 输入 / 输出 Token |
+| --- | --- | --- | --- |
+| 明天指定馆安静区有电源空位 | 先查馆，再查空位；绝对日期正确，仅返回未占用座位 | 3954ms | 5337 / 366 |
+| 我的预约 | 返回本人真实预约编号与状态 | 1673ms | 4533 / 221 |
+| 刚才那条预约能否取消 | 重新调用 getMyReservation，当前 canCancel=true | 2529ms | 5605 / 246 |
+| 我的候补及指定馆规则 | 返回真实候补与 LIBRARY 来源规则 | 3258ms | 6924 / 588 |
+
+共收到 6 份工具结果，回读 8 条历史消息，四轮 done 均 usageKnown=true。会话及合成业务数据清理完成；不连接用户现有开发数据库。这些单次耗时不代表延迟 SLA，也不代表模型在任意问题上的正确率。
+
+日志与全量汇总位于忽略的 `backend/target/ai1-all-tests.log`、`ai1-full-summary.json`；真实调用证据及成功报告另存 `ai1-live-evidence.json`、`ai1-live-reports/TEST-live.xml`。前端日志为 `ai1-frontend-tests.log`、`ai1-frontend-build.log`，浏览器截图在忽略的 `frontend/test-results/`。密钥未写入这些证据或 Git。
+
 ## 2026年11月26日 服务商解耦重构验证
 
 在 `feature/spring-ai-assistant` 分支拆分通用 SpringAiGateway 与 DeepSeekModelConfiguration，保留 AiGateway、现有接口和单密钥启动方式。Boot 4.0.6、Spring AI 2.0.3 未升级，本轮未引入第二家 SDK。模型/地址默认值集中在 DeepSeek 配置，验收证据改为读取实际 ChatModel 选项。

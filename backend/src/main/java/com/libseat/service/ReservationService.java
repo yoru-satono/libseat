@@ -27,6 +27,8 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class ReservationService extends com.libseat.common.BusinessTime {
+    public static final int CANCEL_BEFORE_MINUTES = 30;
+    public static final int RENEW_BEFORE_MINUTES = 15;
 
     private final ReservationRepository reservationRepository;
     private final SeatRepository seatRepository;
@@ -141,7 +143,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
 
         LocalDateTime now = now();
         LocalDateTime startDateTime = LocalDateTime.of(r.getDate(), r.getStartTime());
-        if (now.isAfter(startDateTime.minusMinutes(30))) {
+        if (now.isAfter(startDateTime.minusMinutes(CANCEL_BEFORE_MINUTES))) {
             throw new BusinessException(ErrorCode.RESERVATION_CANCEL_TOO_LATE);
         }
 
@@ -260,7 +262,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         if (r.getSeat().getStatus() != SeatStatus.AVAILABLE) return false;
         try { checkUserCanReserve(r.getUser()); } catch (BusinessException e) { return false; }
         var end = LocalDateTime.of(r.getDate(), r.getEndTime());
-        return checked(r) && !now().isBefore(end.minusMinutes(15)) && now().isBefore(end)
+        return checked(r) && !now().isBefore(end.minusMinutes(RENEW_BEFORE_MINUTES)) && now().isBefore(end)
             && !reservationRepository.existsByParentIdAndStatusIn(r.getId(), OCCUPYING);
     }
     private boolean canCheckin(Reservation r) {
@@ -434,7 +436,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
                 r.getCancelledAt(),
                 r.getCancelReason(),
                 r.getCreatedAt(), r.getCompletedAt(), r.getParent() == null ? null : r.getParent().getId(),
-                r.getStatus() == ReservationStatus.ACTIVE && !now().isAfter(LocalDateTime.of(r.getDate(), r.getStartTime()).minusMinutes(30)),
+                r.getStatus() == ReservationStatus.ACTIVE && !now().isAfter(LocalDateTime.of(r.getDate(), r.getStartTime()).minusMinutes(CANCEL_BEFORE_MINUTES)),
                 canCheckin(r), canRenew(r), canCheckout(r));
     }
 }

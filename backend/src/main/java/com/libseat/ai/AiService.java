@@ -49,6 +49,7 @@ public class AiService {
         var emitter = new SseEmitter(properties.getTimeout().plusSeconds(5).toMillis());
         var finished = new AtomicBoolean();
         var answer = new StringBuilder();
+        var results = new java.util.ArrayList<AiQueryResult>();
         var inputTokens = new AtomicInteger();
         var outputTokens = new AtomicInteger();
         var outcome = new AtomicReference<>("cancelled");
@@ -63,7 +64,8 @@ public class AiService {
 
         // Every timeout publisher points at the same absolute deadline, even during output.
         long deadlineNanos = started + properties.getTimeout().toNanos();
-        var subscription = Flux.defer(() -> lease.isClosed() ? Flux.<AiGateway.Chunk>empty() : gateway.stream(lease.prompt()))
+        var subscription = Flux.defer(() -> lease.isClosed() ? Flux.<AiGateway.Chunk>empty() : gateway.stream(
+                        new AiGateway.Request(owner, lease.prompt(), () -> !lease.isClosed() && System.nanoTime() < deadlineNanos)))
                 .subscribeOn(Schedulers.boundedElastic())
                 .doOnSubscribe(ignored -> send(emitter, "start", Map.of("requestId", requestId, "conversationId", id)))
                 .timeout(Mono.delay(properties.getTimeout()), ignored -> Mono.delay(
@@ -85,6 +87,11 @@ public class AiService {
                     }
                 }).subscribe(chunk -> {
                     if (lease.isClosed()) return;
+                    if (chunk.result() != null) {
+                        if (results.size() >= 8) throw new IllegalStateException("Too many query results");
+                        results.add(chunk.result());
+                        send(emitter, "tool_result", chunk.result());
+                    }
                     if (chunk.inputTokens() + chunk.outputTokens() > 0) {
                         inputTokens.set(chunk.inputTokens()); outputTokens.set(chunk.outputTokens());
                     }
@@ -106,7 +113,7 @@ public class AiService {
                         outcome.set("failed");
                         try { send(emitter, "error", Map.of("code", "C0002", "message", "AI 未返回回答，请重试")); }
                         finally { lease.cancel(); }
-                    } else if (lease.complete(answer.toString())) {
+                    } else if (lease.complete(answer.toString(), results)) {
                         outcome.set("succeeded");
                         try { send(emitter, "done", Map.of("inputTokens", inputTokens.get(), "outputTokens", outputTokens.get(),
                                 "usageKnown", inputTokens.get() + outputTokens.get() > 0)); }

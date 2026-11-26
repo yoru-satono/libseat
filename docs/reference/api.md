@@ -173,7 +173,7 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 
 ### AI 基础聊天
 
-来源为 `com.libseat.ai.AiController`，均要求登录；管理员只访问自己的会话。启用与容量见 [AI0 使用说明](../guides/ai-assistant.md)。
+来源为 `com.libseat.ai.AiController`，均要求登录；管理员只访问自己的会话。AI1 沿用这六个接口，增加工具结果事件和历史快照。启用与容量见 [AI 助手使用说明](../guides/ai-assistant.md)。
 
 | 方法 | 路径 | 输入 | 成功 data 或事件 |
 | --- | --- | --- | --- |
@@ -184,14 +184,19 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 | POST | `/ai/conversations/{id}/messages` | `{message: string}`，非空白且长度最多 2000 | `text/event-stream` |
 | POST | `/ai/conversations/{id}/cancel` | `{requestId: UUID}`，必填 | null，只取消对应当前生成；已结束或旧请求幂等忽略 |
 
-`AiConversation` 为 `{id: UUID, expiresAt: ISO instant, messages: [{role: "user"|"assistant", content: string}], generating: boolean}`。
+`AiConversation` 为 `{id: UUID, expiresAt: ISO instant, messages: [{role: "user"|"assistant", content: string, results: AiQueryResult[]}], generating: boolean}`。没有查询结果时 results 为空数组；前端兼容旧响应缺少该字段。
 
 | SSE 事件 | JSON data | 语义 |
 | --- | --- | --- |
 | `start` | `{requestId: UUID, conversationId: UUID}` | 接受生成，供停止操作关联 |
 | `delta` | `{text: string}` | 增量文本，按顺序拼接 |
+| `tool_result` | `AiQueryResult` | 服务端实际执行工具后的查询快照，可先于文字到达；成功回答后与历史一起保存 |
 | `done` | `{inputTokens: integer, outputTokens: integer, usageKnown: boolean}` | 完整成功并保存历史；用量未知时计数为 0 且 usageKnown=false |
 | `error` | `{code: "C0002", message: string}` | 超时、上游失败或空回答；不会再发送 done |
+
+`AiQueryResult` 为 `{id: UUID, type: string, query: object, queriedAt: OffsetDateTime, data: object}`，不由模型生成。type 为 listLibraries、searchAvailableSeats、getEffectiveRules、listMyReservations、getMyReservation 或 listMyWaitlists。列表 data 沿用 PageResult，座位仅保留编号、馆、楼层、区域、设施和时段可用性；预约与候补复用用户端 DTO。规则 data 含 requestedLibraryId/name、source（GLOBAL/LIBRARY）、rules（SystemRulesResponse）及业务服务统一定义的 cancelBeforeMinutes、renewBeforeMinutes。query 为实际工具入参，未填项为 null，默认页码见 data.page。
+
+每次回答最多 6 轮模型调用、8 次工具执行；结果页大小固定为馆 20、座位 5、预约/候补 10，页码范围 1–1000。业务工具通过服务端用户上下文执行，不另提供公共工具 HTTP 接口。参数与归属校验失败不产生 tool_result，模型可根据业务提示追问；系统异常经 SSE 统一脱敏。失败或取消的本轮文字和快照不保存，页面已有卡片标记为未完成。
 
 进入 SSE 前的鉴权、参数、会话和容量错误仍是 HTTP 200 Result JSON；客户端先判断 Content-Type。AI 关闭时除 status 外返回 C0002；无效输入 A0400、UUID 格式错误 A0402。流关闭不代表成功，必须收到 done；断流不自动重发消息。生成总超时默认 60 秒，仅 AI 路径已经认证请求的 ASYNC 继续派发放行，首次请求仍须 JWT。
 

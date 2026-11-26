@@ -53,9 +53,10 @@ public class AiConversations {
             onCancel = callback;
             if (isClosed()) callback.run();
         }
-        public boolean complete(String answer) { return release(this, answer); }
+        public boolean complete(String answer) { return complete(answer, List.of()); }
+        public boolean complete(String answer, List<AiQueryResult> results) { return release(this, answer, results); }
         public void cancel() {
-            if (release(this, null)) {
+            if (release(this, null, List.of())) {
                 subscription.dispose();
                 onCancel.run();
             }
@@ -105,12 +106,12 @@ public class AiConversations {
         return lease;
     }
 
-    private synchronized boolean release(Lease lease, String answer) {
+    private synchronized boolean release(Lease lease, String answer, List<AiQueryResult> results) {
         if (!lease.closed.compareAndSet(false, true)) return false;
         var conversation = lease.conversation;
         if (answer != null && conversations.get(conversation.id) == conversation) {
             conversation.turns.add(new AiGateway.Turn("user", lease.message));
-            conversation.turns.add(new AiGateway.Turn("assistant", answer));
+            conversation.turns.add(new AiGateway.Turn("assistant", answer, results));
             if (conversation.turns.size() > 20) conversation.turns.subList(0, conversation.turns.size() - 20).clear();
         }
         conversation.active = null;

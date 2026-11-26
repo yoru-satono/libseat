@@ -62,7 +62,7 @@ class SpringAiGatewayTest {
         verify(model).stream(prompt.capture());
         assertThat(prompt.getValue().getInstructions()).extracting(message -> message.getMessageType())
                 .containsExactly(MessageType.SYSTEM, MessageType.USER, MessageType.ASSISTANT, MessageType.USER);
-        assertThat(prompt.getValue().getInstructions().getFirst().getText()).contains("尚未接入");
+        assertThat(prompt.getValue().getInstructions().getFirst().getText()).contains("业务查询助手");
         assertThat(prompt.getValue().getInstructions().subList(1, 4)).extracting(message -> message.getText())
                 .containsExactly("第一问", "第一答", "第二问");
     }
