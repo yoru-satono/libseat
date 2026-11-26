@@ -138,6 +138,7 @@ class AiLiveDeepSeekIntegrationTest {
                         case "start" -> start = true;
                         case "delta" -> { text.append(payload.path("text").asString()); deltas++; }
                         case "done" -> { done = true; usage = payload; }
+                        case "knowledge_sources" -> { /* additive AI2 evidence */ }
                         case "error" -> fail("Live AI stream failed: " + payload.path("code").asString() + " " + payload.path("message").asString());
                         default -> fail("Unexpected live SSE event");
                     }

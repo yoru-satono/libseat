@@ -1,0 +1,83 @@
+package com.libseat.ai.knowledge;
+
+import com.libseat.entity.UserRole;
+import com.libseat.exception.BusinessException;
+import java.util.*;
+import java.util.concurrent.atomic.*;
+import org.junit.jupiter.api.*;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.embedding.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import static org.assertj.core.api.Assertions.*;
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class KnowledgeStoreIntegrationTest {
+    PostgreSQLContainer<?> db;
+    JdbcTemplate jdbc;
+    KnowledgeStore store;
+    AtomicInteger embedded = new AtomicInteger();
+    AtomicBoolean fail = new AtomicBoolean();
+    AtomicReference<String> fingerprint = new AtomicReference<>("model-v1");
+    @BeforeAll void start() {
+        db = new PostgreSQLContainer<>(DockerImageName.parse("pgvector/pgvector:pg17").asCompatibleSubstituteFor("postgres"))
+                .withInitScript("db/knowledge/01_knowledge.sql"); db.start();
+        jdbc = new JdbcTemplate(new DriverManagerDataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword()));
+        EmbeddingModel model = new EmbeddingModel() {
+            public EmbeddingResponse call(EmbeddingRequest request) {
+                if (fail.get()) throw new IllegalStateException("fixture embedding failure");
+                embedded.addAndGet(request.getInstructions().size());
+                return new EmbeddingResponse(java.util.stream.IntStream.range(0, request.getInstructions().size())
+                        .mapToObj(i -> { float[] vector = new float[1024]; vector[0] = 1; return new Embedding(vector, i); }).toList());
+            }
+            public float[] embed(Document document) { return embed(document.getText()); }
+        };
+        store = new KnowledgeStore(jdbc, model, fingerprint::get);
+    }
+    @BeforeEach void reset() {
+        jdbc.update("update kb_state set active_id=null"); jdbc.update("delete from kb_vectors");
+        jdbc.update("delete from kb_sections"); jdbc.update("delete from kb_generations");
+        fail.set(false); fingerprint.set("model-v1"); embedded.set(0);
+    }
+    @AfterAll void stop() { if (db != null) db.stop(); }
+    KnowledgeCatalog.Catalog catalog(String version, boolean includeAdmin) {
+        var user = new KnowledgeCatalog.Section("user", "用户说明", "cancel", "取消规则", "USER", "GLOBAL", version, "用户取消规则正文" + version);
+        var admin = new KnowledgeCatalog.Section("admin", "管理员说明", "private", "管理员审核流程", "ADMIN", "GLOBAL", version, "仅限管理员的内部说明");
+        var sections = includeAdmin ? List.of(user, admin) : List.of(user);
+        return new KnowledgeCatalog.Catalog(sections, sections.stream().flatMap(s -> KnowledgeCatalog.split(s).stream()).toList(), version + includeAdmin);
+    }
+    @Test void filteringHappensInPgvectorAndSourceReadingAlsoChecksRole() {
+        store.sync(catalog("v1", true), false);
+        assertThat(store.search("规则", UserRole.STUDENT, 0).sources()).extracting(KnowledgeEvidence.Source::sourceId).containsExactly("user");
+        assertThat(store.search("规则", UserRole.TEACHER, 0).sources()).extracting(KnowledgeEvidence.Source::sourceId).containsExactly("user");
+        assertThat(store.search("规则", UserRole.ADMIN, 0).sources()).hasSize(2);
+        assertThatThrownBy(() -> store.section("admin", "private", "v1", UserRole.STUDENT)).isInstanceOf(BusinessException.class);
+        assertThat(store.section("admin", "private", "v1", UserRole.ADMIN).body()).contains("仅限管理员");
+    }
+    @Test void unchangedSyncReusesVectorsAndChangedGenerationReplacesDeletedSources() {
+        store.sync(catalog("v1", true), false); int initial = embedded.get();
+        assertThat(store.sync(catalog("v1", true), false).get("status")).isEqualTo("unchanged");
+        assertThat(embedded.get()).isEqualTo(initial);
+        var changed = store.sync(catalog("v1", false), false);
+        assertThat(changed.get("reused")).isEqualTo(1);
+        assertThat(embedded.get()).isEqualTo(initial);
+        assertThat(store.search("规则", UserRole.ADMIN, 0).sources()).hasSize(1);
+        assertThatThrownBy(() -> store.section("admin", "private", "v1", UserRole.ADMIN)).isInstanceOf(BusinessException.class);
+        store.sync(catalog("v2", false), false);
+        assertThatThrownBy(() -> store.section("user", "cancel", "v1", UserRole.STUDENT)).isInstanceOf(BusinessException.class);
+        assertThat(store.section("user", "cancel", "v2", UserRole.STUDENT).body()).contains("v2");
+    }
+    @Test void failedBuildAndModelMismatchNeverReplacePublishedGeneration() {
+        store.sync(catalog("v1", true), false); var before = store.active();
+        fail.set(true);
+        assertThatThrownBy(() -> store.sync(catalog("v2", true), true)).hasMessageContaining("fixture embedding failure");
+        assertThat(store.active()).isEqualTo(before);
+        fail.set(false); fingerprint.set("model-v2");
+        assertThat(store.search("规则", UserRole.ADMIN, 0).status()).isEqualTo("unavailable");
+        assertThatThrownBy(() -> store.sync(catalog("v1", true), false)).hasMessageContaining("rebuild");
+        store.sync(catalog("v1", true), true);
+        assertThat(store.active().fingerprint()).isEqualTo("model-v2");
+    }
+}

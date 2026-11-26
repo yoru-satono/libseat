@@ -1,0 +1,27 @@
+name: libseat-ai
+services:
+  vectors:
+    image: pgvector/pgvector:pg17
+    restart: "no"
+    environment:
+      POSTGRES_DB: libseat_knowledge
+      POSTGRES_USER: knowledge_owner
+      POSTGRES_PASSWORD: ${AI_KNOWLEDGE_DB_PASSWORD:-libseat-ai-local}
+      TZ: Asia/Shanghai
+    ports: ["127.0.0.1:55432:5432"]
+    volumes:
+      - knowledge_data:/var/lib/postgresql/data
+      - ./backend/sql/knowledge:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U knowledge_owner -d libseat_knowledge"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  ollama:
+    image: ollama/ollama:0.13.0
+    restart: "no"
+    ports: ["127.0.0.1:11434:11434"]
+    volumes: ["ollama_models:/root/.ollama"]
+volumes:
+  knowledge_data:
+  ollama_models:

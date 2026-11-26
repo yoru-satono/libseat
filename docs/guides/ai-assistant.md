@@ -1,6 +1,6 @@
 # AI 业务查询助手
 
-更新日期：2026-11-26。AI0 提供登录保护、内存会话、流式回答、停止生成和调用统计；AI1 增加空位、有效规则、本人预约和候补的只读业务查询及结果卡片。预约、取消、签到等操作继续使用现有页面，知识库问答留到 AI2。
+更新日期：2026-11-26。AI0 提供基础聊天，AI1 增加只读业务查询，AI2 增加带来源及角色权限的规则知识库。预约、取消、签到等操作继续使用现有页面。知识库本地启动和资料同步见 [AI2 使用说明](ai-knowledge.md)。
 
 ## 启用
 
@@ -59,7 +59,7 @@ mvn spring-boot:run
 
 普通 AI 请求继续使用现有 Axios 和 Result 约定。聊天通过带 Bearer 的 fetch POST 读取 SSE；Axios 和 fetch 共用令牌刷新 Promise。仅流开始前的 A0201 可刷新并重发一次，已开始的流不会自动重发。
 
-SSE 事件为 `start`、`delta`、`tool_result`、`done`、`error`。只有 `done` 表示成功，连接关闭不能替代成功事件。预检失败仍为 HTTP 200 Result JSON，流开始后的失败为 `error` 事件。完整字段见[接口契约](../reference/api.md#ai-基础聊天)。
+SSE 事件为 `start`、`delta`、`tool_result`、`knowledge_sources`、`done`、`error`。只有 `done` 表示成功，连接关闭不能替代成功事件。预检失败仍为 HTTP 200 Result JSON，流开始后的失败为 `error` 事件。完整字段见[接口契约](../reference/api.md#ai-基础聊天)。
 
 Nginx 的 `/api/v1/ai/` 使用 HTTP/1.1、关闭缓冲和缓存，读取超时 75 秒；后端同时返回 `X-Accel-Buffering: no` 和 `Cache-Control: no-store`。Vite 开发代理沿用既有 `/api` 配置。
 

@@ -60,6 +60,12 @@ const router = createRouter({
 
     // Authenticated user pages
     {
+      path: '/ai/knowledge/:source/:section',
+      name: 'ai-knowledge-source',
+      component: () => import('@/pages/user/KnowledgeSourcePage.vue'),
+      meta: { layout: 'user', requiresAuth: true },
+    },
+    {
       path: '/ai',
       name: 'ai-chat',
       component: () => import('@/pages/user/AiChatPage.vue'),

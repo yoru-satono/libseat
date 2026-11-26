@@ -38,9 +38,10 @@ public class AiConfig {
     @Bean
     @Conditional(Enabled.class)
     AiGateway aiGateway(ChatModel model, org.springframework.beans.factory.ObjectProvider<AiQueryTools> tools,
-            org.springframework.beans.factory.ObjectProvider<java.time.Clock> clocks, MeterRegistry meters) {
+            org.springframework.beans.factory.ObjectProvider<java.time.Clock> clocks, MeterRegistry meters,
+            org.springframework.beans.factory.ObjectProvider<com.libseat.ai.knowledge.KnowledgeService> knowledge) {
         return new SpringAiGateway(ChatClient.builder(model).defaultSystem(SYSTEM_PROMPT).build(), tools.getIfAvailable(),
-                clocks.getIfAvailable(() -> java.time.Clock.system(java.time.ZoneId.of("Asia/Shanghai"))), meters);
+                clocks.getIfAvailable(() -> java.time.Clock.system(java.time.ZoneId.of("Asia/Shanghai"))), meters, knowledge.getIfAvailable());
     }
 
     AiGateway aiGateway(ChatModel model) {

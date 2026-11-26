@@ -60,6 +60,13 @@ analytics:
   password: ${ANALYTICS_PASSWORD:}
 
 ai:
+  knowledge:
+    enabled: ${AI_KNOWLEDGE_ENABLED:true}
+    url: ${AI_KNOWLEDGE_URL:jdbc:postgresql://localhost:55432/libseat_knowledge}
+    user: ${AI_KNOWLEDGE_USER:knowledge_reader}
+    password: ${AI_KNOWLEDGE_DB_PASSWORD:libseat-ai-local}
+    ollama-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+    model: ${AI_EMBEDDING_MODEL:bge-m3:567m}
   enabled: ${AI_ENABLED:}
   api-key: ${DEEPSEEK_API_KEY:}
   base-url: ${DEEPSEEK_BASE_URL:}

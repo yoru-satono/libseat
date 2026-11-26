@@ -11,11 +11,15 @@ export type AiQueryResult = QuerySnapshot & (
   | { type: 'listMyWaitlists'; data: QueryPage<Waitlist> }
   | { type: 'getEffectiveRules'; data: { requestedLibraryName: string | null; source: 'GLOBAL' | 'LIBRARY'; rules: SystemRules; cancelBeforeMinutes: number; renewBeforeMinutes: number } }
 )
-export interface AiMessage { role: 'user' | 'assistant'; content: string; results?: AiQueryResult[] }
+export interface KnowledgeSource { number: number; sourceId: string; sectionId: string; title: string; heading: string; version: string; excerpt: string; url: string; score: number }
+export interface KnowledgeEvidence { status: 'available' | 'empty' | 'unavailable'; indexVersion: string | null; sources: KnowledgeSource[] }
+export interface KnowledgeSection { sourceId: string; sectionId: string; title: string; heading: string; version: string; body: string }
+export interface AiMessage { role: 'user' | 'assistant'; content: string; results?: AiQueryResult[]; knowledge?: KnowledgeEvidence | null }
 export interface AiConversation { id: string; expiresAt: string; messages: AiMessage[]; generating: boolean }
 export interface AiEvent { event: string; data: Record<string, unknown> }
 
 export const aiApi = {
+  source: (source: string, section: string, version: string) => http.get<{ data: KnowledgeSection }>(`/ai/knowledge/sources/${encodeURIComponent(source)}/sections/${encodeURIComponent(section)}`, { params: { version } }),
   status: () => http.get<{ data: { enabled: boolean } }>('/ai/status'),
   create: () => http.post<{ data: AiConversation }>('/ai/conversations'),
   get: (id: string) => http.get<{ data: AiConversation }>(`/ai/conversations/${id}`),

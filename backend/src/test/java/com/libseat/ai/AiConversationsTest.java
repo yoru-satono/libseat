@@ -14,6 +14,17 @@ import reactor.core.Disposables;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AiConversationsTest {
+    @Test void roleChangesInvalidateOldKnowledgeHistoryAndCancelActiveGeneration() {
+        UUID reader = UUID.randomUUID();
+        var id = store.create(reader, com.libseat.entity.UserRole.ADMIN).id();
+        var lease = store.begin(reader, id, "管理员问题");
+        assertThrows(BusinessException.class, () -> store.checkAudience(reader, id, com.libseat.entity.UserRole.STUDENT));
+        assertTrue(lease.isClosed());
+        assertThrows(BusinessException.class, () -> store.get(reader, id));
+        var second = store.create(reader).id();
+        store.checkAudience(reader, second, com.libseat.entity.UserRole.TEACHER);
+        assertNotNull(store.get(reader, second));
+    }
     @Test void successfulSnapshotsAreRestoredAndCancelledSnapshotsAreNotSaved() {
         var owner = UUID.randomUUID();
         var id = store.create(owner).id();

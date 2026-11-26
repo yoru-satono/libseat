@@ -12,6 +12,7 @@
 
 - [V1 交付与五分钟演示](docs/guides/v1-delivery.md)：完整范围、专用环境启动、演示、验证结果与限制。
 - [AI 业务查询助手](docs/guides/ai-assistant.md)：Spring AI / DeepSeek 扩展，支持空位、规则、本人预约与候补查询；仅配置 `DEEPSEEK_API_KEY`，登录后使用 `/ai`。
+- [AI2 规则知识库](docs/guides/ai-knowledge.md)：本地 Ollama 与 pgvector、带来源的操作说明、管理员知识隔离及资料同步。
 - [首次启动](docs/guides/getting-started.md)：准备环境、加载配置、启动 PostgreSQL/Mailpit 和应用。
 - [文档索引](docs/README.md)：全部现行文档、阅读顺序、维护约定与历史材料。
 - [开发指南](docs/guides/development.md) · [测试指南](docs/guides/testing.md) · [部署指南](docs/guides/deployment.md)

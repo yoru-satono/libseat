@@ -32,7 +32,7 @@ flowchart LR
 | `common` | Result、ErrorCode、Pages、AccountPolicy、BusinessTime、BookingLocks |
 | `security` / `config` | JWT、权限、CORS、BCrypt、时钟和调度开关 |
 | `scheduler` | 分批发现到期对象并调用逐项事务处理 |
-| `ai` | AI0 聊天基础、AI1 只读业务工具与查询快照、生成生命周期和模型适配；6 个 AI 接口，当前共 66 个 |
+| `ai` | AI0 聊天、AI1 业务工具、AI2 权限知识库与来源；7 个 AI 接口，当前共 67 个 |
 
 源码统一位于 `backend/src/main/java/com/libseat`；数据库结构见[数据库参考](../reference/database.md)。
 
@@ -93,6 +93,12 @@ AI1 的 AiGateway.Request 携带服务端用户 ID、成功历史与生成有效
 工具执行成功后产生统一 AiQueryResult，直接通过 tool_result 事件展示卡片；完整成功的文字与快照共同保存，刷新后可恢复。历史快照加入后续提示仅用于指代理解，提示词要求重新查询当前状态。模型与工具的调用次数、耗时另记指标，成功用量累计各轮。
 
 SSE 支持总超时、客户端断连及显式取消。停止携带 requestId，旧取消不会终止新生成。仅 AI 路径的 ASYNC 继续派发放行，初始 REQUEST 仍经 JWT。前端仅在流开始前处理令牌刷新，流中断不自动重试。配置、指标和验证见 [AI 助手使用说明](../guides/ai-assistant.md)。
+
+## AI2 权限知识检索
+
+AI2 在工具循环外增加 KnowledgeAdvisor，每条用户消息只检索一次；使用 Spring AI OllamaEmbeddingModel 与 PgVectorStore，保持2.0.3版本。KnowledgeInfrastructure 自持独立只读连接池，不注册为业务主数据源，不改变 JPA 或分析数据源选择。资料目录明确列出发布范围，检索先按活动 generation、角色和全局作用域做 SQL 过滤，再选最多5章。索引模型指纹包含标签、摘要、维度及切分版本。
+
+独立 KnowledgeCli 在业务应用之外使用写账号准备新 generation，内容哈希支持增量复用，成功后原子发布。模型变化要求 rebuild，失败保留旧版，退役版本在后续同步时按一天保留期清理。来源接口只读取活动版本并再次验证角色；用户权限变化时旧会话失效。历史知识正文不传给后续模型，防止复用旧证据。服务不可用只影响知识检索，AI1 工具仍可工作。启动、维护与边界见 [AI2 使用说明](../guides/ai-knowledge.md)。
 
 ## 验证入口
 

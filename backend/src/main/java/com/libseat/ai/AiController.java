@@ -27,22 +27,22 @@ public class AiController {
     public Result<Map<String, Boolean>> status() { return Result.success(Map.of("enabled", service.enabled())); }
 
     @PostMapping("/conversations")
-    public Result<AiConversations.View> create(@AuthenticationPrincipal User user) { return Result.success(service.create(user.getId())); }
+    public Result<AiConversations.View> create(@AuthenticationPrincipal User user) { return Result.success(service.create(user)); }
 
     @GetMapping("/conversations/{id}")
     public Result<AiConversations.View> get(@AuthenticationPrincipal User user, @PathVariable UUID id) {
-        return Result.success(service.get(user.getId(), id));
+        return Result.success(service.get(user, id));
     }
 
     @DeleteMapping("/conversations/{id}")
     public Result<Void> delete(@AuthenticationPrincipal User user, @PathVariable UUID id) {
-        service.delete(user.getId(), id); return Result.success();
+        service.delete(user, id); return Result.success();
     }
 
     @PostMapping("/conversations/{id}/messages")
     public ResponseEntity<SseEmitter> message(@AuthenticationPrincipal User user, @PathVariable UUID id,
                                              @Valid @RequestBody MessageRequest request) {
-        var emitter = service.stream(user.getId(), id, request.message());
+        var emitter = service.stream(user, id, request.message());
         return ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM)
                 .header("Cache-Control", "no-store").header("X-Accel-Buffering", "no").body(emitter);
     }
@@ -50,6 +50,6 @@ public class AiController {
     @PostMapping("/conversations/{id}/cancel")
     public Result<Void> cancel(@AuthenticationPrincipal User user, @PathVariable UUID id,
                                @Valid @RequestBody CancelRequest request) {
-        service.cancel(user.getId(), id, request.requestId()); return Result.success();
+        service.cancel(user, id, request.requestId()); return Result.success();
     }
 }

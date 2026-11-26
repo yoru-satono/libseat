@@ -17,6 +17,8 @@ import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import tools.jackson.databind.ObjectMapper;
+import com.libseat.ai.knowledge.KnowledgeService;
+import com.libseat.ai.knowledge.KnowledgeAdvisor;
 
 /** Spring AI text and read-only tool calling, independent of the model provider. */
 public final class SpringAiGateway implements AiGateway {
@@ -24,10 +26,15 @@ public final class SpringAiGateway implements AiGateway {
     private final AiQueryTools tools;
     private final Clock clock;
     private final MeterRegistry meters;
+    private final KnowledgeService knowledge;
 
     public SpringAiGateway(ChatClient client) { this(client, null, Clock.system(java.time.ZoneId.of("Asia/Shanghai")), new SimpleMeterRegistry()); }
     public SpringAiGateway(ChatClient client, AiQueryTools tools, Clock clock, MeterRegistry meters) {
+        this(client, tools, clock, meters, null);
+    }
+    public SpringAiGateway(ChatClient client, AiQueryTools tools, Clock clock, MeterRegistry meters, KnowledgeService knowledge) {
         this.client = client; this.tools = tools; this.clock = clock; this.meters = meters;
+        this.knowledge = knowledge;
     }
 
     @Override
@@ -42,7 +49,8 @@ public final class SpringAiGateway implements AiGateway {
                     result -> sink.next(new Chunk("", 0, 0, result)), clock, meters);
             var json = new ObjectMapper();
             var messages = request.turns().stream().map(turn -> (Message) (turn.role().equals("user")
-                    ? new UserMessage(turn.content()) : new AssistantMessage(turn.content() + (turn.results().isEmpty() ? ""
+                    ? new UserMessage(turn.content()) : new AssistantMessage((turn.knowledge() == null ? turn.content()
+                    : "历史知识回答已省略，请以本轮新检索证据为准。") + (turn.results().isEmpty() ? ""
                     : "\n历史查询快照（仅供指代理解，当前空位和动作权限必须重新查询）：" + json.writeValueAsString(turn.results()))))).toList();
             var spec = client.prompt().messages(messages).toolContext(Map.of(AiToolExecution.CONTEXT_KEY, execution))
                     .advisors(new StreamAdvisor() {
@@ -52,6 +60,8 @@ public final class SpringAiGateway implements AiGateway {
                             return Flux.defer(() -> { execution.beforeModel(); return chain.nextStream(value); });
                         }
                     });
+            if (knowledge != null) spec.advisors(new KnowledgeAdvisor(knowledge, request,
+                    result -> sink.next(new Chunk("", 0, 0, null, result))));
             if (tools != null) {
                 spec.toolCallbacks(execution.callbacks(tools));
                 spec.system(s -> s.text("{instructions}\n当前业务时间：{now}；时区：Asia/Shanghai。")

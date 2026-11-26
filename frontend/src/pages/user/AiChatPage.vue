@@ -3,8 +3,9 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { ChatBubbleLeftRightIcon, PaperAirplaneIcon, PlusIcon, StopIcon } from '@heroicons/vue/24/outline'
 import UserLayout from '@/layouts/UserLayout.vue'
 import AppButton from '@/components/common/AppButton.vue'
-import { aiApi, streamAiMessage, type AiMessage, type AiQueryResult } from '@/api/ai'
+import { aiApi, streamAiMessage, type AiMessage, type AiQueryResult, type KnowledgeEvidence } from '@/api/ai'
 import AiQueryCard from '@/components/ai/AiQueryCard.vue'
+import KnowledgeSources from '@/components/ai/KnowledgeSources.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -62,6 +63,7 @@ async function send() {
       if (event.event === 'start') requestId.value = String(event.data.requestId)
       if (event.event === 'delta') { reply!.content += String(event.data.text || ''); scrollDown() }
       if (event.event === 'tool_result') { (reply!.results ||= []).push(event.data as unknown as AiQueryResult); scrollDown() }
+      if (event.event === 'knowledge_sources') { reply!.knowledge = event.data as unknown as KnowledgeEvidence; scrollDown() }
       if (event.event === 'done') reply!.incomplete = false
     })
   } catch (failure: any) {
@@ -138,6 +140,7 @@ onUnmounted(() => { disposed = true; void stop() })
               <p class="text-xs mb-2 text-surface-400" :class="message.role === 'user' && 'text-right'">{{ message.role === 'user' ? '你' : 'LibSeat 助手' }}</p>
               <div class="rounded-xl px-4 py-3 text-sm leading-7 whitespace-pre-wrap break-words [overflow-wrap:anywhere]" :class="message.role === 'user' ? 'bg-primary-600 text-white' : 'bg-surface-50 text-surface-800 border border-surface-100'">{{ message.content || (busy && index === messages.length - 1 ? '正在思考…' : '回答未完成') }}</div>
               <AiQueryCard v-for="result in message.results || []" :key="result.id" :result="result" />
+              <KnowledgeSources v-if="message.knowledge" :evidence="message.knowledge" />
               <p v-if="message.incomplete && !busy" class="text-xs text-warning-700 mt-2">未完成 · 此回答不会用于后续对话</p>
             </div>
           </article>

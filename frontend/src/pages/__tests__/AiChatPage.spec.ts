@@ -7,9 +7,18 @@ vi.mock('@/api/ai', () => ({
   aiApi: { status: vi.fn(), create: vi.fn(), get: vi.fn(), remove: vi.fn(), cancel: vi.fn() }, streamAiMessage: vi.fn(),
 }))
 const { aiApi, streamAiMessage } = await import('@/api/ai')
-const mountPage = () => mount(AiChatPage, { global: { stubs: { UserLayout: { template: '<div><slot /></div>' } } } })
+const mountPage = () => mount(AiChatPage, { global: { stubs: { UserLayout: { template: '<div><slot /></div>' }, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
 
 describe('AI 助手页面', () => {
+  it('恢复会话时同时显示知识来源', async () => {
+    sessionStorage.setItem('libseat.ai.conversation.user-1', 'conversation')
+    vi.mocked(aiApi.status).mockResolvedValue({ data: { data: { enabled: true } } } as any)
+    vi.mocked(aiApi.get).mockResolvedValue({ data: { data: { id: 'conversation', messages: [{ role: 'assistant', content: '资料说明[1]', knowledge: { status: 'available', indexVersion: 'index', sources: [{ number: 1, sourceId: 'user-guide', sectionId: 'cancel-booking', title: '用户说明', heading: '取消规则', version: 'v1' }] } }] } } } as any)
+    const page = mountPage(); await flushPromises()
+    expect(page.text()).toContain('取消规则')
+    expect(page.text()).toContain('知识依据')
+    page.unmount()
+  })
   const result = { id: 'result', type: 'listLibraries', query: {}, queriedAt: '2026-11-26T10:00:00+08:00', data: { items: [{ id: 'library', name: '中心馆', address: '东区' }], total: 1, page: 1, totalPages: 1, pageSize: 20 } }
   beforeEach(() => {
     vi.resetAllMocks(); sessionStorage.clear()

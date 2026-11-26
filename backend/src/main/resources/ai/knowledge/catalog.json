@@ -1,0 +1,5 @@
+[
+  {"id":"user-guide","title":"LibSeat 用户操作与规则","audience":"USER","scope":"GLOBAL","file":"user-guide.md"},
+  {"id":"admin-guide","title":"LibSeat 管理员操作说明","audience":"ADMIN","scope":"GLOBAL","file":"admin-guide.md"},
+  {"id":"metrics-guide","title":"LibSeat 运营指标口径","audience":"ADMIN","scope":"GLOBAL","file":"metrics-guide.md"}
+]

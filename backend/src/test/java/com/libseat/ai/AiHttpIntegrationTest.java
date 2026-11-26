@@ -3,6 +3,9 @@ package com.libseat.ai;
 import com.libseat.entity.User;
 import com.libseat.entity.UserRole;
 import com.libseat.entity.UserStatus;
+import com.libseat.ai.knowledge.*;
+import com.libseat.common.ErrorCode;
+import com.libseat.exception.BusinessException;
 import com.libseat.repository.TestcontainersConfig;
 import com.libseat.repository.UserRepository;
 import com.libseat.service.JwtService;
@@ -30,7 +33,7 @@ import reactor.core.publisher.Flux;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -45,6 +48,7 @@ class AiHttpIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired AiConversations conversations;
     @MockitoBean AiGateway gateway;
+    @MockitoBean KnowledgeService knowledge;
     final HttpClient client = HttpClient.newHttpClient();
     final List<User> createdUsers = new ArrayList<>();
     final List<UUID> createdConversations = new ArrayList<>();
@@ -58,6 +62,11 @@ class AiHttpIntegrationTest {
         when(gateway.stream(any(AiGateway.Request.class))).thenAnswer(call -> {
             AiGateway.Request request = call.getArgument(0);
             List<AiGateway.Turn> turns = request.turns();
+            if (turns.getLast().content().equals("knowledge")) {
+                var evidence = new KnowledgeEvidence("available", "generation", List.of(new KnowledgeEvidence.Source(1,
+                        "user-guide", "cancel-booking", "用户说明", "取消规则", "v1", "提前30分钟", "/ai/knowledge/user-guide/cancel-booking?version=v1", .9)));
+                return Flux.just(new AiGateway.Chunk("", 0, 0, null, evidence), new AiGateway.Chunk("取消说明[1]", 10, 2));
+            }
             if (turns.getLast().content().equals("cards")) {
                 assertEquals(owner.getId(), request.owner());
                 var result = new AiQueryResult(UUID.randomUUID(), "listLibraries", java.util.Map.of(),
@@ -119,6 +128,33 @@ class AiHttpIntegrationTest {
         var history = body(send("GET", "/conversations/" + id, null, token)).path("data").path("messages");
         assertEquals("listLibraries", history.get(1).path("results").get(0).path("type").asString());
         assertEquals(0, history.get(1).path("results").get(0).path("data").path("total").asInt());
+    }
+
+    @Test void knowledgeEvidenceStreamsAndRestoresAlongsideMessages() throws Exception {
+        UUID id = create();
+        var stream = send("POST", "/conversations/" + id + "/messages", "{\"message\":\"knowledge\"}", token);
+        assertTrue(stream.body().contains("event:knowledge_sources"));
+        var messages = body(send("GET", "/conversations/" + id, null, token)).path("data").path("messages");
+        assertEquals("v1", messages.get(1).path("knowledge").path("sources").get(0).path("version").asString());
+    }
+
+    @Test void sourceReadingUsesCurrentDatabaseRoleAndAnonymousRequestsAreRejected() throws Exception {
+        String path = "/knowledge/sources/admin-guide/sections/manage-users?version=v1";
+        when(knowledge.section("admin-guide", "manage-users", "v1", UserRole.STUDENT)).thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        when(knowledge.section("admin-guide", "manage-users", "v1", UserRole.ADMIN)).thenReturn(
+                new KnowledgeStore.SectionView("admin-guide", "manage-users", "管理员说明", "恢复账号", "v1", "专用管理说明"));
+        assertEquals("A0100", body(send("GET", path, null, null)).path("code").asString());
+        assertEquals("A0410", body(send("GET", path, null, token)).path("code").asString());
+        owner.setRole(UserRole.ADMIN); users.saveAndFlush(owner);
+        assertEquals("专用管理说明", body(send("GET", path, null, token)).path("data").path("body").asString());
+    }
+
+    @Test void demotionInvalidatesExistingAdministratorConversation() throws Exception {
+        owner.setRole(UserRole.ADMIN); users.saveAndFlush(owner);
+        UUID id = create();
+        owner.setRole(UserRole.STUDENT); users.saveAndFlush(owner);
+        assertEquals("A0410", body(send("GET", "/conversations/" + id, null, token)).path("code").asString());
+        assertEquals("A0410", body(send("POST", "/conversations/" + id + "/messages", "{\"message\":\"旧资料\"}", token)).path("code").asString());
     }
 
     @Test void totalDeadlineCancelsEvenAContinuouslyEmittingProvider() throws Exception {

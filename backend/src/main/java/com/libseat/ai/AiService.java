@@ -14,6 +14,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.libseat.entity.User;
+import com.libseat.entity.UserRole;
+import com.libseat.ai.knowledge.KnowledgeEvidence;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
@@ -32,6 +35,12 @@ public class AiService {
     private final MeterRegistry meters;
 
     public boolean enabled() { return properties.isActive(); }
+    public AiConversations.View create(User user) { requireEnabled(); return conversations.create(user.getId(), user.getRole()); }
+    public AiConversations.View get(User user, UUID id) { checkAudience(user, id); return get(user.getId(), id); }
+    public void delete(User user, UUID id) { checkAudience(user, id); delete(user.getId(), id); }
+    public void cancel(User user, UUID id, UUID requestId) { checkAudience(user, id); cancel(user.getId(), id, requestId); }
+    public SseEmitter stream(User user, UUID id, String message) { checkAudience(user, id); return stream(user.getId(), id, message, user.getRole()); }
+    private void checkAudience(User user, UUID id) { requireEnabled(); conversations.checkAudience(user.getId(), id, user.getRole()); }
     public AiConversations.View create(UUID owner) { requireEnabled(); return conversations.create(owner); }
     public AiConversations.View get(UUID owner, UUID id) { requireEnabled(); return conversations.get(owner, id); }
     public void delete(UUID owner, UUID id) { requireEnabled(); conversations.delete(owner, id); }
@@ -42,6 +51,9 @@ public class AiService {
     }
 
     public SseEmitter stream(UUID owner, UUID id, String message) {
+        return stream(owner, id, message, UserRole.STUDENT);
+    }
+    private SseEmitter stream(UUID owner, UUID id, String message, UserRole role) {
         requireEnabled();
         var gateway = gateways.getIfAvailable();
         if (gateway == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE);
@@ -50,6 +62,7 @@ public class AiService {
         var finished = new AtomicBoolean();
         var answer = new StringBuilder();
         var results = new java.util.ArrayList<AiQueryResult>();
+        var knowledge = new AtomicReference<KnowledgeEvidence>();
         var inputTokens = new AtomicInteger();
         var outputTokens = new AtomicInteger();
         var outcome = new AtomicReference<>("cancelled");
@@ -65,7 +78,7 @@ public class AiService {
         // Every timeout publisher points at the same absolute deadline, even during output.
         long deadlineNanos = started + properties.getTimeout().toNanos();
         var subscription = Flux.defer(() -> lease.isClosed() ? Flux.<AiGateway.Chunk>empty() : gateway.stream(
-                        new AiGateway.Request(owner, lease.prompt(), () -> !lease.isClosed() && System.nanoTime() < deadlineNanos)))
+                        new AiGateway.Request(owner, lease.prompt(), () -> !lease.isClosed() && System.nanoTime() < deadlineNanos, role)))
                 .subscribeOn(Schedulers.boundedElastic())
                 .doOnSubscribe(ignored -> send(emitter, "start", Map.of("requestId", requestId, "conversationId", id)))
                 .timeout(Mono.delay(properties.getTimeout()), ignored -> Mono.delay(
@@ -87,6 +100,10 @@ public class AiService {
                     }
                 }).subscribe(chunk -> {
                     if (lease.isClosed()) return;
+                    if (chunk.knowledge() != null) {
+                        knowledge.set(chunk.knowledge());
+                        send(emitter, "knowledge_sources", chunk.knowledge());
+                    }
                     if (chunk.result() != null) {
                         if (results.size() >= 8) throw new IllegalStateException("Too many query results");
                         results.add(chunk.result());
@@ -113,7 +130,7 @@ public class AiService {
                         outcome.set("failed");
                         try { send(emitter, "error", Map.of("code", "C0002", "message", "AI 未返回回答，请重试")); }
                         finally { lease.cancel(); }
-                    } else if (lease.complete(answer.toString(), results)) {
+                    } else if (lease.complete(answer.toString(), results, knowledge.get())) {
                         outcome.set("succeeded");
                         try { send(emitter, "done", Map.of("inputTokens", inputTokens.get(), "outputTokens", outputTokens.get(),
                                 "usageKnown", inputTokens.get() + outputTokens.get() > 0)); }

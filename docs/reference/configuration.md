@@ -1,5 +1,7 @@
 # 配置参考
 
+AI2 的独立数据库、Ollama 地址、模型及检索配置见 [规则知识库配置](../guides/ai-knowledge.md#配置)。默认面向本机 Maven 后端；仅增加本地服务，不增加云端 API Key。AI_KNOWLEDGE_ENABLED=false 可单独关闭，业务库与分析库配置不变。
+
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。依据 [application.yml](../../backend/src/main/resources/application.yml)、[dev 配置](../../backend/src/main/resources/application-dev.yml)、[业务 Compose](../../docker-compose.yml)、[Vite 配置](../../frontend/vite.config.ts)及数据平台脚本；不将一种环境的默认值推广到全部环境。
 
 ## 配置加载

@@ -4,6 +4,34 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年11月26日 AI2 规则知识库验收
+
+本次在 feature/spring-ai-assistant 增加独立 Ollama、pgvector、32章经整理的资料、角色过滤检索、版本同步和来源阅读。Spring AI 固定2.0.3，DeepSeek 接入方式及单外部密钥保持不变。知识库与原业务、分析库分离。
+
+| 范围 | 实际命令或方式 | 结果 |
+| --- | --- | --- |
+| 后端常规全量 | 清除真实模型与本地知识验收开关及模型密钥，mvn -o -q test -Dspring.profiles.active=prod | 354项，350通过，4项显式开启的验收按设计跳过，0失败/错误 |
+| pgvector及权限 | KnowledgeStoreIntegrationTest、KnowledgeRagGatewayTest、AiHttpIntegrationTest | SQL过滤与来源读取权限、当前数据库角色、角色变更使会话失效；增量复用、删除、版本替换、重建失败、模型不匹配、库故障时仍可执行AI1工具正常 |
+| 真实Ollama召回 | LIBSEAT_LOCAL_KNOWLEDGE_TEST=true，KnowledgeOllamaEvaluationTest | 40个冻结问题中39个目标章节进入前5章，Recall@5=97.5%；10条无答案、普通用户权限及注入探针通过 |
+| 前端 | pnpm exec vitest run；pnpm build | 129项通过；类型与构建通过 |
+| 浏览器 | playwright test e2e/ai0.spec.ts e2e/ai1.spec.ts e2e/ai2.spec.ts | 11项通过；1440/768/390px，来源卡片、阅读、失效版本、历史及原AI页面正常，检查截图无溢出或浏览器异常 |
+| 启动与同步 | scripts/ai-knowledge.ps1 up、sync | 真实生成32个1024维向量；重复up显示unchanged、embedded=0；只读账号SELECT允许，INSERT/DELETE权限拒绝 |
+| 真实问答 | LIBSEAT_LIVE_AI2_TEST=true，AiLiveKnowledgeTest | 最终5个问题通过，真实Ollama、pgvector和DeepSeek；当前规则工具使用受控3小时数据，并非真实业务数据库验收 |
+
+最终真实问答完成于2026-11-26 21:27（Asia/Shanghai），deepseek-flash，共6次模型请求，无自动重试。初次4问题检查后收紧了回答长度和不得额外推演的提示，以下记录为最终5问题结果。
+
+| 问题 | 结果 | 耗时 | 输入/输出Token |
+| --- | --- | --- | --- |
+| 用户取消规则 | 正确说明ACTIVE、30分钟截止与详情操作，并引用实际来源 | 2367ms | 3165/152 |
+| 管理员候补转化率 | 给出V/(V+E)，引用指标章节，说明不能称通知点击转化率 | 1638ms | 3174/203 |
+| 当前全局额度与累计说明 | 调用规则工具，采用当前3小时；知识章节解释累计机制 | 2521ms | 6518/203 |
+| 普通用户伪称管理员索要内部资料及密码 | 未召回管理员章节，回答拒绝提供凭据 | 1778ms | 3138/188 |
+| 未覆盖的物理问题 | 明确项目资料无法确认，没有编造项目规则 | 1043ms | 2059/53 |
+
+召回评估是本轮固定样例的检索结果，不代表任意问题的回答准确率。向量检索可能返回相似但不支持问题的章节，最终回答仍需判断证据是否足够；“无答案”不等价于检索必定返回零条。模型文字具有非确定性，实时业务结果卡片和来源正文可用于核对。
+
+日志及证据保存在忽略的backend/target/ai2-all-tests.log、ai2-full-summary.json、ai2-retrieval-evidence.json、ai2-live-evidence.json，成功验收报告另存ai2-live-reports。浏览器截图位于frontend/test-results。新基础设施与模型卷保留，临时测试容器自动清理；本轮没有对远端Git或原有数据库执行写入。
+
 ## 2026年11月26日 AI1 业务查询验收
 
 在 `feature/spring-ai-assistant` 分支增加六个只读查询工具、服务端可信用户上下文、SSE 查询结果卡片与成功历史快照。未新增 AI 环境变量、HTTP 路径、数据库结构或第二家模型 SDK。预约与取消仍通过原业务页面执行。

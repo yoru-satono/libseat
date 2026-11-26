@@ -9,6 +9,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import com.libseat.entity.UserRole;
+import com.libseat.ai.knowledge.KnowledgeEvidence;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Component;
 import reactor.core.Disposable;
@@ -22,10 +24,11 @@ public class AiConversations {
     private static final class Conversation {
         final UUID id = UUID.randomUUID();
         final UUID owner;
+        final boolean administrator;
         final List<AiGateway.Turn> turns = new ArrayList<>();
         Instant touched;
         Lease active;
-        Conversation(UUID owner, Instant touched) { this.owner = owner; this.touched = touched; }
+        Conversation(UUID owner, Instant touched, UserRole role) { this.owner = owner; this.touched = touched; this.administrator = role == UserRole.ADMIN; }
     }
 
     public final class Lease {
@@ -54,9 +57,10 @@ public class AiConversations {
             if (isClosed()) callback.run();
         }
         public boolean complete(String answer) { return complete(answer, List.of()); }
-        public boolean complete(String answer, List<AiQueryResult> results) { return release(this, answer, results); }
+        public boolean complete(String answer, List<AiQueryResult> results) { return complete(answer, results, null); }
+        public boolean complete(String answer, List<AiQueryResult> results, KnowledgeEvidence knowledge) { return release(this, answer, results, knowledge); }
         public void cancel() {
-            if (release(this, null, List.of())) {
+            if (release(this, null, List.of(), null)) {
                 subscription.dispose();
                 onCancel.run();
             }
@@ -71,17 +75,29 @@ public class AiConversations {
     public AiConversations(AiProperties properties, Clock clock) { this.properties = properties; this.clock = clock; }
 
     public synchronized View create(UUID owner) {
+        return create(owner, UserRole.STUDENT);
+    }
+    public synchronized View create(UUID owner, UserRole role) {
         expire();
         if (conversations.size() >= properties.getMaxSessions()
                 || conversations.values().stream().filter(c -> c.owner.equals(owner)).count() >= properties.getMaxSessionsPerUser()) {
             throw unavailable("会话数量已达上限，请先删除旧会话");
         }
-        var conversation = new Conversation(owner, clock.instant());
+        var conversation = new Conversation(owner, clock.instant(), role);
         conversations.put(conversation.id, conversation);
         return view(conversation);
     }
 
     public synchronized View get(UUID owner, UUID id) { return view(owned(owner, id)); }
+
+    public synchronized void checkAudience(UUID owner, UUID id, UserRole role) {
+        var conversation = owned(owner, id);
+        if (conversation.administrator != (role == UserRole.ADMIN)) {
+            conversations.remove(id);
+            if (conversation.active != null) conversation.active.cancel();
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "知识访问范围已变化，请新建对话");
+        }
+    }
 
     public synchronized void delete(UUID owner, UUID id) {
         var conversation = owned(owner, id);
@@ -106,12 +122,12 @@ public class AiConversations {
         return lease;
     }
 
-    private synchronized boolean release(Lease lease, String answer, List<AiQueryResult> results) {
+    private synchronized boolean release(Lease lease, String answer, List<AiQueryResult> results, KnowledgeEvidence knowledge) {
         if (!lease.closed.compareAndSet(false, true)) return false;
         var conversation = lease.conversation;
         if (answer != null && conversations.get(conversation.id) == conversation) {
             conversation.turns.add(new AiGateway.Turn("user", lease.message));
-            conversation.turns.add(new AiGateway.Turn("assistant", answer, results));
+            conversation.turns.add(new AiGateway.Turn("assistant", answer, results, knowledge));
             if (conversation.turns.size() > 20) conversation.turns.subList(0, conversation.turns.size() - 20).clear();
         }
         conversation.active = null;
