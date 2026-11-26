@@ -4,6 +4,14 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年11月26日 单变量启用验证
+
+在与 AI0 相同的 Windows / PowerShell、JDK 25、Boot 4.0.6 环境核对单变量配置。配置测试覆盖只提供 `DEEPSEEK_API_KEY` 并加载真实 application.yml、有密钥自动启用、无密钥或纯空白关闭、可选开关空值自动判断、显式 false 关闭及 true 缺密钥失败。
+
+`mvn -q test '-Dtest=AiConfigTest,AiDisabledIsolationTest,AiHttpIntegrationTest' '-Dspring.profiles.active=prod'` 的受影响集合通过；配置测试另以 `mvn -q test '-Dtest=AiConfigTest'` 复核。最终范围为 9 项配置、1 项关闭隔离和 6 项真实 HTTP 流程，均无失败/错误/跳过。HTTP 流程去掉显式 ai.enabled=true，直接验证有密钥时自动启用。Compose 的可选开关默认改为空，`docker compose --profile prod config --quiet` 展开检查通过，未启动业务 Compose 容器。
+
+本轮没有密钥保存脚本、本地密钥文件或前端改动；未调用真实 DeepSeek。日志在忽略的 `backend/target/ai-single-key*.log`，历史全量结果不作为本轮全量执行结果。
+
 ## 2026年11月26日 AI0 验证
 
 分支 `feature/spring-ai-assistant`；Windows / PowerShell、Java 25.0.3、Maven 3.9.16、Spring Boot 4.0.6、Spring AI 2.0.3、Node 24.18.0、pnpm 11.16.0、Playwright 1.59.1。AI0 的启动与配置见 [使用说明](ai-assistant.md)。

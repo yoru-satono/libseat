@@ -31,7 +31,7 @@ public class AiService {
     private final ObjectProvider<AiGateway> gateways;
     private final MeterRegistry meters;
 
-    public boolean enabled() { return properties.isEnabled(); }
+    public boolean enabled() { return properties.isActive(); }
     public AiConversations.View create(UUID owner) { requireEnabled(); return conversations.create(owner); }
     public AiConversations.View get(UUID owner, UUID id) { requireEnabled(); return conversations.get(owner, id); }
     public void delete(UUID owner, UUID id) { requireEnabled(); conversations.delete(owner, id); }

@@ -46,7 +46,7 @@ Compose 的 `prod` 是服务选择 profile，`SPRING_PROFILES_ACTIVE=prod` 是 S
 
 ## AI 基础聊天配置
 
-AI0 默认关闭。`AI_ENABLED=true` 时创建 Spring AI DeepSeek 客户端，必须提供 `DEEPSEEK_API_KEY`；模型默认 `DEEPSEEK_MODEL=deepseek-flash`，地址默认 `DEEPSEEK_BASE_URL=https://api.deepseek.com`。密钥仅在后端使用，关闭时无需密钥且不创建模型客户端。
+AI0 只需配置 `DEEPSEEK_API_KEY`：未指定或留空 `AI_ENABLED` 时，按密钥是否非空白自动启用；没有密钥则保持关闭。可选 `AI_ENABLED=false` 强制关闭；显式 true 但无密钥会拒绝启动。模型默认 `deepseek-flash`，地址默认 `https://api.deepseek.com`，`DEEPSEEK_MODEL` 和 `DEEPSEEK_BASE_URL` 都是可选覆盖。关闭时不创建模型客户端，密钥仅在后端使用。
 
 `ai.timeout=60s` 是完整生成期限，`ai.max-output-tokens=1024`；内存会话 `ai.session-ttl=30m`、`ai.max-sessions=1000`、`ai.max-sessions-per-user=5`，全局并发 `ai.max-concurrent=4`，每用户同时一个生成。标准环境变量绑定适用，例如 `AI_TIMEOUT`。启动、历史和统计说明见 [AI0 使用说明](../guides/ai-assistant.md)。普通 Compose prod 后端显式传递上述四个启用/模型变量；数据平台阶段演示环境仍默认关闭 AI。
 

@@ -34,7 +34,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.docker.compose.enabled=false", "app.scheduling.enabled=false", "ai.enabled=true",
+        "spring.docker.compose.enabled=false", "app.scheduling.enabled=false",
         "ai.timeout=1500ms", "ai.api-key=fixture-key", "logging.level.com.libseat=INFO"})
 @ActiveProfiles("test")
 @Import(TestcontainersConfig.class)

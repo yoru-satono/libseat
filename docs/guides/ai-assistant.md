@@ -9,10 +9,7 @@
 先按[首次启动](getting-started.md)准备业务数据库和应用。在启动后端的 PowerShell 终端设置：
 
 ```powershell
-$env:AI_ENABLED = 'true'
-$env:DEEPSEEK_MODEL = 'deepseek-flash'
-$secureApiKey = Read-Host 'DeepSeek API Key' -AsSecureString
-$env:DEEPSEEK_API_KEY = [System.Net.NetworkCredential]::new('', $secureApiKey).Password
+$env:DEEPSEEK_API_KEY = Read-Host 'DeepSeek API Key' -MaskInput
 $env:SPRING_DOCKER_COMPOSE_ENABLED = 'false'
 Set-Location backend
 mvn spring-boot:run
@@ -20,13 +17,13 @@ mvn spring-boot:run
 
 访问前端 `/ai`，或从用户导航进入“AI 助手”。学生、教师和管理员都只能访问自己的会话。普通开发地址为 `http://localhost:5173/ai`。
 
-默认 `AI_ENABLED=false`，关闭时不需要密钥或外部模型连接。启用但缺少密钥会明确拒绝启动。修改环境变量后需重启后端；Spring 不会自动读取根 `.env`。Compose 的 prod 后端已显式传递 AI 环境变量；不要将密钥放入 `VITE_*`、源码或命令行参数，也不要公开包含密钥的 Compose 展开结果。
+只需提供 `DEEPSEEK_API_KEY`：非空白密钥自动启用 AI，未提供密钥时保持关闭。默认使用 `deepseek-flash` 和官方地址，无需设置模型或开关。可选的 `AI_ENABLED=false` 显式关闭；显式 true 但缺少密钥时会拒绝启动。修改环境变量后需重启后端；Spring 不会自动读取根 `.env`。Compose 的 prod 后端也支持只提供密钥，或在根 `.env` 中保存这个变量。密钥不要放入 `VITE_*`、源码或命令行参数，也不要公开包含密钥的 Compose 展开结果。
 
 ## 配置与容量
 
 | 配置 | 默认值 | 含义 |
 | --- | --- | --- |
-| `AI_ENABLED` | false | 是否创建模型客户端并开放聊天 |
+| `AI_ENABLED` | 未设置时自动 | 可选；false 强制关闭，true 显式启用并要求密钥；未设置/空值按密钥是否非空白判断 |
 | `DEEPSEEK_API_KEY` | 空 | 后端专用 API 密钥 |
 | `DEEPSEEK_BASE_URL` | https://api.deepseek.com | DeepSeek 地址，可用于隔离测试 |
 | `DEEPSEEK_MODEL` | deepseek-flash | 模型名，以账号当前可用模型为准 |

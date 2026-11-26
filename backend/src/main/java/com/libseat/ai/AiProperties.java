@@ -14,7 +14,7 @@ import jakarta.validation.constraints.AssertTrue;
 @ConfigurationProperties("ai")
 @Validated
 public class AiProperties {
-    private boolean enabled;
+    private Boolean enabled;
     private String apiKey = "";
     @NotBlank private String baseUrl = "https://api.deepseek.com";
     @NotBlank private String model = "deepseek-flash";
@@ -24,6 +24,10 @@ public class AiProperties {
     @Min(1) private int maxSessions = 1000;
     @Min(1) private int maxSessionsPerUser = 5;
     @Min(1) private int maxConcurrent = 4;
+
+    public boolean isActive() {
+        return enabled != null ? enabled : apiKey != null && !apiKey.isBlank();
+    }
 
     @AssertTrue(message = "AI timeout and session TTL must be positive")
     public boolean isDurationsValid() {

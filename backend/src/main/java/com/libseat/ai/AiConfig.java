@@ -10,10 +10,14 @@ import org.springframework.ai.deepseek.DeepSeekChatModel;
 import org.springframework.ai.deepseek.DeepSeekChatOptions;
 import org.springframework.ai.deepseek.api.DeepSeekApi;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Condition;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.core.type.AnnotatedTypeMetadata;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 
@@ -27,7 +31,7 @@ public class AiConfig {
     }
 
     @Bean
-    @ConditionalOnProperty(name = "ai.enabled", havingValue = "true")
+    @Conditional(Enabled.class)
     AiGateway deepSeekGateway(AiProperties properties) {
         if (properties.getApiKey().isBlank()) {
             throw new IllegalStateException("AI_ENABLED=true requires DEEPSEEK_API_KEY");
@@ -52,5 +56,13 @@ public class AiConfig {
                         usage == null ? 0 : usage.getPromptTokens(), usage == null ? 0 : usage.getCompletionTokens());
             });
         };
+    }
+
+    static final class Enabled implements Condition {
+        @Override
+        public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+            return Binder.get(context.getEnvironment()).bind("ai", AiProperties.class)
+                    .orElseGet(AiProperties::new).isActive();
+        }
     }
 }
