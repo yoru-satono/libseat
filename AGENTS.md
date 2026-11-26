@@ -2,6 +2,12 @@
 
 本文件适用于本仓库及其所有子目录。
 
+## 容器命名
+
+- 新增 Docker Compose 服务时，必须显式设置 `container_name`，不得依赖 Compose 自动生成容器名称。
+- 容器名称沿用现有的 `libseat-<服务或组件名>` 格式，使用小写字母和连字符，例如 `libseat-db`、`libseat-backend`、`libseat-ollama`、`libseat-pgvector`。
+- 通过其他方式创建项目容器时，也必须手动指定符合上述格式的名称。
+
 ## 本地 Git 提交
 
 - 用户授权代理在合适的时机自行提交到本地 Git 仓库，无需逐次请求确认。
