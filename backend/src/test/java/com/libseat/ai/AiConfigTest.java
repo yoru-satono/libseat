@@ -10,7 +10,7 @@ import org.springframework.core.env.SystemEnvironmentPropertySource;
 
 class AiConfigTest {
     final ApplicationContextRunner context = new ApplicationContextRunner()
-            .withUserConfiguration(AiConfig.class, DeepSeekModelConfiguration.class);
+            .withUserConfiguration(AiConfig.class, DeepSeekModelConfiguration.class, GeminiModelConfiguration.class);
 
     @Test void disabledNeedsNoKeyOrProvider() {
         context.run(app -> { assertThat(app).hasNotFailed(); assertThat(app).doesNotHaveBean(AiGateway.class); });

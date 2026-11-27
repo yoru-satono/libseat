@@ -36,7 +36,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Opt-in only: two billable calls through the real client, never a mock gateway. */
 @EnabledIfEnvironmentVariable(named = "LIBSEAT_LIVE_AI_TEST", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.docker.compose.enabled=false", "app.scheduling.enabled=false",
+        "spring.docker.compose.enabled=false", "app.scheduling.enabled=false", "ai.provider=deepseek",
         "ai.base-url=https://api.deepseek.com", "ai.max-output-tokens=128",
         "logging.level.com.libseat=INFO"})
 @ActiveProfiles("test")

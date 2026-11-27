@@ -10,6 +10,7 @@
 | 理解指标、采集、模型、编排与分析接口 | [数据平台入口](../data-platform/README.md)、[指标契约](../data-platform/docs/metrics.md)、[数据架构](../data-platform/docs/architecture.md) |
 | 第一次运行项目 | [首次启动](guides/getting-started.md) |
 | 启用 AI 业务查询助手 | [AI 使用说明](guides/ai-assistant.md) |
+| 配置和切换 DeepSeek / Gemini | [模型接入说明](guides/ai-models.md) |
 | 启用和维护规则知识库 | [AI2 使用说明](guides/ai-knowledge.md) |
 | 在 AI 助手中确认预约和取消、升级已有业务库 | [AI3 使用说明](guides/ai-actions.md) |
 | 管理员指标问答、周期比较、各馆排名 | [AI4 使用说明](guides/ai-analytics.md) |

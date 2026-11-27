@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Billable, synthetic data only, isolated Testcontainers database; never part of normal test runs. */
 @EnabledIfEnvironmentVariable(named = "LIBSEAT_LIVE_AI1_TEST", matches = "true")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.docker.compose.enabled=false", "app.scheduling.enabled=false", "ai.max-output-tokens=512",
+        "spring.docker.compose.enabled=false", "app.scheduling.enabled=false", "ai.provider=deepseek", "ai.max-output-tokens=512",
         "ai.base-url=https://api.deepseek.com", "logging.level.com.libseat=INFO"})
 @ActiveProfiles("test") @Import(TestcontainersConfig.class)
 class AiLiveBusinessIntegrationTest {

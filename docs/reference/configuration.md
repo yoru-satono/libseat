@@ -48,15 +48,15 @@ Compose 的 `prod` 是服务选择 profile，`SPRING_PROFILES_ACTIVE=prod` 是 S
 
 ## AI 基础聊天配置
 
-AI0 只需配置 `DEEPSEEK_API_KEY`：未指定或留空 `AI_ENABLED` 时，按密钥是否非空白自动启用；没有密钥则保持关闭。可选 `AI_ENABLED=false` 强制关闭；显式 true 但无密钥会拒绝启动。模型默认 `deepseek-flash`，地址默认 `https://api.deepseek.com`，`DEEPSEEK_MODEL` 和 `DEEPSEEK_BASE_URL` 都是可选覆盖。关闭时不创建模型客户端，密钥仅在后端使用。
+AI 保留只配置 `DEEPSEEK_API_KEY` 的启动方式，默认 `deepseek-flash` / `https://api.deepseek.com`；只配置 `GEMINI_API_KEY` 则使用 `gemini-3.5-flash-lite` / Google Developer API。两家 Key 都存在时默认 DeepSeek，可用 `AI_PROVIDER=deepseek/gemini` 明确选择，重启生效。没有 Key 时关闭；`AI_ENABLED=false` 强制关闭，不创建客户端。显式选择却缺少对应 Key、显式启用却无 Key、未知服务商都会报配置错误；显式关闭时不要求 Key，但仍拒绝未知服务商。
 
-模型和地址在未指定或全为空白时，由 `DeepSeekModelConfiguration` 提供默认值；application.yml 与 Compose 只传递原环境变量，通用 AiProperties 不包含服务商默认值。平铺的 ai.api-key、ai.model、ai.base-url 仍支持直接属性覆盖。当前只装配一个 ChatModel，没有新增 AI_PROVIDER 或第二家 SDK；通用 SpringAiGateway 与服务商配置分别维护。
+两家模型和地址的默认值由各自配置类提供，选中一家才实例化。原 `ai.api-key/model/base-url` 仅表示 DeepSeek；Gemini 使用 `ai.gemini.api-key/model/base-url/thinking-level`，绑定 `GEMINI_API_KEY/MODEL/BASE_URL/THINKING_LEVEL`。Gemini 默认 MINIMAL，可设 DEFAULT（不发送）、LOW、MEDIUM、HIGH；覆盖模型时需验证其参数支持。Google SDK 使用原生协议和 API Key，不使用 Vertex/ADC。完整配置与验收步骤见 [模型接入说明](../guides/ai-models.md)。
 
-`ai.timeout=60s` 是完整生成期限，`ai.max-output-tokens=1024`；内存会话 `ai.session-ttl=30m`、`ai.max-sessions=1000`、`ai.max-sessions-per-user=5`，全局并发 `ai.max-concurrent=4`，每用户同时一个生成。标准环境变量绑定适用，例如 `AI_TIMEOUT`。启动、历史和统计说明见 [AI0 使用说明](../guides/ai-assistant.md)。普通 Compose prod 后端显式传递上述四个启用/模型变量；数据平台阶段演示环境仍默认关闭 AI。
+`ai.timeout=60s` 是完整生成期限，`ai.max-output-tokens=1024`，Gemini 的思考 Token 也消耗输出预算；内存会话 `ai.session-ttl=30m`、`ai.max-sessions=1000`、`ai.max-sessions-per-user=5`，全局并发 `ai.max-concurrent=4`，每用户同时一个生成。标准环境变量绑定适用，例如 `AI_TIMEOUT`。普通 Compose prod 后端透传两家的模型变量和服务商选择；M3 应用继承当前进程的模型配置，未配置 Key 时保持关闭。启动与统计见 [AI 使用说明](../guides/ai-assistant.md)。
 
 ## 分析连接与数据平台配置
 
-AI4 `/admin/ai` 复用本节分析连接及原 `DEEPSEEK_API_KEY`，没有新增外部密钥或数据源配置。入口、缺失发布策略和已有 M3 环境用法见 [AI4 使用说明](../guides/ai-analytics.md)。
+AI4 `/admin/ai` 复用本节分析连接及全局选择的 DeepSeek/Gemini，不需要另配运营模型 Key 或数据源。入口、缺失发布策略和已有 M3 环境用法见 [AI4 使用说明](../guides/ai-analytics.md)。
 
 | 环境变量 | 默认值 | 生效规则 |
 | --- | --- | --- |

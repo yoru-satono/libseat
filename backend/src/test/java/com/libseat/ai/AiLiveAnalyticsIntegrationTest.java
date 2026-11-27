@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.*;
 
 /** Explicit opt-in billing; real HTTP, model, knowledge retrieval and SELECT-only synthetic warehouse. */
 @EnabledIfEnvironmentVariable(named="LIBSEAT_LIVE_AI4_TEST",matches="true")
-@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"spring.docker.compose.enabled=false","app.scheduling.enabled=false","analytics.enabled=true","ai.max-output-tokens=600","logging.level.com.libseat=INFO"})
+@SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"spring.docker.compose.enabled=false","app.scheduling.enabled=false","ai.provider=deepseek","analytics.enabled=true","ai.max-output-tokens=600","logging.level.com.libseat=INFO"})
 @ActiveProfiles("test") @Import(TestcontainersConfig.class)
 class AiLiveAnalyticsIntegrationTest {
     static AiAnalyticsFixture fixture;

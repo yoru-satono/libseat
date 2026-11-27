@@ -13,7 +13,7 @@ import org.springframework.util.StringUtils;
 
 /** The only production configuration that knows DeepSeek's SDK and defaults. */
 @Configuration(proxyBeanMethods = false)
-@Conditional(AiConfig.Enabled.class)
+@Conditional(DeepSeekModelConfiguration.Selected.class)
 public class DeepSeekModelConfiguration {
     private static final String DEFAULT_BASE_URL = "https://api.deepseek.com";
     private static final String DEFAULT_MODEL = "deepseek-flash";
@@ -26,9 +26,16 @@ public class DeepSeekModelConfiguration {
         String baseUrl = StringUtils.hasText(properties.getBaseUrl()) ? properties.getBaseUrl() : DEFAULT_BASE_URL;
         String model = StringUtils.hasText(properties.getModel()) ? properties.getModel() : DEFAULT_MODEL;
         var api = DeepSeekApi.builder().baseUrl(baseUrl).apiKey(properties.getApiKey()).build();
+        org.slf4j.LoggerFactory.getLogger(DeepSeekModelConfiguration.class).info("AI provider=deepseek model={}",model);
         return DeepSeekChatModel.builder().deepSeekApi(api)
                 .options(DeepSeekChatOptions.builder().model(model)
                         .disableThinking().maxTokens(properties.getMaxOutputTokens()).build())
                 .retryTemplate(new RetryTemplate(RetryPolicy.withMaxRetries(0))).build();
+    }
+    static final class Selected implements org.springframework.context.annotation.Condition {
+        @Override public boolean matches(org.springframework.context.annotation.ConditionContext context,org.springframework.core.type.AnnotatedTypeMetadata metadata) {
+            var properties=org.springframework.boot.context.properties.bind.Binder.get(context.getEnvironment()).bind("ai",AiProperties.class).orElseGet(AiProperties::new);
+            return properties.isActive() && properties.selectedProvider().equals("deepseek");
+        }
     }
 }

@@ -11,7 +11,8 @@
 ## 从这里开始
 
 - [V1 交付与五分钟演示](docs/guides/v1-delivery.md)：完整范围、专用环境启动、演示、验证结果与限制。
-- [AI 业务查询助手](docs/guides/ai-assistant.md)：Spring AI / DeepSeek 扩展，支持空位、规则、本人预约与候补查询；仅配置 `DEEPSEEK_API_KEY`，登录后使用 `/ai`。
+- [AI 业务查询助手](docs/guides/ai-assistant.md)：Spring AI / DeepSeek / Gemini 扩展，支持空位、规则、本人预约与候补查询；配置所选服务商 Key，登录后使用 `/ai`。
+- [AI 模型选择](docs/guides/ai-models.md)：保留 DeepSeek 单密钥启动，增加 Gemini 3.5 Flash-Lite 和启动时切换。
 - [AI2 规则知识库](docs/guides/ai-knowledge.md)：本地 Ollama 与 pgvector、带来源的操作说明、管理员知识隔离及资料同步。
 - [AI3 确认预约与取消](docs/guides/ai-actions.md)：自然语言或查询卡片生成方案，用户点击后执行；包含已有业务库的一次迁移步骤。
 - [AI4 管理员运营助手](docs/guides/ai-analytics.md)：独立管理员问答、五项指标、周期比较、各馆排名和发布证据。

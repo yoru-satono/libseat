@@ -4,6 +4,25 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年11月27日 Gemini 适配验收
+
+在 `feature/spring-ai-assistant` 增加启动时服务商选择和 Gemini Developer API 适配，默认 `gemini-3.5-flash-lite`。保持 Spring AI2.0.3、Boot4.0.6、Java25，新增原生 google-genai 模块及其 Google SDK1.65.0 依赖。DeepSeek 原单 Key 启动、HTTP/SSE 和 AI0–AI4 业务契约不变。
+
+| 检查 | 实际命令或范围 | 结果 |
+| --- | --- | --- |
+| 后端最终打包及全量 | backend 中 `mvn -o -q package '-Dspring.profiles.active=prod'`，清除模型Key、AI_PROVIDER和联网验收开关 | 437项，430通过，7项显式开启的验收默认跳过；0失败/错误，打包通过 |
+| 配置 | GeminiConfigTest 13项、原 AiConfigTest | 单 Key、双 Key、显式选择、不匹配 Key 拒绝、关闭、不支持的服务商、实际application.yml环境绑定、思考等级和默认项通过 |
+| Gemini原生协议 | GeminiGatewayTest 6项，真实 Spring AI/Google SDK连接本地HTTP模拟服务 | 中文分片、同步/流式思考隐藏、连续与并行工具、可信身份、签名回传、候选+思考Token、多轮累计、重复累计帧不双算、缺失用量、取消后不执行后续工具、429/503两层均不重试通过 |
+| 前端回归 | `pnpm exec vitest run`；`pnpm run build` | 148项通过，类型检查与生产构建通过；本轮无前端代码或页面契约改动 |
+| Compose | 使用临时非敏感占位变量执行 `docker compose config --quiet` | YAML与新增变量透传检查通过，未启动业务Compose或展开输出凭据 |
+| 真实Gemini | AiLiveGeminiIntegrationTest，LIBSEAT_LIVE_GEMINI_TEST显式开启 | 当前没有GEMINI_API_KEY，未执行；普通回归按设计跳过，不将本地模拟协议算作真实Google验收 |
+
+Gemini配置启动时不联系模型，不使用ADC/Vertex。协议测试实际捕获了Google原生请求、`x-goog-api-key`认证和工具响应；思考文本不进入可见回答或下一轮工具请求，签名仍保留。样例中三轮输入10+20+30=60，候选与思考输出5+7+11=23，重复累计帧仍只计一次。Google原生options会把null温度/topP恢复为默认值，已在固定版本的Gemini边界处理，并通过实际请求断言没有废弃采样字段；未升级整个框架或把Google类型引入通用网关。
+
+开发初次检查发现运行时依赖未缓存及测试断言API/异常层级不符，补齐依赖并修正测试；首次全量因本机Docker引擎未运行导致依赖数据库的用例失败，恢复引擎后重新验证。前后端检查、日志和协议请求证据位于忽略的 backend/target/gemini-*.log、gemini-final-summary.json、gemini-final-reports、gemini-native-request.json；没有写入日常业务库或既有分析库。
+
+真实Gemini用例使用合成管理员、独立业务PostgreSQL和SELECT-only合成分析库，覆盖中文聊天、空位查询、预约准备与明确点击、取消准备与明确点击、运营周期比较及清理。配置本地Key后按[模型接入说明](ai-models.md#真实-gemini-验收)单独执行。原DeepSeek的Spring集成联网用例已固定其服务商，避免双Key配置改变其实际调用对象。测试仍不承诺任意模型/问题的自然语言准确率或实际账单金额。
+
 ## 2026年11月26日 AI4 运营助手验收
 
 在 `feature/spring-ai-assistant` 增加独立管理员运营会话、四个白名单分析工具、同快照周期比较与排名、结构化结果卡，以及基于工具事实生成的数值说明。环境沿用 Java25、Boot4.0.6、Spring AI2.0.3、PostgreSQL17、pnpm11.16.0、Playwright1.59.1；模型默认 deepseek-flash。没有新增常驻容器、外部密钥或数据库迁移。

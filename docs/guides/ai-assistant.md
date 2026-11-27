@@ -6,7 +6,7 @@
 
 AI4 的管理员运营助手使用独立入口 `/admin/ai`，读取已发布分析指标，见 [AI4 使用说明](ai-analytics.md)。个人会话不会注册运营工具。
 
-后端使用 Java 25、Spring Boot 4.0.6、Spring AI 2.0.3。采用 `spring-ai-deepseek` 和 `spring-ai-client-chat` 显式创建客户端，避免功能关闭时触发模型自动配置。2.1.0 依赖 Spring Framework 7.1，本阶段保留现有 Boot 的 7.0 依赖线。
+后端使用 Java 25、Spring Boot 4.0.6、Spring AI 2.0.3。采用 DeepSeek/Google GenAI 原生模块和 `spring-ai-client-chat` 显式创建所选客户端，避免功能关闭时触发模型自动配置。Gemini 默认 `gemini-3.5-flash-lite`，选择规则和最小配置见[模型接入说明](ai-models.md)。2.1.0 依赖 Spring Framework 7.1，本阶段保留现有 Boot 的 7.0 依赖线。
 
 先按[首次启动](getting-started.md)准备业务数据库和应用。在启动后端的 PowerShell 终端设置：
 
@@ -19,7 +19,7 @@ mvn spring-boot:run
 
 访问前端 `/ai`，或从用户导航进入“AI 助手”。学生、教师和管理员都只能访问自己的会话。普通开发地址为 `http://localhost:5173/ai`。
 
-只需提供 `DEEPSEEK_API_KEY`：非空白密钥自动启用 AI，未提供密钥时保持关闭。默认使用 `deepseek-flash` 和官方地址，无需设置模型或开关。可选的 `AI_ENABLED=false` 显式关闭；显式 true 但缺少密钥时会拒绝启动。修改环境变量后需重启后端；Spring 不会自动读取根 `.env`。Compose 的 prod 后端也支持只提供密钥，或在根 `.env` 中保存这个变量。密钥不要放入 `VITE_*`、源码或命令行参数，也不要公开包含密钥的 Compose 展开结果。
+原使用方式只需 `DEEPSEEK_API_KEY`，默认使用 `deepseek-flash` 和官方地址；只提供 `GEMINI_API_KEY` 则自动使用 Gemini。双 Key 默认 DeepSeek，可用 `AI_PROVIDER=gemini` 切换。无 Key 保持关闭，可选 `AI_ENABLED=false` 强制关闭；显式启用或选择服务商却缺少对应 Key 会拒绝启动。修改环境变量后需重启；Spring 不自动读取根 `.env`，Compose prod 会透传模型变量。密钥不要放入 `VITE_*`、源码或命令行参数，也不要公开包含密钥的 Compose 展开结果。
 
 ## 配置与容量
 
@@ -29,6 +29,10 @@ mvn spring-boot:run
 | `DEEPSEEK_API_KEY` | 空 | 后端专用 API 密钥 |
 | `DEEPSEEK_BASE_URL` | https://api.deepseek.com | DeepSeek 地址，可用于隔离测试 |
 | `DEEPSEEK_MODEL` | deepseek-flash | 模型名，以账号当前可用模型为准 |
+| `AI_PROVIDER` | 自动选择 | 单 Key 对应服务商，双 Key 默认 DeepSeek；可显式 deepseek/gemini |
+| `GEMINI_API_KEY` | 空 | Gemini 专用密钥 |
+| `GEMINI_MODEL` | gemini-3.5-flash-lite | 默认 Gemini 模型，可覆盖 |
+| `GEMINI_BASE_URL` / `GEMINI_THINKING_LEVEL` | 官方地址 / MINIMAL | 原生协议代理及思考选项，详见模型接入说明 |
 | `ai.max-output-tokens` | 1024 | 模型单次输出上限 |
 | `ai.timeout` | 60s | 包括持续流式输出在内的总期限 |
 | `ai.session-ttl` | 30m | 创建或最近生成活动后的过期时间 |
@@ -57,7 +61,7 @@ mvn spring-boot:run
 
 ## 传输与错误
 
-通用 `SpringAiGateway` 负责消息与响应转换，`AiConfig` 提供系统提示词，`DeepSeekModelConfiguration` 负责 DeepSeek 的模型创建和专属选项。当前仍只提供 DeepSeek；未来添加服务商时复用通用网关，另行增加模型配置及选择机制，本轮没有新增服务商开关。
+通用 `SpringAiGateway` 负责消息与响应转换，`AiConfig` 提供系统提示词，两家模型配置分别封装 SDK 和专属选项。启动时只装配所选模型，不自动切换；Gemini 适配层过滤思考文本、保留工具签名并归一用量，业务工具无需改写。
 
 普通 AI 请求继续使用现有 Axios 和 Result 约定。聊天通过带 Bearer 的 fetch POST 读取 SSE；Axios 和 fetch 共用令牌刷新 Promise。仅流开始前的 A0201 可刷新并重发一次，已开始的流不会自动重发。
 

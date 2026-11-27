@@ -68,6 +68,12 @@ ai:
     ollama-url: ${OLLAMA_BASE_URL:http://localhost:11434}
     model: ${AI_EMBEDDING_MODEL:bge-m3:567m}
   enabled: ${AI_ENABLED:}
+  provider: ${AI_PROVIDER:}
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:}
+    base-url: ${GEMINI_BASE_URL:}
+    thinking-level: ${GEMINI_THINKING_LEVEL:MINIMAL}
   api-key: ${DEEPSEEK_API_KEY:}
   base-url: ${DEEPSEEK_BASE_URL:}
   model: ${DEEPSEEK_MODEL:}

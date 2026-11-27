@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.*;
 /** Opt-in billing: real HTTP, DeepSeek, Ollama and an isolated business database. */
 @EnabledIfEnvironmentVariable(named="LIBSEAT_LIVE_AI3_TEST",matches="true")
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
-        "spring.docker.compose.enabled=false","app.scheduling.enabled=false","ai.max-output-tokens=512","logging.level.com.libseat=INFO"})
+        "spring.docker.compose.enabled=false","app.scheduling.enabled=false","ai.provider=deepseek","ai.max-output-tokens=512","logging.level.com.libseat=INFO"})
 @ActiveProfiles("test") @Import(TestcontainersConfig.class)
 class AiLiveActionIntegrationTest {
     @LocalServerPort int port;
