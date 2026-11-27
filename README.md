@@ -16,6 +16,7 @@
 - [AI2 规则知识库](docs/guides/ai-knowledge.md)：本地 Ollama 与 pgvector、带来源的操作说明、管理员知识隔离及资料同步。
 - [AI3 确认预约与取消](docs/guides/ai-actions.md)：自然语言或查询卡片生成方案，用户点击后执行；包含已有业务库的一次迁移步骤。
 - [AI4 管理员运营助手](docs/guides/ai-analytics.md)：独立管理员问答、五项指标、周期比较、各馆排名和发布证据。
+- [AI5 运营周报](docs/guides/ai-reports.md)：手动生成、持久化历史、受控事实摘要和中文 PDF 下载，含已有业务库升级步骤。
 - [首次启动](docs/guides/getting-started.md)：准备环境、加载配置、启动 PostgreSQL/Mailpit 和应用。
 - [文档索引](docs/README.md)：全部现行文档、阅读顺序、维护约定与历史材料。
 - [开发指南](docs/guides/development.md) · [测试指南](docs/guides/testing.md) · [部署指南](docs/guides/deployment.md)

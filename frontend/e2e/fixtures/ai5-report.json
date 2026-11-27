@@ -1,0 +1,793 @@
+{
+  "id" : "2abb1ed8-173c-4215-8e20-931ec4a5ba8d",
+  "query" : {
+    "requestId" : "bd23a65f-8507-4a9c-9d08-0270e4e78c96",
+    "weekStart" : "2026-11-16",
+    "libraryId" : null,
+    "floor" : null,
+    "area" : null
+  },
+  "status" : "READY",
+  "document" : {
+    "evidence" : {
+      "filter" : {
+        "area" : null,
+        "floor" : null,
+        "libraryId" : null,
+        "libraryName" : "全部图书馆"
+      },
+      "changes" : {
+        "CHECKIN_RATE" : {
+          "delta" : 0.11904762,
+          "reason" : null,
+          "relativeChange" : 0.16666667,
+          "percentagePoints" : 11.904762
+        },
+        "NO_SHOW_RATE" : {
+          "delta" : -0.11904762,
+          "reason" : null,
+          "relativeChange" : -0.41666666,
+          "percentagePoints" : -11.904762
+        },
+        "USAGE_MINUTES" : {
+          "delta" : 35.0,
+          "reason" : null,
+          "relativeChange" : 0.16666667,
+          "percentagePoints" : null
+        },
+        "ROOT_RESERVATIONS" : {
+          "delta" : -14,
+          "reason" : null,
+          "relativeChange" : -0.14285714,
+          "percentagePoints" : null
+        },
+        "WAITLIST_CONVERSION_RATE" : {
+          "delta" : 0.25,
+          "reason" : null,
+          "relativeChange" : 1.0,
+          "percentagePoints" : 25.0
+        }
+      },
+      "current" : {
+        "daily" : [ {
+          "value" : 12,
+          "metrics" : {
+            "noShowRate" : 0.16666667,
+            "checkinRate" : 0.83333333,
+            "usageMinutes" : 35.0,
+            "usageSeconds" : 2100,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 2,
+            "noShowRootCount" : 2,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 12,
+            "waitlistNumerator" : 4,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 12,
+            "waitlistDenominator" : 8,
+            "expiredWaitlistCount" : 4,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 12,
+            "convertedWaitlistCount" : 4,
+            "waitlistConversionRate" : 0.5
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-16"
+        }, {
+          "value" : 12,
+          "metrics" : {
+            "noShowRate" : 0.16666667,
+            "checkinRate" : 0.83333333,
+            "usageMinutes" : 35.0,
+            "usageSeconds" : 2100,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 2,
+            "noShowRootCount" : 2,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 12,
+            "waitlistNumerator" : 4,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 12,
+            "waitlistDenominator" : 8,
+            "expiredWaitlistCount" : 4,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 12,
+            "convertedWaitlistCount" : 4,
+            "waitlistConversionRate" : 0.5
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-17"
+        }, {
+          "value" : 12,
+          "metrics" : {
+            "noShowRate" : 0.16666667,
+            "checkinRate" : 0.83333333,
+            "usageMinutes" : 35.0,
+            "usageSeconds" : 2100,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 2,
+            "noShowRootCount" : 2,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 12,
+            "waitlistNumerator" : 4,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 12,
+            "waitlistDenominator" : 8,
+            "expiredWaitlistCount" : 4,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 12,
+            "convertedWaitlistCount" : 4,
+            "waitlistConversionRate" : 0.5
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-18"
+        }, {
+          "value" : 12,
+          "metrics" : {
+            "noShowRate" : 0.16666667,
+            "checkinRate" : 0.83333333,
+            "usageMinutes" : 35.0,
+            "usageSeconds" : 2100,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 2,
+            "noShowRootCount" : 2,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 12,
+            "waitlistNumerator" : 4,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 12,
+            "waitlistDenominator" : 8,
+            "expiredWaitlistCount" : 4,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 12,
+            "convertedWaitlistCount" : 4,
+            "waitlistConversionRate" : 0.5
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-19"
+        }, {
+          "value" : 12,
+          "metrics" : {
+            "noShowRate" : 0.16666667,
+            "checkinRate" : 0.83333333,
+            "usageMinutes" : 35.0,
+            "usageSeconds" : 2100,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 2,
+            "noShowRootCount" : 2,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 12,
+            "waitlistNumerator" : 4,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 12,
+            "waitlistDenominator" : 8,
+            "expiredWaitlistCount" : 4,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 12,
+            "convertedWaitlistCount" : 4,
+            "waitlistConversionRate" : 0.5
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-20"
+        }, {
+          "value" : 12,
+          "metrics" : {
+            "noShowRate" : 0.16666667,
+            "checkinRate" : 0.83333333,
+            "usageMinutes" : 35.0,
+            "usageSeconds" : 2100,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 2,
+            "noShowRootCount" : 2,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 12,
+            "waitlistNumerator" : 4,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 12,
+            "waitlistDenominator" : 8,
+            "expiredWaitlistCount" : 4,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 12,
+            "convertedWaitlistCount" : 4,
+            "waitlistConversionRate" : 0.5
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-21"
+        }, {
+          "value" : 12,
+          "metrics" : {
+            "noShowRate" : 0.16666667,
+            "checkinRate" : 0.83333333,
+            "usageMinutes" : 35.0,
+            "usageSeconds" : 2100,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 2,
+            "noShowRootCount" : 2,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 12,
+            "waitlistNumerator" : 4,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 12,
+            "waitlistDenominator" : 8,
+            "expiredWaitlistCount" : 4,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 12,
+            "convertedWaitlistCount" : 4,
+            "waitlistConversionRate" : 0.5
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-22"
+        } ],
+        "asOfTo" : "2026-11-23T00:00:00Z",
+        "dateTo" : "2026-11-22",
+        "quality" : "PASS",
+        "summary" : {
+          "noShowRate" : 0.16666667,
+          "checkinRate" : 0.83333333,
+          "usageMinutes" : 245.0,
+          "usageSeconds" : 14700,
+          "activeRootCount" : 0,
+          "noShowNumerator" : 14,
+          "noShowRootCount" : 14,
+          "checkedRootCount" : 70,
+          "checkinNumerator" : 70,
+          "noShowDenominator" : 84,
+          "waitlistNumerator" : 28,
+          "cancelledRootCount" : 0,
+          "checkinDenominator" : 84,
+          "waitlistDenominator" : 56,
+          "expiredWaitlistCount" : 28,
+          "pendingWaitlistCount" : 0,
+          "rootReservationCount" : 84,
+          "convertedWaitlistCount" : 28,
+          "waitlistConversionRate" : 0.5
+        },
+        "asOfFrom" : "2026-11-23T00:00:00Z",
+        "coverage" : "COMPLETE",
+        "dateFrom" : "2026-11-16",
+        "partitions" : [ {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "73659788-ea5d-450f-a8e2-3eeda2b2e05a",
+          "modelRunId" : "d0237c40-e7ec-4f56-846b-44369074322a",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-16"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "e7aa9c58-d9d9-4d8d-af0c-920de55cb012",
+          "modelRunId" : "57c2ebdd-d90a-4348-aaa1-64c50b43f328",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-17"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "78f63234-c86a-4a24-bca3-8f104685fa95",
+          "modelRunId" : "5fd14a80-2d6f-4c35-bdce-3027cfa80650",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-18"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "45451f2a-2934-42ee-b71f-ae2dded304e6",
+          "modelRunId" : "6f15dd44-bb92-4183-9cb0-ce4a6df9023a",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-19"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "2c77add8-edb5-4894-a93d-740803734e6f",
+          "modelRunId" : "2f82ca43-a516-4c35-bff4-6af97d9d3118",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-20"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "5e4fa462-eedf-4d3b-96fa-62cdc71f334c",
+          "modelRunId" : "d4550619-88f2-41fd-bb06-000e503adbd5",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-21"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "7a8bb331-6500-4477-bd4f-28ce397dbeb7",
+          "modelRunId" : "d2890db4-2721-4baa-8f32-e2e6b68c765c",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-22"
+        } ],
+        "missingDates" : [ ],
+        "publishedDays" : 7,
+        "publishedDates" : [ "2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22" ]
+      },
+      "previous" : {
+        "daily" : [ {
+          "value" : 14,
+          "metrics" : {
+            "noShowRate" : 0.28571429,
+            "checkinRate" : 0.71428571,
+            "usageMinutes" : 30.0,
+            "usageSeconds" : 1800,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 4,
+            "noShowRootCount" : 4,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 14,
+            "waitlistNumerator" : 1,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 14,
+            "waitlistDenominator" : 4,
+            "expiredWaitlistCount" : 3,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 14,
+            "convertedWaitlistCount" : 1,
+            "waitlistConversionRate" : 0.25
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-09"
+        }, {
+          "value" : 14,
+          "metrics" : {
+            "noShowRate" : 0.28571429,
+            "checkinRate" : 0.71428571,
+            "usageMinutes" : 30.0,
+            "usageSeconds" : 1800,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 4,
+            "noShowRootCount" : 4,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 14,
+            "waitlistNumerator" : 1,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 14,
+            "waitlistDenominator" : 4,
+            "expiredWaitlistCount" : 3,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 14,
+            "convertedWaitlistCount" : 1,
+            "waitlistConversionRate" : 0.25
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-10"
+        }, {
+          "value" : 14,
+          "metrics" : {
+            "noShowRate" : 0.28571429,
+            "checkinRate" : 0.71428571,
+            "usageMinutes" : 30.0,
+            "usageSeconds" : 1800,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 4,
+            "noShowRootCount" : 4,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 14,
+            "waitlistNumerator" : 1,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 14,
+            "waitlistDenominator" : 4,
+            "expiredWaitlistCount" : 3,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 14,
+            "convertedWaitlistCount" : 1,
+            "waitlistConversionRate" : 0.25
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-11"
+        }, {
+          "value" : 14,
+          "metrics" : {
+            "noShowRate" : 0.28571429,
+            "checkinRate" : 0.71428571,
+            "usageMinutes" : 30.0,
+            "usageSeconds" : 1800,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 4,
+            "noShowRootCount" : 4,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 14,
+            "waitlistNumerator" : 1,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 14,
+            "waitlistDenominator" : 4,
+            "expiredWaitlistCount" : 3,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 14,
+            "convertedWaitlistCount" : 1,
+            "waitlistConversionRate" : 0.25
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-12"
+        }, {
+          "value" : 14,
+          "metrics" : {
+            "noShowRate" : 0.28571429,
+            "checkinRate" : 0.71428571,
+            "usageMinutes" : 30.0,
+            "usageSeconds" : 1800,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 4,
+            "noShowRootCount" : 4,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 14,
+            "waitlistNumerator" : 1,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 14,
+            "waitlistDenominator" : 4,
+            "expiredWaitlistCount" : 3,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 14,
+            "convertedWaitlistCount" : 1,
+            "waitlistConversionRate" : 0.25
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-13"
+        }, {
+          "value" : 14,
+          "metrics" : {
+            "noShowRate" : 0.28571429,
+            "checkinRate" : 0.71428571,
+            "usageMinutes" : 30.0,
+            "usageSeconds" : 1800,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 4,
+            "noShowRootCount" : 4,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 14,
+            "waitlistNumerator" : 1,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 14,
+            "waitlistDenominator" : 4,
+            "expiredWaitlistCount" : 3,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 14,
+            "convertedWaitlistCount" : 1,
+            "waitlistConversionRate" : 0.25
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-14"
+        }, {
+          "value" : 14,
+          "metrics" : {
+            "noShowRate" : 0.28571429,
+            "checkinRate" : 0.71428571,
+            "usageMinutes" : 30.0,
+            "usageSeconds" : 1800,
+            "activeRootCount" : 0,
+            "noShowNumerator" : 4,
+            "noShowRootCount" : 4,
+            "checkedRootCount" : 10,
+            "checkinNumerator" : 10,
+            "noShowDenominator" : 14,
+            "waitlistNumerator" : 1,
+            "cancelledRootCount" : 0,
+            "checkinDenominator" : 14,
+            "waitlistDenominator" : 4,
+            "expiredWaitlistCount" : 3,
+            "pendingWaitlistCount" : 0,
+            "rootReservationCount" : 14,
+            "convertedWaitlistCount" : 1,
+            "waitlistConversionRate" : 0.25
+          },
+          "numerator" : null,
+          "published" : true,
+          "denominator" : null,
+          "businessDate" : "2026-11-15"
+        } ],
+        "asOfTo" : "2026-11-23T00:00:00Z",
+        "dateTo" : "2026-11-15",
+        "quality" : "PASS",
+        "summary" : {
+          "noShowRate" : 0.28571429,
+          "checkinRate" : 0.71428571,
+          "usageMinutes" : 210.0,
+          "usageSeconds" : 12600,
+          "activeRootCount" : 0,
+          "noShowNumerator" : 28,
+          "noShowRootCount" : 28,
+          "checkedRootCount" : 70,
+          "checkinNumerator" : 70,
+          "noShowDenominator" : 98,
+          "waitlistNumerator" : 7,
+          "cancelledRootCount" : 0,
+          "checkinDenominator" : 98,
+          "waitlistDenominator" : 28,
+          "expiredWaitlistCount" : 21,
+          "pendingWaitlistCount" : 0,
+          "rootReservationCount" : 98,
+          "convertedWaitlistCount" : 7,
+          "waitlistConversionRate" : 0.25
+        },
+        "asOfFrom" : "2026-11-23T00:00:00Z",
+        "coverage" : "COMPLETE",
+        "dateFrom" : "2026-11-09",
+        "partitions" : [ {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "73a59ef9-aeef-4023-ac5c-4d112e935d9c",
+          "modelRunId" : "f1775163-74da-445c-b989-a1a6d79df7c3",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-09"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "4fb2f88d-5a93-4a84-9a81-74882c1ceef6",
+          "modelRunId" : "6a503ebf-08d0-4241-8e99-83e057925533",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-10"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "28ef13a4-bb8d-4dd5-a861-64667938f6b4",
+          "modelRunId" : "1611d498-873e-49ae-82b4-5f58e9f18ed0",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-11"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "2e4c6358-e877-457f-a2e7-da6b1d343c44",
+          "modelRunId" : "df744d5c-7997-40b5-bc3a-899cf91a899b",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-12"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "b2b7a50e-94ac-4611-95aa-5ac50c3947d7",
+          "modelRunId" : "6fe22ec5-9c44-4290-baea-7b652ce13290",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-13"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "c1de8bfa-79d1-4fb3-9c35-5a3b9d1f2b81",
+          "modelRunId" : "6136b964-419b-4bb7-98c3-8a092c414fdf",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-14"
+        }, {
+          "asOf" : "2026-11-23T00:00:00Z",
+          "quality" : "PASS",
+          "inputRunId" : "de33dc00-ba7e-4123-a3cf-4946ff749401",
+          "modelRunId" : "b4ef3669-dda4-47e6-bf0e-c08ad78130c9",
+          "generatedAt" : "2026-11-23T01:00:00Z",
+          "businessDate" : "2026-11-15"
+        } ],
+        "missingDates" : [ ],
+        "publishedDays" : 7,
+        "publishedDates" : [ "2026-11-09", "2026-11-10", "2026-11-11", "2026-11-12", "2026-11-13", "2026-11-14", "2026-11-15" ]
+      },
+      "queriedAt" : "2026-11-23T02:00:00Z",
+      "comparable" : true
+    },
+    "metrics" : [ {
+      "metric" : "ROOT_RESERVATIONS",
+      "label" : "根预约数",
+      "current" : "84",
+      "previous" : "98",
+      "numeratorDenominator" : "",
+      "previousNumeratorDenominator" : "",
+      "change" : "-14；相对变化-14.29%"
+    }, {
+      "metric" : "CHECKIN_RATE",
+      "label" : "签到率",
+      "current" : "83.33%",
+      "previous" : "71.43%",
+      "numeratorDenominator" : "70 / 84",
+      "previousNumeratorDenominator" : "70 / 98",
+      "change" : "+11.9 个百分点；相对变化+16.67%"
+    }, {
+      "metric" : "NO_SHOW_RATE",
+      "label" : "爽约率",
+      "current" : "16.67%",
+      "previous" : "28.57%",
+      "numeratorDenominator" : "14 / 84",
+      "previousNumeratorDenominator" : "28 / 98",
+      "change" : "-11.9 个百分点；相对变化-41.67%"
+    }, {
+      "metric" : "USAGE_MINUTES",
+      "label" : "系统记录使用分钟数",
+      "current" : "245 分钟",
+      "previous" : "210 分钟",
+      "numeratorDenominator" : "",
+      "previousNumeratorDenominator" : "",
+      "change" : "+35 分钟；相对变化+16.67%"
+    }, {
+      "metric" : "WAITLIST_CONVERSION_RATE",
+      "label" : "候补记录转化率",
+      "current" : "50%",
+      "previous" : "25%",
+      "numeratorDenominator" : "28 / 56",
+      "previousNumeratorDenominator" : "7 / 28",
+      "change" : "+25 个百分点；相对变化+100%"
+    } ],
+    "facts" : [ {
+      "id" : "F01",
+      "text" : "本期 2026-11-16 至 2026-11-22，已发布 7 / 7 天。"
+    }, {
+      "id" : "F02",
+      "text" : "前期 2026-11-09 至 2026-11-15，已发布 7 / 7 天。"
+    }, {
+      "id" : "D01",
+      "text" : "根预约数：-14；相对变化-14.29%。"
+    }, {
+      "id" : "M01",
+      "text" : "根预约数：本期84，前期98。"
+    }, {
+      "id" : "D02",
+      "text" : "签到率：+11.9 个百分点；相对变化+16.67%。"
+    }, {
+      "id" : "M02",
+      "text" : "签到率：本期83.33%（分子/分母 70 / 84），前期71.43%（分子/分母 70 / 98）。"
+    }, {
+      "id" : "D03",
+      "text" : "爽约率：-11.9 个百分点；相对变化-41.67%。"
+    }, {
+      "id" : "M03",
+      "text" : "爽约率：本期16.67%（分子/分母 14 / 84），前期28.57%（分子/分母 28 / 98）。"
+    }, {
+      "id" : "D04",
+      "text" : "系统记录使用分钟数：+35 分钟；相对变化+16.67%。"
+    }, {
+      "id" : "M04",
+      "text" : "系统记录使用分钟数：本期245 分钟，前期210 分钟。"
+    }, {
+      "id" : "D05",
+      "text" : "候补记录转化率：+25 个百分点；相对变化+100%。"
+    }, {
+      "id" : "M05",
+      "text" : "候补记录转化率：本期50%（分子/分母 28 / 56），前期25%（分子/分母 7 / 28）。"
+    } ],
+    "trends" : [ {
+      "title" : "根预约数每日趋势",
+      "unit" : "条",
+      "current" : [ {
+        "date" : "2026-11-16",
+        "value" : 12.0
+      }, {
+        "date" : "2026-11-17",
+        "value" : 12.0
+      }, {
+        "date" : "2026-11-18",
+        "value" : 12.0
+      }, {
+        "date" : "2026-11-19",
+        "value" : 12.0
+      }, {
+        "date" : "2026-11-20",
+        "value" : 12.0
+      }, {
+        "date" : "2026-11-21",
+        "value" : 12.0
+      }, {
+        "date" : "2026-11-22",
+        "value" : 12.0
+      } ],
+      "previous" : [ {
+        "date" : "2026-11-09",
+        "value" : 14.0
+      }, {
+        "date" : "2026-11-10",
+        "value" : 14.0
+      }, {
+        "date" : "2026-11-11",
+        "value" : 14.0
+      }, {
+        "date" : "2026-11-12",
+        "value" : 14.0
+      }, {
+        "date" : "2026-11-13",
+        "value" : 14.0
+      }, {
+        "date" : "2026-11-14",
+        "value" : 14.0
+      }, {
+        "date" : "2026-11-15",
+        "value" : 14.0
+      } ]
+    }, {
+      "title" : "爽约率每日趋势",
+      "unit" : "%",
+      "current" : [ {
+        "date" : "2026-11-16",
+        "value" : 16.666667
+      }, {
+        "date" : "2026-11-17",
+        "value" : 16.666667
+      }, {
+        "date" : "2026-11-18",
+        "value" : 16.666667
+      }, {
+        "date" : "2026-11-19",
+        "value" : 16.666667
+      }, {
+        "date" : "2026-11-20",
+        "value" : 16.666667
+      }, {
+        "date" : "2026-11-21",
+        "value" : 16.666667
+      }, {
+        "date" : "2026-11-22",
+        "value" : 16.666667
+      } ],
+      "previous" : [ {
+        "date" : "2026-11-09",
+        "value" : 28.571429
+      }, {
+        "date" : "2026-11-10",
+        "value" : 28.571429
+      }, {
+        "date" : "2026-11-11",
+        "value" : 28.571429
+      }, {
+        "date" : "2026-11-12",
+        "value" : 28.571429
+      }, {
+        "date" : "2026-11-13",
+        "value" : 28.571429
+      }, {
+        "date" : "2026-11-14",
+        "value" : 28.571429
+      }, {
+        "date" : "2026-11-15",
+        "value" : 28.571429
+      } ]
+    } ],
+    "allowedSuggestions" : [ "CHECK_RESERVATIONS", "CHECK_NOSHOW", "CHECK_WAITLIST", "REVIEW_DATA_QUALITY" ]
+  },
+  "selection" : {
+    "summaryFactIds" : [ "F01", "M01" ],
+    "changeFactIds" : [ "D01" ],
+    "suggestions" : [ "REVIEW_DATA_QUALITY" ]
+  },
+  "provider" : "deepseek",
+  "model" : "fixture-model",
+  "promptVersion" : "weekly-select-v1",
+  "templateVersion" : "weekly-v1",
+  "inputTokens" : 100,
+  "outputTokens" : 20,
+  "usageKnown" : true,
+  "durationMs" : 131,
+  "failureCode" : null,
+  "failureMessage" : null,
+  "createdAt" : "2026-11-23T02:00:00Z",
+  "completedAt" : "2026-11-23T02:00:00Z",
+  "summary" : [ "[F01] 本期 2026-11-16 至 2026-11-22，已发布 7 / 7 天。", "[M01] 根预约数：本期84，前期98。" ],
+  "highlights" : [ "[D01] 根预约数：-14；相对变化-14.29%。" ],
+  "suggestions" : [ "待验证：复核统计口径与输入批次；本报告不据相关性断言原因。" ]
+}

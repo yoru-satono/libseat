@@ -108,6 +108,7 @@ const router = createRouter({
       component: AdminLayout,
       meta: { requiresAdmin: true },
       children: [
+        { path: 'ai/reports/:id?', name: 'admin-ai-reports', component: () => import('@/pages/admin/AiReportsPage.vue'), meta: { title: '运营周报' } },
         { path: 'ai', name: 'admin-ai', component: () => import('@/pages/admin/AiAnalyticsPage.vue'), meta: { title: 'AI 运营助手' } },
         {
           path: '',

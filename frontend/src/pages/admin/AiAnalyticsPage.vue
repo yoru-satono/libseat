@@ -92,6 +92,7 @@ onUnmounted(() => { disposed = true; void stop() })
       <div><p class="text-xs tracking-widest font-semibold text-accent-600 mb-2">LIBSEAT / 运营研究</p><h1 class="page-heading">AI 运营助手</h1><p class="text-sm text-surface-500 mt-2">从已发布的数据中，理解变化。</p></div>
       <div class="flex items-center gap-4"><RouterLink to="/admin/analytics" class="text-sm text-primary-700 underline underline-offset-4">打开运营分析</RouterLink><AppButton variant="secondary" size="sm" :disabled="loading || busy || stopping || !enabled" @click="reset"><PlusIcon class="w-4 h-4"/>新对话</AppButton></div>
     </header>
+    <p class="mb-5 text-sm"><RouterLink to="/admin/ai/reports" class="text-primary-700 underline underline-offset-4">生成和查看运营周报 →</RouterLink></p>
     <div class="grid xl:grid-cols-[14rem_minmax(0,1fr)] gap-6">
       <aside class="space-y-5">
         <div><h2 class="text-xs font-semibold text-surface-500 tracking-wider mb-3">从这里提问</h2><div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-1 gap-2"><button v-for="s in starters" :key="s.title" class="text-left border border-surface-200 rounded-lg bg-white p-3 hover:border-primary-300 hover:bg-primary-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-primary-500" :disabled="!ready || busy || stopping" @click="draft = s.text"><span class="text-xs font-semibold text-primary-700">{{ s.title }}</span><span class="block text-xs text-surface-600 leading-5 mt-1">{{ s.text }}</span></button></div></div>

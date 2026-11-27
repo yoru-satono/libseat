@@ -54,6 +54,12 @@ AI 保留只配置 `DEEPSEEK_API_KEY` 的启动方式，默认 `deepseek-flash` 
 
 `ai.timeout=60s` 是完整生成期限，`ai.max-output-tokens=1024`，Gemini 的思考 Token 也消耗输出预算；内存会话 `ai.session-ttl=30m`、`ai.max-sessions=1000`、`ai.max-sessions-per-user=5`，全局并发 `ai.max-concurrent=4`，每用户同时一个生成。标准环境变量绑定适用，例如 `AI_TIMEOUT`。普通 Compose prod 后端透传两家的模型变量和服务商选择；M3 应用继承当前进程的模型配置，未配置 Key 时保持关闭。启动与统计见 [AI 使用说明](../guides/ai-assistant.md)。
 
+## AI5 周报配置与存储
+
+周报不新增模型 Key 或常驻容器，复用全局服务商、`ai.max-output-tokens` 和 `ai.timeout`。聊天与报告共用 `ai.max-concurrent`（默认4）及每用户单项生成限制；关闭页面不取消后台周报，没有后台自动重试或调度。生成须同时启用 AI 和分析连接；已有报告的读取与下载不依赖模型/分析可用性。
+
+报告存于业务库 `ai_reports`，独立分析库仍只读。已有业务卷须手动应用 [20261127_ai_reports.sql](../../backend/sql/migrations/20261127_ai_reports.sql)，步骤见[周报指南](../guides/ai-reports.md#升级与启动)。只保存必要筛选、事实、批次、模型版本和用量，不保存密钥。当前单实例，重启将遗留任务标记为中断失败；没有自动清理，支持本人删除终态记录。
+
 ## 分析连接与数据平台配置
 
 AI4 `/admin/ai` 复用本节分析连接及全局选择的 DeepSeek/Gemini，不需要另配运营模型 Key 或数据源。入口、缺失发布策略和已有 M3 环境用法见 [AI4 使用说明](../guides/ai-analytics.md)。

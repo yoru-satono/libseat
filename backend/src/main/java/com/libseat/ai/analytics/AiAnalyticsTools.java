@@ -67,6 +67,23 @@ public class AiAnalyticsTools {
         var range=range(q.dateFrom(),q.dateTo()); validate(range,null,null,null);
         return authorized(owner,() -> analytics.readSnapshot(jdbc -> map("kind","PUBLICATION","current",publication(jdbc,range))));
     }
+    /** Both weeks, all metrics and publication evidence belong to the same repeatable-read snapshot. */
+    public Map<String,Object> report(UUID owner, LocalDate monday, UUID library, Integer floor, String area) {
+        var today=LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
+        require(monday!=null && monday.getDayOfWeek()==DayOfWeek.MONDAY && monday.plusDays(6).isBefore(today),"请选择已结束的自然周（周一开始）");
+        validate(new Range(monday,monday.plusDays(6)),library,floor,area);
+        return authorized(owner,() -> analytics.readSnapshot(jdbc -> {
+            if(library!=null && jdbc.queryForObject("select count(*) from dim.library where library_id=?",Long.class,library)==0)
+                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,"图书馆不存在于分析数据中");
+            var current=period(jdbc,new Range(monday,monday.plusDays(6)),library,floor,area,Metric.ROOT_RESERVATIONS,true);
+            var previous=period(jdbc,new Range(monday.minusDays(7),monday.minusDays(1)),library,floor,area,Metric.ROOT_RESERVATIONS,true);
+            boolean complete="COMPLETE".equals(current.get("coverage")) && "COMPLETE".equals(previous.get("coverage"));
+            var changes=new LinkedHashMap<String,Object>();
+            if(complete) for(var metric:Metric.values()) changes.put(metric.name(),change(cast(current.get("summary")),cast(previous.get("summary")),metric));
+            return map("filter",map("libraryId",library,"libraryName",library==null?"全部图书馆":jdbc.queryForObject("select name from dim.library where library_id=?",String.class,library),"floor",floor,"area",area),
+                    "current",current,"previous",previous,"comparable",complete,"changes",changes,"queriedAt",clock.instant().toString());
+        }));
+    }
     private Map<String,Object> result(JdbcTemplate jdbc,Range current,Range previous,UUID library,Integer floor,String area,Metric metric,Group group,Direction direction) {
         if(library!=null && jdbc.queryForObject("select count(*) from dim.library where library_id=?",Long.class,library)==0)
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,"图书馆不存在于分析数据中");
@@ -102,6 +119,9 @@ public class AiAnalyticsTools {
                 "ranking",ranking.stream().limit(10).toList(),"excludedLibraries",excluded,"totalLibraries",total);
     }
     private Map<String,Object> period(JdbcTemplate jdbc,Range range,UUID library,Integer floor,String area,Metric metric) {
+        return period(jdbc,range,library,floor,area,metric,false);
+    }
+    private Map<String,Object> period(JdbcTemplate jdbc,Range range,UUID library,Integer floor,String area,Metric metric,boolean fullDaily) {
         var result=publication(jdbc,range); var rows=aggregate(jdbc,range,library,floor,area,"business_date");
         var published=new HashSet<>((List<String>)result.get("publishedDates")); var byDate=new HashMap<String,Map<String,Object>>();
         var total=new HashMap<String,Object>(); for(String c:COUNTS)total.put(c,0L);
@@ -112,8 +132,10 @@ public class AiAnalyticsTools {
         var daily=new ArrayList<Map<String,Object>>();
         for(LocalDate day=range.from();!day.isAfter(range.to());day=day.plusDays(1)){
             boolean present=published.contains(day.toString());var m=AnalyticsService.metrics(byDate.getOrDefault(day.toString(),Map.of()));
-            daily.add(map("businessDate",day.toString(),"published",present,"value",present?m.get(metric.key):null,
-                    "numerator",present && metric.numerator!=null?m.get(metric.numerator):null,"denominator",present && metric.denominator!=null?m.get(metric.denominator):null));
+            var point=map("businessDate",day.toString(),"published",present,"value",present?m.get(metric.key):null,
+                    "numerator",present && metric.numerator!=null?m.get(metric.numerator):null,"denominator",present && metric.denominator!=null?m.get(metric.denominator):null);
+            if(fullDaily)point.put("metrics",present?m:null);
+            daily.add(point);
         }
         result.put("summary",published.isEmpty()?null:AnalyticsService.metrics(total));result.put("daily",daily); return result;
     }

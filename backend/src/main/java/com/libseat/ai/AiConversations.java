@@ -44,11 +44,13 @@ public class AiConversations {
         private final Conversation conversation;
         private final String message;
         private final List<AiGateway.Turn> prompt;
+        private final AiRequestLimiter.Permit permit;
         private final AtomicBoolean closed = new AtomicBoolean();
         private final Disposable.Swap subscription = Disposables.swap();
         private volatile Runnable onCancel = () -> {};
 
-        private Lease(Conversation conversation, String message) {
+        private Lease(Conversation conversation, String message, AiRequestLimiter.Permit permit) {
+            this.permit = permit;
             this.conversation = conversation;
             this.message = message;
             var messages = new ArrayList<>(conversation.turns);
@@ -78,10 +80,15 @@ public class AiConversations {
 
     private final AiProperties properties;
     private final Clock clock;
+    private final AiRequestLimiter limiter;
     private final Map<UUID, Conversation> conversations = new HashMap<>();
     private final Map<UUID, Lease> activeUsers = new HashMap<>();
 
-    public AiConversations(AiProperties properties, Clock clock) { this.properties = properties; this.clock = clock; }
+    public AiConversations(AiProperties properties, Clock clock) { this(properties, clock, new AiRequestLimiter(properties)); }
+    @org.springframework.beans.factory.annotation.Autowired
+    public AiConversations(AiProperties properties, Clock clock, AiRequestLimiter limiter) {
+        this.properties = properties; this.clock = clock; this.limiter = limiter;
+    }
 
     public synchronized View create(UUID owner) {
         return create(owner, UserRole.STUDENT);
@@ -131,10 +138,7 @@ public class AiConversations {
 
     public synchronized Lease begin(UUID owner, UUID id, String message) {
         var conversation = owned(owner, id);
-        if (activeUsers.containsKey(owner) || activeUsers.size() >= properties.getMaxConcurrent()) {
-            throw unavailable("已有回答正在生成或服务繁忙，请稍后重试");
-        }
-        var lease = new Lease(conversation, message);
+        var lease = new Lease(conversation, message, limiter.acquire(owner));
         conversation.active = lease;
         conversation.touched = clock.instant();
         activeUsers.put(owner, lease);
@@ -152,6 +156,7 @@ public class AiConversations {
         conversation.active = null;
         conversation.touched = clock.instant();
         activeUsers.remove(conversation.owner, lease);
+        lease.permit.close();
         return true;
     }
 

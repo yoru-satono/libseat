@@ -80,6 +80,16 @@ Spring 默认 Open EntityManager in View 仍启用，部分 DTO 映射会读取 
 
 开发 profile 可自动启动 Compose，但[首次启动指南](../guides/getting-started.md)采用手动基础设施加显式禁用自动管理。镜像采用 Maven/JDK 25 构建、Temurin 25 JRE 运行，运行用户为 libseat。配置与部署限制见[配置参考](../reference/configuration.md)、[部署指南](../guides/deployment.md)。
 
+## AI5 周报与导出
+
+`ai.report` 将手动周报与聊天分离。AiAnalyticsTools.report 在一个分析 REPEATABLE_READ 只读事务内采集两周五项指标、每日事实、馆名及发布批次；释放事务后由 ReportContent 构造版本化事实。AiReportWriter 只依赖通用 ChatModel，单轮请求、不注册工具，用结构化输出选择已有事实编号及允许的建议类别。服务端核验引用和适用条件并渲染文字，模型自由文本不进入报告。
+
+AiReportService 以短业务写入保存 GENERATING 任务，后台执行，READY 保存不可变 document 和 selection；失败写安全原因，重启将遗留任务改为 INTERRUPTED。报告存于业务库 ai_reports，唯一(owner_id,request_id)实现请求幂等，单用户生成中唯一索引辅助保护；读取、下载和交付前由 AiAnalyticsAccess 检查数据库中的当前有效管理员身份及归属。分析、模型关闭时仍可读取既有快照。当前为单实例任务执行器，无分布式恢复或自动付费重试。
+
+AiRequestLimiter 在同一实例内给聊天和周报发放共同许可，沿用每用户单项和全局并发限制。超时、取消、失败及完成只释放本次许可，不会释放较新的请求。生成期间不持有业务锁或跨网络数据库事务；周报不执行预约、管理操作或任意 SQL。
+
+页面和 PDF 使用同一组服务端格式化指标、趋势和渲染文字。PDFBox3.0.8 按 weekly-v1 模板生成 A4、内嵌静态中文字体、完整批次附录和页码，不依赖运行时网络或系统字体；导出后再次检查访问权限。报告正文、模型原文和密钥不进入常规日志，Micrometer 记录 libseat.ai.report.requests/duration/tokens，数据库记录模型、版本、失败类型和用量。使用及迁移见[周报指南](../guides/ai-reports.md)。
+
 ## AI0 聊天与 AI1 业务查询
 
 Spring AI 2.0.3 显式模型客户端沿用现有 Boot 4.0.6。原 DEEPSEEK_API_KEY 单密钥启用方式保持可用；增加 GEMINI_API_KEY 自动识别和 AI_PROVIDER 启动选择，详见[模型接入说明](../guides/ai-models.md)。生成不持有业务数据库事务；内存会话绑定认证用户，只保存成功的完整轮次，过期清理在会话操作时进行。

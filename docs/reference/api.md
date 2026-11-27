@@ -830,6 +830,22 @@ recentRuns 每项包含 `workflowId: string`（Airflow 运行标识）、`mode: 
 
 IN_USE 为兼容状态；CHECKIN_REMINDER/SYSTEM 的枚举存在不代表自动发送功能已实现，见[业务规则](business-rules.md#调度通知与审计)。
 
+## AI5 运营周报
+
+基础路径 `/api/v1/admin/ai/reports`，要求登录、数据库中当前有效管理员角色，以及报告归属。完整示例和限制见[周报指南](../guides/ai-reports.md)。普通接口继续返回 HTTP 200 + Result；PDF 成功返回二进制，失败仍返回 Result JSON，前端沿用 blob 错误及令牌刷新处理。
+
+| 方法 | 路径 | 行为 |
+| --- | --- | --- |
+| POST | `/admin/ai/reports` | `{requestId,weekStart?,libraryId?,floor?,area?}`；requestId 必填 UUID，weekStart 为已结束周的周一，缺省上一周；立即返回任务视图 |
+| GET | `/admin/ai/reports?page=1&pageSize=20` | 仅本人的分页历史；page 1–10000，pageSize 1–50；列表不含完整 document/selection |
+| GET | `/admin/ai/reports/{id}` | 完整持久化报告及状态，刷新或重启后可读取 |
+| DELETE | `/admin/ai/reports/{id}` | 删除本人终态报告；生成中返回 A0400 |
+| GET | `/admin/ai/reports/{id}/pdf` | READY 状态返回 application/pdf 附件、Cache-Control:no-store；未完成返回 A0400 |
+
+视图包含 query、status、document、selection、provider、model、promptVersion、templateVersion、inputTokens/outputTokens、usageKnown、durationMs、failureCode/failureMessage 和创建/完成时间。document 保存 evidence、已格式化 metrics、固定编号 facts、每日 trends 和允许建议集合；summary/highlights/suggestions 是服务端渲染文本。历史读取/导出不要求 AI 或分析连接启用。
+
+状态 `GENERATING / READY / FAILED`。同一所有者和请求 ID 的相同规范化参数复用任务，不自动再次付费；参数不一致返回 A0400。新的重试使用新请求 ID。报告查询不跨所有者，同为管理员也返回 A0410；降权返回 A0301。缺失发布不是失败，而是带明确缺口的报告，禁用差值与排名。模型、分析故障、超时或非法模型引用生成 FAILED；失败码分别包括 UNAVAILABLE、TIMEOUT、INVALID_OUTPUT、ACCESS_OR_INPUT，重启中断为 INTERRUPTED，不提供自动重试接口。
+
 ## 错误码
 
 [源码](../../backend/src/main/java/com/libseat/common/ErrorCode.java)。这是已定义错误码清单，部分常量当前没有独立触发路径；message 允许按场景覆盖。

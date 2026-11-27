@@ -1,0 +1,90 @@
+<script setup lang="ts">
+import type { AiReport, ReportPoint } from '@/api/admin/reports'
+defineProps<{ report: AiReport }>()
+const areas: Record<string, string> = { QUIET: '安静区', DISCUSSION: '讨论区', COMPUTER: '电脑区' }
+function maxValue(series: ReportPoint[][]) { return Math.max(1, ...series.flat().map(p => p.value ?? 0)) }
+function segments(points: ReportPoint[], max: number) {
+  const lines: string[] = []; let line: string[] = []
+  for (let i = 0; i < points.length; i++) {
+    const value = points[i]!.value
+    if (value == null) { if (line.length) lines.push(line.join(' ')); line = [] }
+    else line.push(`${36 + i * 72},${150 - value / max * 120}`)
+  }
+  if (line.length) lines.push(line.join(' '))
+  return lines
+}
+</script>
+<template>
+  <article v-if="report.document" class="report-paper" aria-label="运营周报正文">
+    <header class="report-masthead">
+      <p class="text-xs tracking-widest text-primary-600 font-semibold">LIBSEAT / WEEKLY</p>
+      <h2 class="font-display text-2xl sm:text-3xl font-semibold mt-3">运营周报</h2>
+      <p class="mt-3 text-surface-600">{{ report.document.evidence.current.dateFrom }} — {{ report.document.evidence.current.dateTo }}</p>
+      <p class="text-sm mt-2 text-surface-500">{{ report.document.evidence.filter.libraryName }}<template v-if="report.document.evidence.filter.floor != null"> · {{ report.document.evidence.filter.floor }}楼</template><template v-if="report.document.evidence.filter.area"> · {{ areas[report.document.evidence.filter.area] }}</template></p>
+    </header>
+    <section><h3><span>01</span>范围与发布状态</h3>
+      <div v-if="!report.document.evidence.comparable" class="coverage-warning" role="status">数据不完整：仅展示已发布汇总，暂停差值与排名。</div>
+      <div class="grid sm:grid-cols-2 gap-4 my-4">
+        <div v-for="(period, i) in [report.document.evidence.current, report.document.evidence.previous]" :key="i" class="coverage-box">
+          <p class="font-semibold">{{ i === 0 ? '本期' : '前期' }} <span class="float-right font-mono">{{ period.publishedDays }} / 7 天</span></p>
+          <p class="text-xs text-surface-500 mt-2">{{ period.dateFrom }} — {{ period.dateTo }}</p>
+          <p class="text-xs text-surface-600 mt-2">质量：{{ period.quality || '未发布' }}</p>
+          <p v-if="period.missingDates.length" class="text-xs mt-2 leading-5 text-amber-800">缺失日期：{{ period.missingDates.join('、') }}</p>
+        </div>
+      </div>
+      <p v-for="line in report.summary" :key="line" class="report-line">{{ line }}</p>
+    </section>
+    <section><h3><span>02</span>核心指标</h3>
+      <div class="overflow-x-auto"><table class="report-table"><thead><tr><th>指标</th><th>本期</th><th>前期</th></tr></thead><tbody>
+        <tr v-for="row in report.document.metrics" :key="row.metric"><th>{{ row.label }}</th><td><strong>{{ row.current }}</strong><small v-if="row.numeratorDenominator">分子/分母 {{ row.numeratorDenominator }}</small></td><td>{{ row.previous }}<small v-if="row.previousNumeratorDenominator">分子/分母 {{ row.previousNumeratorDenominator }}</small></td></tr>
+      </tbody></table></div>
+    </section>
+    <section><h3><span>03</span>周期比较</h3>
+      <dl class="divide-y divide-surface-100"><div v-for="row in report.document.metrics" :key="row.metric" class="py-3 flex flex-wrap gap-x-5 gap-y-1 justify-between text-sm"><dt class="text-surface-500">{{ row.label }}</dt><dd class="font-medium">{{ row.change }}</dd></div></dl>
+      <div class="grid xl:grid-cols-2 gap-5 mt-6">
+        <figure v-for="trend in report.document.trends" :key="trend.title" class="min-w-0">
+          <figcaption class="text-sm font-semibold">{{ trend.title }} <span class="font-normal text-surface-500">/ {{ trend.unit }}</span></figcaption>
+          <svg viewBox="0 0 490 184" class="w-full mt-3" role="img" :aria-label="trend.title + '：实线本期，虚线前期；缺失处断线'">
+            <g v-for="i in [0, 1, 2]" :key="i"><line x1="36" x2="468" :y1="150-i*60" :y2="150-i*60" stroke="#e2e8ea"/><text x="2" :y="154-i*60" font-size="10" fill="#64748b">{{ (maxValue([trend.current, trend.previous])*i/2).toFixed(1) }}</text></g>
+            <polyline v-for="(line, i) in segments(trend.previous, maxValue([trend.current, trend.previous]))" :key="'p'+i" :points="line" fill="none" stroke="#89959d" stroke-dasharray="5 4" stroke-width="2"/>
+            <polyline v-for="(line, i) in segments(trend.current, maxValue([trend.current, trend.previous]))" :key="'c'+i" :points="line" fill="none" stroke="#106c7d" stroke-width="2.5"/>
+            <text v-for="(day,i) in ['一','二','三','四','五','六','日']" :key="day" :x="29+i*72" y="175" font-size="10" fill="#64748b">周{{ day }}</text>
+          </svg><p class="text-xs text-surface-500">实线本期 · 虚线前期 · 缺失或空分母处断线</p>
+          <details class="mt-2 text-xs text-surface-500"><summary class="cursor-pointer">查看每日数值</summary><ul class="mt-2 grid grid-cols-2 gap-1"><li v-for="(point,i) in trend.current" :key="point.date">{{ point.date }}：{{ point.value == null ? '暂无' : point.value.toFixed(2) }} / 前期 {{ trend.previous[i]?.value == null ? '暂无' : trend.previous[i]!.value!.toFixed(2) }}</li></ul></details>
+        </figure>
+      </div>
+    </section>
+    <section><h3><span>04</span>主要变化</h3><p v-if="!report.highlights.length" class="report-line">{{ report.document.evidence.comparable ? '本轮未选取额外变化重点，完整差值见周期比较。' : '两周数据未完整发布，暂停变化结论。' }}</p><p v-for="line in report.highlights" :key="line" class="report-line">{{ line }}</p></section>
+    <section><h3><span>05</span>待验证建议</h3><p v-for="line in report.suggestions" :key="line" class="report-line">{{ line }}</p></section>
+    <section><h3><span>06</span>数据来源与复核</h3>
+      <p class="text-sm leading-6 text-surface-500">数据来自离线分析快照。比例按分子、分母汇总；系统记录使用分钟数不代表物理占座，候补转化不代表通知点击率。</p>
+      <dl class="metadata-grid mt-4"><dt>生成模型</dt><dd>{{ report.provider }} / {{ report.model }}</dd><dt>提示词 / 模板</dt><dd>{{ report.promptVersion }} / {{ report.templateVersion }}</dd><dt>输入 / 输出 Token</dt><dd>{{ report.inputTokens }} / {{ report.outputTokens }}（用量{{ report.usageKnown ? '已知' : '未知' }}）</dd><dt>生成耗时</dt><dd>{{ (report.durationMs/1000).toFixed(2) }}s</dd><dt>报告编号</dt><dd>{{ report.id }}</dd></dl>
+      <details v-for="(period,i) in [report.document.evidence.current, report.document.evidence.previous]" :key="i" class="mt-5 border-t border-surface-100 pt-4">
+        <summary class="text-sm font-medium cursor-pointer">{{ i === 0 ? '本期' : '前期' }}发布证据与批次</summary>
+        <p class="text-xs text-surface-500 mt-3 break-all">统计截点：{{ period.asOfFrom || '暂无' }} 至 {{ period.asOfTo || '暂无' }}（保留原始时区偏移）</p>
+        <ol class="space-y-3 mt-3"><li v-for="partition in period.partitions" :key="partition.businessDate" class="text-xs leading-5 break-all text-surface-500"><strong class="text-surface-700">{{ partition.businessDate }} · {{ partition.quality }}</strong><br>模型批次 {{ partition.modelRunId }}<br>输入批次 {{ partition.inputRunId }}<br>截点 {{ partition.asOf }} · 发布于 {{ partition.generatedAt }}</li></ol>
+      </details>
+    </section>
+  </article>
+</template>
+<style scoped>
+@reference "../../assets/main.css";
+.report-paper { @apply bg-white border border-surface-200 rounded-xl px-5 py-7 sm:px-10 sm:py-10 shadow-sm text-surface-800 break-words; }
+.report-masthead { @apply border-b-2 border-primary-800 pb-7; }
+section { @apply mt-8; }
+h3 { @apply flex items-center gap-3 text-base font-semibold mb-4; }
+h3 span { @apply font-mono text-xs text-primary-500; }
+.report-line { @apply text-sm leading-7 mb-3; }
+.coverage-box { @apply border border-surface-200 rounded-lg p-4; }
+.coverage-warning { @apply bg-amber-50 border-l-2 border-amber-500 text-amber-900 p-3 text-sm leading-6; }
+.report-table { @apply w-full text-sm text-left table-fixed; }
+.report-table th,.report-table td { @apply border-b border-surface-100 px-2 py-4 align-top; }
+.report-table thead { @apply text-xs text-surface-500; }
+.report-table tbody th { @apply font-medium; }
+.report-table th,.report-table td { @apply w-1/3 break-words; }
+.report-table strong { @apply text-primary-800 font-semibold; }
+.report-table small { @apply block text-xs text-surface-500 mt-1; }
+.metadata-grid { @apply grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs; }
+.metadata-grid dt { @apply text-surface-500; }
+.metadata-grid dd { @apply break-all; }
+</style>

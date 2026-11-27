@@ -11,6 +11,7 @@
 | 第一次运行项目 | [首次启动](guides/getting-started.md) |
 | 启用 AI 业务查询助手 | [AI 使用说明](guides/ai-assistant.md) |
 | 配置和切换 DeepSeek / Gemini | [模型接入说明](guides/ai-models.md) |
+| 生成、保存和下载运营周报 | [AI5 周报说明](guides/ai-reports.md) |
 | 启用和维护规则知识库 | [AI2 使用说明](guides/ai-knowledge.md) |
 | 在 AI 助手中确认预约和取消、升级已有业务库 | [AI3 使用说明](guides/ai-actions.md) |
 | 管理员指标问答、周期比较、各馆排名 | [AI4 使用说明](guides/ai-analytics.md) |
