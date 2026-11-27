@@ -86,7 +86,7 @@ Spring AI 2.0.3 显式模型客户端沿用现有 Boot 4.0.6。原 DEEPSEEK_API_
 
 业务层只依赖 `AiGateway`。`SpringAiGateway` 接收通用 `ChatClient`，统一转换消息、流式文本和用量；`AiConfig` 负责系统提示词、通用网关和指标装配。`DeepSeekModelConfiguration` 单独创建 Spring AI `ChatModel`，封装 DeepSeek SDK、模型/地址默认值、关闭推理和禁用自动重试等专属设置。通用层不引用 DeepSeek SDK，缺失用量归一为 0，保留现有 done 的 usageKnown 语义。
 
-GeminiModelConfiguration 通过原生 Google GenAI 模块创建模型，GeminiChatModel 在 ToolCallingAdvisor 汇总前过滤思考文本、合并同候选的可见内容和工具调用，并保留签名元数据。输出用量在该边界合并候选与思考 Token；Google SDK 不进入通用网关。GeminiChatOptions 针对固定2.0.3的默认参数行为移除废弃采样字段，每轮实际请求前重新包裹，避免工具循环复制选项后恢复默认值。只创建被选中的一个 ChatModel，Google SDK 与 Spring AI 两层均关闭重试，不自动切换服务商。启动日志标记实际服务商和模型，不记录密钥、正文或思考内容。
+GeminiModelConfiguration 通过原生 Google GenAI 模块创建模型，GeminiChatModel 在 ToolCallingAdvisor 汇总前过滤思考文本、合并同候选的可见内容和工具调用，并保留签名元数据。Google 客户端只允许一条系统消息，适配层在每次调用前按原顺序合并业务指令、知识证据和操作回执，保留对话顺序。输出用量在该边界合并候选与思考 Token；Google SDK 不进入通用网关。GeminiChatOptions 针对固定2.0.3的默认参数行为移除废弃采样字段，每轮实际请求前重新包裹，避免工具循环复制选项后恢复默认值。只创建被选中的一个 ChatModel，Google SDK 与 Spring AI 两层均关闭重试，不自动切换服务商。启动日志标记实际服务商和模型，不记录密钥、正文或思考内容。
 
 AI1 的 AiGateway.Request 携带服务端用户 ID、成功历史与生成有效性检查。SpringAiGateway 使用 ToolCallingAdvisor 执行六个只读工具，AiToolExecution 每轮独立持有可信上下文、参数白名单、模型和工具调用预算；身份不会进入模型工具参数。AiQueryTools 以短只读事务调用原业务服务，馆级规则复用 ReservationService 的全局回退；生成和模型请求本身不持有数据库事务。
 

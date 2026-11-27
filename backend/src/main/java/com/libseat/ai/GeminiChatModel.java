@@ -2,6 +2,8 @@ package com.libseat.ai;
 
 import java.util.*;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.metadata.*;
 import org.springframework.ai.chat.model.*;
 import org.springframework.ai.chat.prompt.*;
@@ -17,7 +19,15 @@ final class GeminiChatModel implements ChatModel, DisposableBean {
     @Override public ChatOptions getOptions(){return new GeminiChatOptions((org.springframework.ai.google.genai.GoogleGenAiChatOptions)delegate.getOptions());}
     private Prompt prepare(Prompt prompt){
         var options=prompt.getOptions()==null?delegate.getOptions():prompt.getOptions();
-        return prompt.mutate().chatOptions(new GeminiChatOptions((org.springframework.ai.google.genai.GoogleGenAiChatOptions)options)).build();
+        // Knowledge evidence and action receipts add system messages; Google accepts only one.
+        var systems = new ArrayList<String>();
+        var messages = new ArrayList<Message>();
+        for (var message : prompt.getInstructions()) {
+            if (message instanceof SystemMessage system) systems.add(system.getText());
+            else messages.add(message);
+        }
+        if (!systems.isEmpty()) messages.addFirst(new SystemMessage(String.join("\n\n", systems)));
+        return new Prompt(messages,new GeminiChatOptions((org.springframework.ai.google.genai.GoogleGenAiChatOptions)options));
     }
     @Override public ChatResponse call(Prompt prompt){return normalize(delegate.call(prepare(prompt)));}
     @Override public Flux<ChatResponse> stream(Prompt prompt){return delegate.stream(prepare(prompt)).map(GeminiChatModel::normalize);}

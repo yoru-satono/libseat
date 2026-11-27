@@ -1,8 +1,32 @@
 # 测试指南
 
-2026-11-26 新增一致性修复验证，见[本轮记录](#2026-11-26-一致性修复验证)；AI0 验证见下节，其余历史验收保留各自原日期。
+2026-11-27 Gemini 真实调用已验证，见[真实验收记录](#2026年11月27日-gemini-真实调用验收)；其余历史验收保留各自原日期。
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
+
+## 2026年11月27日 Gemini 真实调用验收
+
+用户配置 Windows 用户环境变量 `GEMINI_API_KEY` 后，将其仅加载到验收子进程，并显式选择 Gemini。实际模型为 `gemini-3.5-flash-lite`，保持 MINIMAL 思考、1024 输出上限，无自动重试或服务商回退。
+
+首次真实验收发现 Spring AI Google 客户端只接受一条系统消息，而知识证据与历史操作回执会追加系统消息，导致请求在发送前失败。已在 Gemini 适配边界按原顺序合并系统文本，保留全部指令、证据、回执及用户/助手消息顺序；同步和流式原生 HTTP 回归均通过，通用网关及 DeepSeek 不变。
+
+| 检查 | 实际命令或范围 | 结果 |
+| --- | --- | --- |
+| 真实 Gemini | backend 中开启 `LIBSEAT_LIVE_GEMINI_TEST=true`，执行 `mvn -o -q test '-Dtest=AiLiveGeminiIntegrationTest' '-Dspring.profiles.active=prod'` | 1项通过，2026-11-27 16:28（Asia/Shanghai）完成；真实模型、认证 HTTP/SSE、本地知识服务及独立业务/分析库 |
+| 协议回归 | GeminiGatewayTest | 7项通过，新增同步/流式多系统消息合并及对话顺序检查 |
+| 修复后全量打包 | `mvn -o -q package '-Dspring.profiles.active=prod'`，清除模型 Key、服务商选择及联网验收开关 | 438项，431通过，7项显式开启的验收默认跳过；0失败/错误，打包通过 |
+
+五轮实际交互如下，用量为各轮工具循环累计；包含候选与思考输出，不代表准确账单。所有身份、馆、座位及运营数据均为合成验收数据。
+
+| 场景 | 已核对结果 | 耗时 | 输入/输出 Token |
+| --- | --- | --- | --- |
+| 中文招呼 | 返回中文回答，用量已知 | 2.792s | 3323 / 19 |
+| 明日空位查询 | 调用 listLibraries、searchAvailableSeats；返回指定馆的 G01，仅查询不准备操作 | 5.873s | 14862 / 298 |
+| 准备预约并确认 | 返回 CREATE 待确认卡，点击前无预约；确认成功，重复确认复用原结果 | 2.570s | 8426 / 143 |
+| 准备取消并确认 | 调用 listMyReservations，返回 CANCEL；点击前仍 ACTIVE，点击后 CANCELLED | 3.736s | 15319 / 211 |
+| 管理员周期比较 | 调用 getAnalyticsFilters、comparePeriods，甲馆爽约率变化为40个百分点 | 3.504s | 11659 / 189 |
+
+合成数据和内存会话均已清理，两次写入各生成一条通知。真实证据保存在忽略的 `backend/target/gemini-live-evidence.json`、`gemini-live-report.xml` 和 `gemini-live-test.log`；未写入密钥或更改用户的服务商环境变量。当前同时配置两家 Key 时，日常启动仍默认 DeepSeek；要使用 Gemini，需在启动终端设置 `AI_PROVIDER=gemini`，详见[模型配置](ai-models.md)。
 
 ## 2026年11月27日 Gemini 适配验收
 
@@ -15,7 +39,7 @@
 | Gemini原生协议 | GeminiGatewayTest 6项，真实 Spring AI/Google SDK连接本地HTTP模拟服务 | 中文分片、同步/流式思考隐藏、连续与并行工具、可信身份、签名回传、候选+思考Token、多轮累计、重复累计帧不双算、缺失用量、取消后不执行后续工具、429/503两层均不重试通过 |
 | 前端回归 | `pnpm exec vitest run`；`pnpm run build` | 148项通过，类型检查与生产构建通过；本轮无前端代码或页面契约改动 |
 | Compose | 使用临时非敏感占位变量执行 `docker compose config --quiet` | YAML与新增变量透传检查通过，未启动业务Compose或展开输出凭据 |
-| 真实Gemini | AiLiveGeminiIntegrationTest，LIBSEAT_LIVE_GEMINI_TEST显式开启 | 当前没有GEMINI_API_KEY，未执行；普通回归按设计跳过，不将本地模拟协议算作真实Google验收 |
+| 真实Gemini | AiLiveGeminiIntegrationTest，LIBSEAT_LIVE_GEMINI_TEST显式开启 | 适配初验时尚未配置GEMINI_API_KEY，未执行；后续真实调用结果见上节 |
 
 Gemini配置启动时不联系模型，不使用ADC/Vertex。协议测试实际捕获了Google原生请求、`x-goog-api-key`认证和工具响应；思考文本不进入可见回答或下一轮工具请求，签名仍保留。样例中三轮输入10+20+30=60，候选与思考输出5+7+11=23，重复累计帧仍只计一次。Google原生options会把null温度/topP恢复为默认值，已在固定版本的Gemini边界处理，并通过实际请求断言没有废弃采样字段；未升级整个框架或把Google类型引入通用网关。
 

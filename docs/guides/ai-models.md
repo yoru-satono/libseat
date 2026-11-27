@@ -49,7 +49,7 @@ Gemini 配置独立存放在 `ai.gemini.*`；原平铺 `ai.api-key/model/base-ur
 
 适配层保留当前工具循环需要的 thought signatures，过滤思考文本，再将候选输出与思考 Token 合并为输出用量。签名不进入页面、成功历史或普通日志。工具循环多轮用量累计，缺失用量仍标记 usageKnown=false；统计不是准确账单，缓存、不同模型的分词和计费规则需以服务商账单为准。
 
-Spring AI2.0.3 的 Gemini options 会补回默认采样参数，项目在 Gemini 边界统一移除 temperature/topP/topK/candidateCount，防止发送默认模型已废弃的参数。Spring AI 和 Google SDK 两层自动重试均关闭；模型调用失败后不会隐式切换服务商或自动重发业务操作。
+Spring AI2.0.3 的 Gemini options 会补回默认采样参数，项目在 Gemini 边界统一移除 temperature/topP/topK/candidateCount，防止发送默认模型已废弃的参数。该客户端只接受一条系统消息，适配层按原顺序合并业务指令、知识证据和操作回执，保留完整上下文。Spring AI 和 Google SDK 两层自动重试均关闭；模型调用失败后不会隐式切换服务商或自动重发业务操作。
 
 ## 真实 Gemini 验收
 
@@ -66,4 +66,4 @@ try {
 
 该测试固定选择 Gemini，使用独立业务库、SELECT-only 合成分析库和合成管理员，验证登录、中文聊天、空位查询、准备与点击预约、准备与点击取消、运营比较，结束清理合成数据。证据写入忽略的 `backend/target/gemini-live-evidence.json`，记录实际模型及用量。原 DeepSeek 联网验收固定选择 DeepSeek，额外配置 Gemini Key 不会改变它的服务商。
 
-本次适配的实际检查结果见[测试指南](testing.md#2026年11月27日-gemini-适配验收)。没有 Key 时不将协议测试计作真实 Google 验收。
+本次适配及配置 Key 后的[真实调用结果](testing.md#2026年11月27日-gemini-真实调用验收)见测试指南。没有 Key 时不将协议测试计作真实 Google 验收。

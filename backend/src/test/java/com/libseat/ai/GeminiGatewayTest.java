@@ -68,6 +68,35 @@ class GeminiGatewayTest {
         server.createContext("/",exchange -> {exchange.getRequestBody().readAllBytes();exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,0);String body=response("[{\"text\":\"内部思考\",\"thought\":true},{\"text\":\"最终回答\"}]",10,2,3).substring(6).strip();exchange.getResponseBody().write(body.getBytes(StandardCharsets.UTF_8));exchange.close();});server.start();ChatModel model=model(server);
         try{var answer=model.call(new Prompt(new UserMessage("你好")));assertThat(answer.getResult().getOutput().getText()).isEqualTo("最终回答");assertThat(answer.getMetadata().getUsage().getCompletionTokens()).isEqualTo(5);}finally{close(model);server.stop(0);}
     }
+    @Test void multipleSystemMessagesAreMergedInOrderForSynchronousAndStreamingCalls()throws Exception{
+        var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        var requests=new CopyOnWriteArrayList<JsonNode>();
+        server.createContext("/",exchange -> {
+            requests.add(json.readTree(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8)));
+            boolean streaming=exchange.getRequestURI().getPath().endsWith(":streamGenerateContent");
+            String frame=response("[{\"text\":\"回答\"}]",10,2,0);
+            String body=streaming?frame:frame.substring(6).strip();
+            exchange.getResponseHeaders().set("Content-Type",streaming?"text/event-stream":"application/json");
+            exchange.sendResponseHeaders(200,0);exchange.getResponseBody().write(body.getBytes(StandardCharsets.UTF_8));exchange.close();
+        });server.start();ChatModel model=model(server);
+        try{
+            var prompt=new Prompt(List.of(new org.springframework.ai.chat.messages.SystemMessage("业务权限"),
+                    new UserMessage("上一问"),new org.springframework.ai.chat.messages.AssistantMessage("上一答"),
+                    new org.springframework.ai.chat.messages.SystemMessage("服务端操作回执"),new UserMessage("本轮问题"),
+                    new org.springframework.ai.chat.messages.SystemMessage("知识检索证据")));
+            assertThat(model.call(prompt).getResult().getOutput().getText()).isEqualTo("回答");
+            assertThat(model.stream(prompt).collectList().block(Duration.ofSeconds(5))).isNotEmpty();
+            assertThat(requests).hasSize(2);
+            for(var request:requests){
+                assertThat(request.path("systemInstruction").path("parts").get(0).path("text").asString())
+                        .isEqualTo("业务权限\n\n服务端操作回执\n\n知识检索证据");
+                var contents=request.path("contents");assertThat(contents.size()).isEqualTo(3);
+                assertThat(contents.get(0).path("role").asString()).isEqualTo("user");
+                assertThat(contents.get(1).path("role").asString()).isEqualTo("model");
+                assertThat(contents.get(2).path("parts").get(0).path("text").asString()).isEqualTo("本轮问题");
+            }
+        }finally{close(model);server.stop(0);}
+    }
     @Test void native429And503DoNotRetryAtEitherLayer()throws Exception{
         for(int code:new int[]{429,503}){
             var calls=new AtomicInteger();var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
