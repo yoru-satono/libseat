@@ -30,7 +30,7 @@ Axios baseURL 默认为 `/api/v1`，超时 15 秒；请求时从 localStorage �
 
 令牌保存在 localStorage，auth store 同步 accessToken、refreshToken、currentUser；收到本页面 `auth:changed` 事件后更新状态。没有跨浏览器标签页 storage 同步或服务端 session 撤销。退出的后端接口不撤销已有 JWT，详见[业务规则](../reference/business-rules.md#账号邮件和审核)。
 
-导出使用 blob；拦截器先检查 Content-Type，JSON 错误仍解码并走统一业务错误逻辑，成功 XLSX 返回原响应供页面下载。请求地址、字段和服务端响应以[接口契约](../reference/api.md)为准。
+导出使用 blob；拦截器先检查 Content-Type，JSON 错误仍解码并走统一业务错误逻辑，成功 XLSX 或 PDF 返回原响应供页面下载。请求地址、字段和服务端响应以[接口契约](../reference/api.md)为准。
 
 ## 预约与规则表单的一致性
 
@@ -72,8 +72,18 @@ AiQueryCard 展示真实工具快照，成功查询可发出准备预约/取消�
 
 `/admin/ai` 位于 AdminLayout 下，侧栏“AI 运营助手”与现有运营分析并列。它使用独立 adminAiApi、会话存储键和只读结果类型，复用原 SSE 解析、令牌刷新与知识来源组件；个人 `/ai` 的存储和预约动作不共享。AiAnalyticsCard 直接展示后端摘要、分子分母、比较、排名和证据，浏览器仅进行数值格式化与趋势坐标换算。缺失日期和空分母分别显示；分析未启用时禁用发送并保留原分析页入口。详见 [AI4 指南](../guides/ai-analytics.md)。
 
+## AI5 周报页面与恢复
+
+`/admin/ai/reports` 和 `/admin/ai/reports/:id` 使用同一 AiReportsPage，位于管理员布局和守卫下，提供本人分页历史、自然周及馆/楼层/区域筛选、生成状态和终态删除。默认上一已结束自然周，日期按上海时间解释；楼层0和负数保留。管理员导航及运营助手均提供入口，服务端仍检查数据库中的当前角色与报告归属。
+
+reportsApi 使用现有 Axios、Result 和令牌刷新处理。创建立即取得持久化报告ID，详情及含生成中任务的列表每2秒轮询；页面隐藏或卸载停止读取，重新可见恢复读取，后台生成继续执行。请求序号防止过时响应覆盖当前页面，离页后到达的创建响应不会抢回导航。sessionStorage 按用户暂存未确认收到响应的创建参数及请求ID；同条件手动重试复用ID，失败报告的“重新生成”使用新ID并保留旧记录。
+
+AiReportDocument 渲染后端提供的六部分正文、已格式化指标与文字、两张每日趋势和完整发布证据。浏览器仅计算图表坐标，不重算业务指标或让模型文字替代事实；数据缺口、完全未发布和空分母分别显示，趋势缺失处断线。权限拒绝清除已展示内容；生成所需服务关闭时禁用新生成，仍可读取和下载已有报告。
+
+“下载 PDF”通过受认证的 blob 请求取得后端附件并创建临时对象URL，下载后释放URL；JSON错误继续走统一处理。导出使用已保存快照，不从浏览器重新查询数仓或调用模型。使用、迁移和限制见 [AI5 指南](../guides/ai-reports.md)，实际回归见[测试记录](../guides/testing.md#2026年11月27日-ai5-周报与交付验收)。
+
 ## 构建与测试
 
 Vite 的 `@` 指向 src，开发代理 `/api` 到 VITE_API_PROXY_TARGET，默认 localhost:8080；M3 演示设为 localhost:18081，并以 VITE_DISABLE_DEVTOOLS=true 关闭调试浮层。生产镜像构建后由 Nginx 提供 dist，history 路由回退 index.html，API 由同域 `/api/` 代理到 backend 服务。这两个 Vite 配置不改变生产 Nginx；VITE_API_BASE_URL 是构建期变量。
 
-`pnpm run build` 执行 vue-tsc 与 Vite；Dockerfile 调用 build-only，因此镜像构建成功不代替类型检查。Vitest 使用 jsdom 与 API mock；Playwright 使用真实后端和 Chromium。实际命令、数据影响及报告位置见[测试指南](../guides/testing.md)。
+`pnpm run build` 执行 vue-tsc 与 Vite；Dockerfile 调用 build-only，因此镜像构建成功不代替类型检查。Vitest 使用 jsdom 与 API mock；Playwright 使用 Chromium，AI0–AI5 场景以 API 替身验证交互和布局，真实数据库及模型在独立集成验收中验证。实际命令、数据影响及报告位置见[测试指南](../guides/testing.md)。

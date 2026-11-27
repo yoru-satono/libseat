@@ -64,7 +64,7 @@ Invoke-WebRequest 'http://localhost/seats' -UseBasicParsing | Select-Object Stat
 
 ## 数据库升级与备份
 
-本轮版本使用当前 01_schema.sql 初始化全新业务库。测试使用独立 Compose 项目与 tmpfs，结束后删除该项目的临时数据库，不操作现有业务卷。旧卷不会自动获得 uq_user_change_requests_pending 索引；本轮不提供旧库迁移，也不自动处置重复待审申请。
+2026-11-26 的待审唯一索引修复使用当前 01_schema.sql 初始化全新业务库。测试使用独立 Compose 项目与 tmpfs，结束后删除该项目的临时数据库，不操作现有业务卷。旧卷不会自动获得 uq_user_change_requests_pending 索引；该索引未提供旧库迁移，也不自动处置重复待审申请。AI3 和 AI5 各自提供新增结构的独立迁移，见下文。
 
 下面保留历史 20261119_api_fixes.sql 的备份和执行示例，仅说明当时的升级流程，不包含本次唯一索引，不能据此声称已完成本轮升级。以下演示把 PostgreSQL 自定义格式备份复制到仓库外，避免 PowerShell 对二进制 stdout 重定向造成损坏：
 
@@ -90,11 +90,13 @@ docker compose --profile prod up -d --build
 
 迁移前提及字段变化见[数据库参考](../reference/database.md#初始化与升级)。迁移成功后核对登录、座位查询、预约详情新增字段和邮件链接，再恢复外部访问。失败时保留日志，不启动新应用；事务中失败的脚本会回滚，先确认数据库实际状态再决定重试或从备份恢复。恢复应先在空的独立库验证备份可读性，禁止对未知现有库直接使用破坏性恢复命令。
 
+AI3 新增的 `ai_actions` 表也需在已有业务库手动迁移；脚本、执行命令及重启步骤见 [AI3 升级说明](ai-actions.md#升级已有业务库)。该脚本不包含在历史 `20261119_api_fixes.sql` 中。
+
+AI5 新增的 `ai_reports` 表同样需在已有业务库手动应用 [20261127_ai_reports.sql](../../backend/sql/migrations/20261127_ai_reports.sql)。先执行本节备份和停止应用步骤，再按 [AI5 升级说明](ai-reports.md#升级与启动)针对实际业务连接执行脚本。迁移可重复执行，保留既有业务数据及报告；失败时检查实际结构和日志后再决定重试，不把它当作由 BEGIN/COMMIT 包裹的历史迁移脚本。不要对知识库、分析库或 Airflow 元库执行，也不要用根 Compose 的目标代替 M3 的独立业务数据库。升级并重启后检查管理员周报列表、生成和 PDF 下载，已有报告在 AI 或分析关闭时仍可读取。
+
 空新库无需执行升级脚本。不要重复执行初始化或通过 `down --volumes` 删除现有库来完成升级。更改 `.env` 中的数据库密码也不会自动修改已存在卷内的用户密码。
 
 ## 停止与资源隔离
-
-AI3 新增的 `ai_actions` 表也需在已有业务库手动迁移；脚本、执行命令及重启步骤见 [AI3 升级说明](ai-actions.md#升级已有业务库)。该脚本不包含在历史 `20261119_api_fixes.sql` 中。
 
 ```powershell
 docker compose --profile prod stop
