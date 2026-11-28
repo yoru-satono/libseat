@@ -10,7 +10,7 @@
 
 ## 从这里开始
 
-- [V1 交付与五分钟演示](docs/guides/v1-delivery.md)：完整范围、专用环境启动、演示、验证结果与限制。
+- [V1 交付与五分钟演示](docs/guides/v1-delivery.md)：现有功能、专用环境启动、演示、验证入口与运行限制。
 - [AI 业务查询助手](docs/guides/ai-assistant.md)：Spring AI / DeepSeek / Gemini 扩展，支持空位、规则、本人预约与候补查询；配置所选服务商 Key，登录后使用 `/ai`。
 - [AI 模型选择](docs/guides/ai-models.md)：保留 DeepSeek 单密钥启动，增加 Gemini 3.5 Flash-Lite 和启动时切换。
 - [AI2 规则知识库](docs/guides/ai-knowledge.md)：本地 Ollama 与 pgvector、带来源的操作说明、管理员知识隔离及资料同步。
@@ -36,6 +36,6 @@
 
 完整分析演示使用独立入口 `./data-platform/scripts/m3-demo.ps1 up`，前端位于 `http://localhost:15173/admin/analytics`；结束使用 `./data-platform/scripts/m3-demo.ps1 stop`，保留数据卷。环境要求和账号位置见交付说明，不与根目录的业务开发环境混用。
 
-M0–M3 的实际验收保留在[数据平台文档](data-platform/README.md)。CDC、Kafka、Flink 等实时方向仅为可选扩展，不属于 V1 待交付任务。已知业务问题和生产部署限制仍见[已知问题](docs/reference/known-issues.md)，V1 完成不代表生产上线认证。
+采集、建模、编排和隔离验证入口见[数据平台文档](data-platform/README.md)。已知业务问题和生产部署限制见[已知问题](docs/reference/known-issues.md)。
 
 仓库代理的本地提交与远端操作约定见 [AGENTS.md](AGENTS.md)。

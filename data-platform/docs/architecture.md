@@ -1,6 +1,6 @@
 # V1 数据架构与环境边界
 
-核对日期：2026-11-25；业务基线：`7a0db25`；M3 交付基线：`ed36554`；交付命名基线：`f1c9a62`。M0–M3 均已实现，构成 V1。本文维护当前架构、字段白名单和环境边界；阶段操作分别见 [M1](m1-ingestion.md)、[M2](m2-modeling.md)、[M3](m3-orchestration.md)，完整交付见 [V1 说明](../../docs/guides/v1-delivery.md)。
+核对日期：2026-11-28；业务基线：`7a0db25`；M3 交付基线：`ed36554`；交付命名基线：`f1c9a62`。M0–M3 均已实现，构成 V1。本文维护当前架构、字段白名单和环境边界；阶段操作分别见 [M1](m1-ingestion.md)、[M2](m2-modeling.md)、[M3](m3-orchestration.md)，完整交付见 [V1 说明](../../docs/guides/v1-delivery.md)。
 
 ## 主线架构
 
@@ -38,7 +38,6 @@ M0 是独立验证支路：不连接业务源、不启动原 Compose，只使用
 
 当前属性用于 V1 的历史记录分组，不能据此宣称发生时的院系、开放规则或座位状态。每日快照也不能还原日内任意时刻。
 
-可选设想：原 M4/M5 规划的 Debezium → Kafka → Flink → 分析库 `rt` 与恢复实验均未实现，不属于 V1 主架构或待交付清单。若未来明确启动，需另做兼容性、资源和数据一致性验收；当前不创建 `rt` schema。
 
 ## 源字段白名单
 
@@ -66,7 +65,7 @@ data-platform/
   compose.m1.yml                            持久演示源、分析库及 Mailpit
   compose.m3.yml / airflow/                 Airflow 元库、DAG 和独立镜像
   README.md                                一键入口和阶段边界
-  docs/                                    指标、架构、实际验收
+  docs/                                    指标、架构和操作协议
   fixtures/                                提交的固定 JSON 和黄金预期
   m0/                                      样例生成、质量检查、连接与回读
   dbt/                                     仅 M0 单模型及环境变量 profile
@@ -78,11 +77,11 @@ data-platform/
   .artifacts/ / .venv/                      本机产物，不提交
 ```
 
-M0–M3 使用独立 Python 环境；Airflow 与数据工具解释器分别隔离。分析服务和管理页面位于原 `backend/`、`frontend/`，默认关闭分析连接；原业务 API 测试仍使用 `test/` 自己的环境。没有 Flink 工程或实时运行组件。持久演示项目展示为 `libseat-data` / `libseat-airflow`，文件与脚本中的阶段编号保留作历史入口；旧卷复用与命名迁移见 M3 说明。
+M0–M3 使用独立 Python 环境；Airflow 与数据工具解释器分别隔离。分析服务和管理页面位于原 `backend/`、`frontend/`，默认关闭分析连接；原业务 API 测试仍使用 `test/` 自己的环境。持久演示项目展示为 `libseat-data` / `libseat-airflow`，文件与脚本中的阶段编号对应现有模块入口；旧卷复用与命名迁移见 M3 说明。
 
 ## 环境版本与隔离
 
-完整 V1 使用 PostgreSQL 17.12、数据 Python 3.12.13、dbt Core 1.12.7 / postgres 1.11.0，以及固定摘要的 Airflow 3.4.0（镜像 Python 3.12.16）。源/分析库为 15433/15434，Airflow 为 18080，专用后端/前端为 18081/15173。V1 两套持久 Compose 项目（M1/M3）和卷的归属、各角色权限及内存上限以 [M3 说明](m3-orchestration.md)为准，镜像摘要和实测资源见 [M3 验收](m3-acceptance.md)。
+完整 V1 使用 PostgreSQL 17.12、数据 Python 3.12.13、dbt Core 1.12.7 / postgres 1.11.0，以及固定摘要的 Airflow 3.4.0（镜像 Python 3.12.16）。源/分析库为 15433/15434，Airflow 为 18080，专用后端/前端为 18081/15173。V1 两套持久 Compose 项目（M1/M3）和卷的归属、各角色权限及内存上限以 [M3 说明](m3-orchestration.md)为准，镜像摘要见 [Airflow Dockerfile](../airflow/Dockerfile)及 [M1 Compose](../compose.m1.yml)，依赖版本见 [uv.lock](../uv.lock)。
 
 以下保留 M0 临时验证环境的固定配置，不能用于描述整个 V1 的资源需求：
 
@@ -100,6 +99,6 @@ M0–M3 使用独立 Python 环境；Airflow 与数据工具解释器分别隔�
 | 并发 | dbt threads=2；同时只运行一套 M0 |
 | 资源预算 | 数据库硬上限 768MiB，Python/dbt 预留约 1.5GiB（预算值，非测量保证） |
 
-原验收机器约 15.8GiB 物理内存，Docker 引擎内存约 7.66GiB。M0 不需要启动原业务应用；V1 的资源观察见 M3 验收，不把 M0 预算当作全平台需求。若启动可选实时扩展，需重新评估资源。
+M0 只启动临时验证数据库；完整环境的容器内存限制见 [编排说明](m3-orchestration.md#环境身份与依赖)和对应 Compose 配置。
 
-M0 profile 通过环境变量读取密码，dbt 使用统计上报关闭。配置依据 [dbt PostgreSQL 文档](https://docs.getdbt.com/docs/local/connect-data-platform/postgres-setup)；驱动安装方式依据 [psycopg 文档](https://www.psycopg.org/psycopg3/docs/basic/install.html)。真实兼容结果以验收记录为准，不能仅凭依赖解析成功判定环境通过。
+M0 profile 通过环境变量读取密码，dbt 使用统计上报关闭。配置依据 [dbt PostgreSQL 文档](https://docs.getdbt.com/docs/local/connect-data-platform/postgres-setup)；驱动安装方式依据 [psycopg 文档](https://www.psycopg.org/psycopg3/docs/basic/install.html)。环境兼容性通过当前验证脚本检查，运行产物保存在被忽略的 `.artifacts/` 目录。

@@ -1,15 +1,14 @@
-# LibSeat V1 离线运营分析：M0–M3 已完成
+# LibSeat 数据平台：采集、建模与离线运营分析
 
-核对日期：2026-11-25；业务基线：`7a0db25`；M3 交付基线：`ed36554`；交付命名基线：`f1c9a62`。本目录包含指标契约、六表采集、分层 SQL 模型，以及 M3 Airflow 编排、只读分析接口和管理端运营分析。V1 功能范围冻结，收尾状态、环境要求和演示流程见 [V1 交付说明](../docs/guides/v1-delivery.md)。
+核对日期：2026-11-28；业务基线：`7a0db25`；M3 交付基线：`ed36554`；交付命名基线：`f1c9a62`。本目录包含指标契约、六表采集、分层 SQL 模型、Airflow 编排、只读分析接口和管理端运营分析。环境要求和演示流程见 [V1 交付说明](../docs/guides/v1-delivery.md)。脚本与文件中的 M0–M3 编号对应现有模块和操作入口。
 
 ## 阅读入口
 
 - [指标契约](docs/metrics.md)：五个指标、时间、粒度、分子分母与边界。
 - [架构与字段边界](docs/architecture.md)：主线架构、schema、目录、字段白名单与版本。
-- [M0 验收记录](docs/m0-acceptance.md)：实际执行结果、限制与后续阶段。
-- [M1 操作与采集协议](docs/m1-ingestion.md) · [M1 验收记录](docs/m1-acceptance.md)。
-- [M2 操作与建模协议](docs/m2-modeling.md) · [M2 验收记录](docs/m2-acceptance.md)。
-- [M3 操作与接口协议](docs/m3-orchestration.md) · [M3 验收记录](docs/m3-acceptance.md)。
+- [采集与对账协议](docs/m1-ingestion.md)：全量/增量抽取、归档、对账修复与权限。
+- [离线模型与发布协议](docs/m2-modeling.md)：分层 SQL、质量检查、时间计算和原子发布。
+- [编排、恢复与接口协议](docs/m3-orchestration.md)：Airflow 调度、日期补算、失败恢复和运营页面。
 - [正常样例](fixtures/cases.json) / [异常样例](fixtures/invalid.json)：固定输入与人工预期。
 
 ## M3 完整演示与验证
@@ -56,7 +55,3 @@ uv run --frozen pytest -q
 有意修改场景后才执行 `uv run --frozen python -m m0 generate`，同时复核 JSON 人工预期和文档。生成器使用固定 UUID 命名空间、固定业务日期及手写场景，不使用随机状态或系统当天。目录的 `.gitattributes` 固定 LF，避免 Windows checkout 换行转换破坏逐字节确定性检查。
 
 `m0` CLI 支持 `generate [--check]`、`validate`、`load`、`verify`。后两项由验证脚本调用，不应改成连接其他数据库。M0 的 dbt 单模型只验证输入计数，**不验证五个业务指标的生产 SQL**；正式指标已由 M2 模型和专用验收实现。
-
-## 可选扩展
-
-M3 已完成 V1 离线运营分析。原规划中的 M4 CDC/Kafka/Flink 与 M5 实时恢复验收均为可选扩展，尚未实现，不属于本版待交付任务，也不会自动启动。历史验收中的“下一阶段”描述保留当时语境，当前范围以 V1 交付说明为准。
