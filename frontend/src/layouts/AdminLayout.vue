@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref } from 'vue'
 import { RouterLink, useRouter, useRoute } from 'vue-router'
 import {
@@ -30,17 +31,17 @@ async function logout() {
 }
 
 const navItems = [
-  { to: '/admin', label: '仪表盘', icon: HomeIcon },
-  { to: '/admin/analytics', label: '运营分析', icon: CalendarDaysIcon },
-  { to: '/admin/ai', label: 'AI 运营助手', icon: ChatBubbleLeftRightIcon },
-  { to: '/admin/ai/reports', label: '运营周报', icon: ClipboardDocumentListIcon },
-  { to: '/admin/users', label: '用户管理', icon: UsersIcon },
-  { to: '/admin/reservations', label: '预约管理', icon: CalendarDaysIcon },
-  { to: '/admin/change-requests', label: '信息修改申请', icon: DocumentCheckIcon },
-  { to: '/admin/libraries', label: '图书馆管理', icon: BuildingLibraryIcon },
-  { to: '/admin/seats', label: '座位管理', icon: QueueListIcon },
-  { to: '/admin/system-rules', label: '系统规则', icon: CogIcon },
-  { to: '/admin/audit-logs', label: '审计日志', icon: ClipboardDocumentListIcon },
+  { to: '/admin', label: t('layouts.AdminLayout.label'), icon: HomeIcon },
+  { to: '/admin/analytics', label: t('layouts.AdminLayout.label2'), icon: CalendarDaysIcon },
+  { to: '/admin/ai', label: t('layouts.AdminLayout.label3'), icon: ChatBubbleLeftRightIcon },
+  { to: '/admin/ai/reports', label: t('layouts.AdminLayout.label4'), icon: ClipboardDocumentListIcon },
+  { to: '/admin/users', label: t('layouts.AdminLayout.label5'), icon: UsersIcon },
+  { to: '/admin/reservations', label: t('layouts.AdminLayout.label6'), icon: CalendarDaysIcon },
+  { to: '/admin/change-requests', label: t('layouts.AdminLayout.label7'), icon: DocumentCheckIcon },
+  { to: '/admin/libraries', label: t('layouts.AdminLayout.label8'), icon: BuildingLibraryIcon },
+  { to: '/admin/seats', label: t('layouts.AdminLayout.label9'), icon: QueueListIcon },
+  { to: '/admin/system-rules', label: t('layouts.AdminLayout.label10'), icon: CogIcon },
+  { to: '/admin/audit-logs', label: t('layouts.AdminLayout.label11'), icon: ClipboardDocumentListIcon },
 ]
 
 function isActive(to: string): boolean {
@@ -65,7 +66,7 @@ function isActive(to: string): boolean {
             <path stroke-linecap="round" stroke-linejoin="round"
               d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" />
           </svg>
-          <span class="font-bold text-sm font-display">LibSeat 管理后台</span>
+          <span class="font-bold text-sm font-display">{{ t('layouts.AdminLayout.span') }}</span>
         </RouterLink>
       </div>
 
@@ -103,7 +104,7 @@ function isActive(to: string): boolean {
           class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-surface-400 hover:text-danger-400 hover:bg-surface-800 transition-all duration-200"
         >
           <ArrowLeftEndOnRectangleIcon class="w-4 h-4" />
-          退出登录
+          {{ t('layouts.AdminLayout.button') }}
         </button>
       </div>
     </aside>
@@ -122,7 +123,7 @@ function isActive(to: string): boolean {
       </Transition>
       <DialogPanel class="fixed inset-y-0 left-0 w-64 bg-surface-900 z-50 flex flex-col">
         <div class="h-14 flex items-center justify-between px-4 border-b border-surface-700">
-          <span class="text-white font-bold text-sm font-display">管理后台</span>
+          <span class="text-white font-bold text-sm font-display">{{ t('layouts.AdminLayout.span2') }}</span>
           <button @click="sidebarOpen = false" class="text-surface-400 hover:text-white p-1.5 rounded-lg hover:bg-surface-800 transition-colors">
             <XMarkIcon class="w-5 h-5" />
           </button>
@@ -147,7 +148,7 @@ function isActive(to: string): boolean {
         </nav>
         <div class="px-3 py-3 border-t border-surface-700">
           <button @click="logout" class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-surface-400 hover:text-danger-400 hover:bg-surface-800 transition-colors">
-            <ArrowLeftEndOnRectangleIcon class="w-4 h-4" />退出登录
+            <ArrowLeftEndOnRectangleIcon class="w-4 h-4" />{{ t('layouts.AdminLayout.button') }}
           </button>
         </div>
       </DialogPanel>
@@ -164,7 +165,7 @@ function isActive(to: string): boolean {
           <Bars3Icon class="w-5 h-5" />
         </button>
         <div class="flex-1 min-w-0">
-          <span class="text-sm font-medium text-surface-700">{{ route.meta?.title || '' }}</span>
+          <span class="text-sm font-medium text-surface-700">{{ typeof route.meta.title === 'string' ? t(route.meta.title) : '' }}</span>
         </div>
       </header>
 

@@ -102,7 +102,7 @@ public class GlobalExceptionHandler {
         }
         String message = e.getMostSpecificCause().getMessage();
         if (message != null && message.contains("seat_no")) return Result.fail(ErrorCode.SEAT_NO_DUPLICATE);
-        return Result.fail(ErrorCode.PARAM_INVALID, "数据重复或仍被其他记录引用，无法完成操作");
+        return Result.fail(ErrorCode.PARAM_INVALID, Messages.text("globalExceptionHandler.message"));
     }
     @ExceptionHandler({java.time.DateTimeException.class, IllegalArgumentException.class, org.springframework.web.HttpRequestMethodNotSupportedException.class,
             org.springframework.web.bind.MissingServletRequestParameterException.class})

@@ -1,3 +1,7 @@
+<script setup lang="ts">
+import { t } from '@/i18n'
+</script>
+
 <template>
   <div class="min-h-screen flex items-center justify-center px-4 py-12 relative overflow-hidden bg-gradient-to-br from-primary-50 via-surface-50 to-accent-50">
     <!-- 装饰性背景元素 -->
@@ -21,7 +25,7 @@
           </svg>
           <span class="text-3xl font-bold tracking-tight font-display">LibSeat</span>
         </div>
-        <p class="text-surface-500 text-sm mt-1.5">图书馆座位预约管理系统</p>
+        <p class="text-surface-500 text-sm mt-1.5">{{ t('layouts.AuthLayout.p') }}</p>
       </div>
 
       <!-- 卡片 -->

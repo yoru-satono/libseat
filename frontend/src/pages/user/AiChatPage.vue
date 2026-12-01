@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { ChatBubbleLeftRightIcon, PaperAirplaneIcon, PlusIcon, StopIcon } from '@heroicons/vue/24/outline'
 import UserLayout from '@/layouts/UserLayout.vue'
@@ -39,7 +40,7 @@ async function prepareAction(type: 'CREATE' | 'CANCEL', source: string, target: 
   if (actionBusy.value || busy.value || !conversationId.value) return
   actionBusy.value = true; error.value = ''
   try { rememberAction((await aiApi.prepareAction(conversationId.value, type, source, target)).data.data) }
-  catch (failure: any) { error.value = failure?.message || '无法准备操作，请重新查询' }
+  catch (failure: any) { error.value = failure?.message || t('user.AiChatPage.message') }
   finally { actionBusy.value = false }
 }
 async function updateAction(id: string, operation: 'confirm' | 'dismiss' | 'refresh') {
@@ -52,15 +53,15 @@ async function updateAction(id: string, operation: 'confirm' | 'dismiss' | 'refr
     if (operation === 'confirm') {
       try {
         const result = (await aiApi.getAction(id)).data.data; rememberAction(result)
-        if (result.status === 'PENDING') error.value = '暂未取得执行结果，请读取状态确认后再试。'
-      } catch { error.value = '暂未取得执行结果，请稍后读取状态确认。' }
-    } else error.value = failure?.message || '无法读取操作状态，请稍后重试'
+        if (result.status === 'PENDING') error.value = t('user.AiChatPage.message2')
+      } catch { error.value = t('user.AiChatPage.message3') }
+    } else error.value = failure?.message || t('user.AiChatPage.message4')
   } finally { actionBusy.value = false }
 }
 function requery(action: AiAction) {
   draft.value = action.type === 'CREATE'
-    ? `重新查询${action.target.seat.libraryName}在${action.target.date} ${action.target.startTime.slice(0, 5)}到${action.target.endTime.slice(0, 5)}的空位`
-    : `请重新查询我的预约详情，预约编号${action.target.reservationId}`
+    ? t('user.AiChatPage.message5', { value1: action.target.seat.libraryName, value2: action.target.date, value3: action.target.startTime.slice(0, 5), value4: action.target.endTime.slice(0, 5) })
+    : t('user.AiChatPage.message6', { value1: action.target.reservationId })
 }
 
 async function scrollDown() { await nextTick(); transcript.value?.scrollTo({ top: transcript.value.scrollHeight, behavior: 'smooth' }) }
@@ -76,7 +77,7 @@ async function initialize() {
         conversationId.value = conversation.id
         messages.value = conversation.messages
         actions.value = conversation.actions || []
-        if (conversation.generating) error.value = '上一条回答仍在生成，请稍后重新加载。'
+        if (conversation.generating) error.value = t('user.AiChatPage.message7')
       } catch (failure: any) {
         if (failure?.code !== 'A0410') throw failure
         sessionStorage.removeItem(storageKey)
@@ -87,7 +88,7 @@ async function initialize() {
       try { rememberAction((await aiApi.getAction(savedAction)).data.data) }
       catch (failure: any) { if (failure?.code === 'A0410') sessionStorage.removeItem(actionStorageKey); else throw failure }
     }
-  } catch (failure: any) { error.value = failure?.message || '助手加载失败，请重试' }
+  } catch (failure: any) { error.value = failure?.message || t('user.AiChatPage.message8') }
   finally { loading.value = false; scrollDown() }
 }
 
@@ -119,7 +120,7 @@ async function send() {
     })
   } catch (failure: any) {
     if (!signal.aborted) {
-      error.value = failure?.message || '回答失败，请稍后重试'
+      error.value = failure?.message || t('user.AiChatPage.message9')
       draft.value = text
       if (failure?.code === 'A0410') {
         conversationId.value = ''; sessionStorage.removeItem(storageKey)
@@ -136,7 +137,7 @@ async function stop() {
   const id = conversationId.value, pending = requestId.value
   controller?.abort()
   try { if (id && pending) await aiApi.cancel(id, pending) }
-  catch (failure: any) { if (!disposed) error.value = failure?.message || '停止请求未完成，请稍后重试' }
+  catch (failure: any) { if (!disposed) error.value = failure?.message || t('user.AiChatPage.message10') }
   finally { stopping.value = false }
 }
 
@@ -152,7 +153,7 @@ async function newConversation() {
     conversationId.value = ''; messages.value = []; draft.value = ''; actions.value = []
     sessionStorage.removeItem(storageKey)
     sessionStorage.removeItem(actionStorageKey)
-  } catch (failure: any) { error.value = failure?.message || '新建对话失败' }
+  } catch (failure: any) { error.value = failure?.message || t('user.AiChatPage.message11') }
   finally { loading.value = false }
 }
 
@@ -166,35 +167,35 @@ onUnmounted(() => { disposed = true; void stop() })
       <div class="flex items-start justify-between gap-3 mb-5">
         <div>
           <p class="text-xs font-medium tracking-widest text-accent-600 mb-1">LIBSEAT</p>
-          <h1 class="font-display text-2xl sm:text-3xl font-bold text-surface-900">AI 助手</h1>
-          <p class="text-sm text-surface-500 mt-2">从一个问题开始。</p>
+          <h1 class="font-display text-2xl sm:text-3xl font-bold text-surface-900">{{ t('user.AiChatPage.h1') }}</h1>
+          <p class="text-sm text-surface-500 mt-2">{{ t('user.AiChatPage.p') }}</p>
         </div>
         <AppButton variant="secondary" size="sm" :disabled="busy || stopping || loading || actionBusy || !enabled" @click="newConversation">
-          <PlusIcon class="w-4 h-4" /><span class="whitespace-nowrap">新对话</span>
+          <PlusIcon class="w-4 h-4" /><span class="whitespace-nowrap">{{ t('user.AiChatPage.span') }}</span>
         </AppButton>
       </div>
 
       <section class="bg-white border border-surface-200 rounded-card shadow-sm overflow-hidden">
         <div class="px-4 sm:px-6 py-3 border-b border-surface-100 flex items-center gap-2 text-xs text-surface-500">
           <span class="w-1.5 h-1.5 rounded-full" :class="enabled ? 'bg-success-500' : 'bg-surface-400'" />
-          {{ enabled ? '业务查询' : loading ? '正在连接' : '暂未启用' }}
-          <span class="ml-auto">对话会在闲置后清除</span>
+          {{ enabled ? t('user.AiChatPage.text') : loading ? t('user.AiChatPage.text2') : t('user.AiChatPage.text3') }}
+          <span class="ml-auto">{{ t('user.AiChatPage.span2') }}</span>
         </div>
 
-        <div ref="transcript" class="h-[clamp(16rem,calc(100dvh-30rem),35rem)] overflow-y-auto px-4 sm:px-6 py-6 space-y-6" aria-label="对话记录" aria-live="polite" :aria-busy="busy">
+        <div ref="transcript" class="h-[clamp(16rem,calc(100dvh-30rem),35rem)] overflow-y-auto px-4 sm:px-6 py-6 space-y-6" :aria-label="t('user.AiChatPage.arialabel')" aria-live="polite" :aria-busy="busy">
           <div v-if="!messages.length" class="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto">
             <div class="w-12 h-12 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center mb-4"><ChatBubbleLeftRightIcon class="w-6 h-6" /></div>
-            <h2 class="font-display text-lg font-semibold text-surface-800">{{ loading ? '正在准备对话' : enabled ? '今天想聊些什么？' : 'AI 助手尚未启用' }}</h2>
-            <p class="text-sm text-surface-500 leading-6 mt-2">{{ enabled ? '告诉我日期和时段，帮你查空位；也可以查询图书馆规则、我的预约和候补。' : '服务启用后，你可以在这里发起对话。' }}</p>
-            <button v-if="enabled" class="mt-5 text-sm border border-surface-200 rounded-button px-3 py-2 text-primary-700 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-500" @click="draft = '帮我查明天14点到16点，有电源的安静区空位'">查明天下午有电源的空位</button>
+            <h2 class="font-display text-lg font-semibold text-surface-800">{{ loading ? t('user.AiChatPage.text4') : enabled ? t('user.AiChatPage.text5') : t('user.AiChatPage.text6') }}</h2>
+            <p class="text-sm text-surface-500 leading-6 mt-2">{{ enabled ? t('user.AiChatPage.text7') : t('user.AiChatPage.text8') }}</p>
+            <button v-if="enabled" class="mt-5 text-sm border border-surface-200 rounded-button px-3 py-2 text-primary-700 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-500" @click="draft = t('user.AiChatPage.on')">{{ t('user.AiChatPage.button') }}</button>
           </div>
           <article v-for="(message, index) in messages" :key="index" class="flex" :class="message.role === 'user' ? 'justify-end' : 'justify-start'">
             <div class="max-w-[90%] sm:max-w-[80%] min-w-0">
-              <p class="text-xs mb-2 text-surface-400" :class="message.role === 'user' && 'text-right'">{{ message.role === 'user' ? '你' : 'LibSeat 助手' }}</p>
-              <div class="rounded-xl px-4 py-3 text-sm leading-7 whitespace-pre-wrap break-words [overflow-wrap:anywhere]" :class="message.role === 'user' ? 'bg-primary-600 text-white' : 'bg-surface-50 text-surface-800 border border-surface-100'">{{ message.content || (busy && index === messages.length - 1 ? '正在思考…' : '回答未完成') }}</div>
+              <p class="text-xs mb-2 text-surface-400" :class="message.role === 'user' && 'text-right'">{{ message.role === 'user' ? t('user.AiChatPage.text9') : t('user.AiChatPage.text10') }}</p>
+              <div class="rounded-xl px-4 py-3 text-sm leading-7 whitespace-pre-wrap break-words [overflow-wrap:anywhere]" :class="message.role === 'user' ? 'bg-primary-600 text-white' : 'bg-surface-50 text-surface-800 border border-surface-100'">{{ message.content || (busy && index === messages.length - 1 ? t('user.AiChatPage.text11') : t('user.AiChatPage.text12')) }}</div>
               <AiQueryCard v-for="result in message.results || []" :key="result.id" :result="result" :allow-actions="enabled && !busy && !stopping && !loading && !actionBusy && !message.incomplete" @prepare="prepareAction" />
               <KnowledgeSources v-if="message.knowledge" :evidence="message.knowledge" />
-              <p v-if="message.incomplete && !busy" class="text-xs text-warning-700 mt-2">未完成 · 此回答不会用于后续对话</p>
+              <p v-if="message.incomplete && !busy" class="text-xs text-warning-700 mt-2">{{ t('user.AiChatPage.p2') }}</p>
             </div>
           </article>
           <AiActionCard v-for="action in actions" :key="action.id" :action="action" :busy="actionBusy" :enabled="enabled" @confirm="id => updateAction(id, 'confirm')" @dismiss="id => updateAction(id, 'dismiss')" @refresh="id => updateAction(id, 'refresh')" @requery="requery" />
@@ -202,19 +203,19 @@ onUnmounted(() => { disposed = true; void stop() })
 
         <div v-if="error" role="alert" class="mx-4 sm:mx-6 mb-3 px-3 py-2 bg-danger-50 text-danger-700 text-sm rounded-lg flex gap-3 items-start">
           <span class="flex-1 break-words">{{ error }}</span>
-          <button v-if="!enabled && !loading" class="underline shrink-0" @click="initialize">重试</button>
+          <button v-if="!enabled && !loading" class="underline shrink-0" @click="initialize">{{ t('user.AiChatPage.button2') }}</button>
         </div>
         <form class="border-t border-surface-100 p-4 sm:p-5" @submit.prevent="send">
-          <label for="ai-message" class="sr-only">发送消息</label>
-          <textarea id="ai-message" v-model="draft" rows="3" maxlength="2000" :disabled="!enabled || loading || busy || actionBusy" placeholder="输入你的问题…" class="w-full resize-none rounded-input border border-surface-200 px-3 py-2 text-sm leading-6 outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 disabled:bg-surface-50 disabled:cursor-not-allowed" />
+          <label for="ai-message" class="sr-only">{{ t('user.AiChatPage.label') }}</label>
+          <textarea id="ai-message" v-model="draft" rows="3" maxlength="2000" :disabled="!enabled || loading || busy || actionBusy" :placeholder="t('user.AiChatPage.placeholder')" class="w-full resize-none rounded-input border border-surface-200 px-3 py-2 text-sm leading-6 outline-none focus:border-primary-400 focus:ring-2 focus:ring-primary-100 disabled:bg-surface-50 disabled:cursor-not-allowed" />
           <div class="flex items-center justify-between gap-3 mt-3">
             <p class="text-xs text-surface-400">{{ draft.length }} / 2000</p>
-            <AppButton v-if="busy || stopping" variant="secondary" size="sm" :disabled="stopping" @click="stop"><StopIcon class="w-4 h-4" />停止生成</AppButton>
-            <AppButton v-else type="submit" size="sm" :disabled="!canSend"><PaperAirplaneIcon class="w-4 h-4" />发送</AppButton>
+            <AppButton v-if="busy || stopping" variant="secondary" size="sm" :disabled="stopping" @click="stop"><StopIcon class="w-4 h-4" />{{ t('user.AiChatPage.AppButton') }}</AppButton>
+            <AppButton v-else type="submit" size="sm" :disabled="!canSend"><PaperAirplaneIcon class="w-4 h-4" />{{ t('user.AiChatPage.AppButton2') }}</AppButton>
           </div>
         </form>
       </section>
-      <p class="text-xs text-surface-400 mt-3 leading-5">AI 回答可能有误，请勿输入密码、验证码或敏感信息。</p>
+      <p class="text-xs text-surface-400 mt-3 leading-5">{{ t('user.AiChatPage.p3') }}</p>
     </main>
   </UserLayout>
 </template>

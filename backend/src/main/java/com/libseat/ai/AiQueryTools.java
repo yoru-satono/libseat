@@ -1,5 +1,7 @@
 package com.libseat.ai;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.admin.SystemRulesResponse;
@@ -47,11 +49,11 @@ public class AiQueryTools {
     }
 
     public PageResult<SeatItem> searchAvailableSeats(SeatQuery q) {
-        require(q.date() != null && q.startTime() != null && q.endTime() != null, "请提供日期、开始和结束时间");
-        require(q.startTime().isBefore(q.endTime()), "仅支持同一天内开始早于结束的时段，跨日请分开查询");
+        require(q.date() != null && q.startTime() != null && q.endTime() != null, Messages.text("aiQueryTools.message"));
+        require(q.startTime().isBefore(q.endTime()), Messages.text("aiQueryTools.message2"));
         require(q.startTime().getSecond() == 0 && q.endTime().getSecond() == 0
-                && q.startTime().getNano() == 0 && q.endTime().getNano() == 0, "时间须精确到整分钟");
-        require(!LocalDateTime.of(q.date(), q.startTime()).isBefore(LocalDateTime.now(clock)), "不能查询过去的空位时段");
+                && q.startTime().getNano() == 0 && q.endTime().getNano() == 0, Messages.text("aiQueryTools.message3"));
+        require(!LocalDateTime.of(q.date(), q.startTime()).isBefore(LocalDateTime.now(clock)), Messages.text("aiQueryTools.message4"));
         if (q.libraryId() != null) libraries.getLibrary(q.libraryId());
         var rows = seats.listSeats(q.libraryId(), q.floor(), q.area(), q.hasComputer(), q.hasPower(),
                 q.hasWindow(), q.date(), q.startTime(), q.endTime(), true, false, null, page(q.page()), 5);
@@ -77,18 +79,18 @@ public class AiQueryTools {
     }
 
     public PageResult<ReservationResponse> listMyReservations(UUID owner, ReservationsQuery q) {
-        require(q.dateFrom() == null || q.dateTo() == null || !q.dateFrom().isAfter(q.dateTo()), "起始日期不得晚于结束日期");
+        require(q.dateFrom() == null || q.dateTo() == null || !q.dateFrom().isAfter(q.dateTo()), Messages.text("aiQueryTools.message5"));
         return reservations.listMyReservations(owner, q.status(), q.dateFrom(), q.dateTo(), page(q.page()), 10);
     }
     public ReservationResponse getMyReservation(UUID owner, ReservationQuery q) {
-        require(q.reservationId() != null, "请提供预约编号");
+        require(q.reservationId() != null, Messages.text("aiQueryTools.message6"));
         return reservations.getReservation(owner, q.reservationId());
     }
     public PageResult<WaitlistResponse> listMyWaitlists(UUID owner, WaitlistsQuery q) {
         return waitlists.listMyWaitlist(owner, q.status(), page(q.page()), 10);
     }
     private static int page(Integer page) {
-        require(page == null || page >= 1 && page <= 1000, "页码须在 1 到 1000 之间");
+        require(page == null || page >= 1 && page <= 1000, Messages.text("aiQueryTools.message7"));
         return page == null ? 1 : page;
     }
     private static void require(boolean valid, String message) {

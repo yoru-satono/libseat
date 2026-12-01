@@ -1,5 +1,7 @@
 package com.libseat.service;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.waitlist.JoinWaitlistRequest;
@@ -38,7 +40,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
         checkUserCanReserve(user);
 
         Seat seat = seatRepository.findById(req.getSeatId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "座位不存在"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("waitlistService.message")));
 
         LocalDate date = req.getDate();
         LocalTime startTime = req.getStartTime();
@@ -141,8 +143,8 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
             if (!deadline.isAfter(timestamp())) { first.setStatus(WaitlistStatus.WAITING); first.setNotifiedAt(null); first.setOfferedStartTime(null); first.setOfferedEndTime(null); continue; }
             first.setExpiresAt(timestamp().plusMinutes(5).isBefore(deadline) ? timestamp().plusMinutes(5) : deadline);
             Notification notif = new Notification(); notif.setUser(first.getUser()); notif.setType(NotificationType.WAITLIST_AVAILABLE);
-            notif.setTitle("等待的座位已可预约");
-            notif.setContent(String.format("座位 %s（%s %s–%s）可预约。请在 5 分钟内确认，不保留座位，以提交成功为准。", seat.getSeatNo(), date, from.toLocalTime(), offerEnd.toLocalTime()));
+            notif.setTitle(Messages.text("waitlistService.setTitle"));
+            notif.setContent(String.format(Messages.text("waitlistService.setContent"), seat.getSeatNo(), date, from.toLocalTime(), offerEnd.toLocalTime()));
             notif.setRelatedId(first.getId()); notificationRepository.save(notif); return;
         }
     }
@@ -156,7 +158,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
         var w = waitlistRepository.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (!w.getUser().getId().equals(userId)) throw new BusinessException(ErrorCode.FORBIDDEN);
         if (locks != null) { locks.acquire(userId, w.getSeat().getId()); locks.refresh(w); }
-        if (w.getStatus() != WaitlistStatus.NOTIFIED || !w.getExpiresAt().isAfter(timestamp())) throw new BusinessException(ErrorCode.PARAM_INVALID, "候补通知已失效");
+        if (w.getStatus() != WaitlistStatus.NOTIFIED || !w.getExpiresAt().isAfter(timestamp())) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("waitlistService.message2"));
         var start = LocalDateTime.of(w.getDate(), w.getOfferedStartTime());
         var earliest = com.libseat.common.BusinessTime.ceilMinute(now()); if (earliest.isAfter(start)) start = earliest;
         var req = new com.libseat.dto.reservation.CreateReservationRequest(); req.setSeatId(w.getSeat().getId()); req.setDate(w.getDate());

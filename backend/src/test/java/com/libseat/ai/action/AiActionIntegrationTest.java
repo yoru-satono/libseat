@@ -130,6 +130,8 @@ class AiActionIntegrationTest {
     @Test void currentRulesAreRechecked() {
         var action=prepare(); tx.executeWithoutResult(status -> jdbc.update("update system_rules set single_max_hours=1 where library_id=?",library.getId()));
         var result=actions.confirm(owner.getId(),action.id()); assertThat(result.status()).isEqualTo("FAILED"); assertThat(result.error().code()).isEqualTo("B0202");
+        assertThat(result.error().reason()).isEqualTo("RESERVATION_TOO_LONG");
+        assertThat(actions.get(owner.getId(), action.id()).error()).isEqualTo(result.error());
         assertThat(reservationsCount()).isZero();
     }
     @Test void suspendedAccountCannotCreateButCanCancelExistingBooking() {

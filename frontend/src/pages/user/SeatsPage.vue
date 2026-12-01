@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { FunnelIcon } from '@heroicons/vue/24/outline'
 import UserLayout from '@/layouts/UserLayout.vue'
@@ -54,7 +55,7 @@ onMounted(async () => {
   try {
     const res = await http.get<ApiResponse<Library[]>>('/libraries')
     libraries.value = res.data.data
-  } catch { libraryError.value = '图书馆列表加载失败，请刷新重试' }
+  } catch { libraryError.value = t('user.SeatsPage.message') }
   fetchSeats()
 })
 
@@ -63,12 +64,12 @@ async function fetchSeats() {
   filterError.value = ''
   const count = [filter.date, filter.startTime, filter.endTime].filter(Boolean).length
   if (count !== 0 && count !== 3) {
-    filterError.value = '请同时填写预约日期、开始时间和结束时间'
+    filterError.value = t('user.SeatsPage.message2')
     loading.value = false
     return false
   }
   if (filter.startTime && filter.endTime && filter.startTime >= filter.endTime) {
-    filterError.value = '开始时间必须早于结束时间'
+    filterError.value = t('user.SeatsPage.message3')
     loading.value = false
     return false
   }
@@ -76,7 +77,7 @@ async function fetchSeats() {
   const floorValue: unknown = filter.floor
   const floor = floorValue === '' || floorValue == null ? undefined : Number(floorValue)
   if (floor !== undefined && (!Number.isInteger(floor) || floor < -32768 || floor > 32767)) {
-    filterError.value = '楼层须为 -32768–32767 范围内的整数'
+    filterError.value = t('user.SeatsPage.message4')
     loading.value = false
     return false
   }
@@ -96,7 +97,7 @@ async function fetchSeats() {
     appliedQuery.value = params
     return true
   } catch (e: any) {
-    if (sequence === querySequence) filterError.value = e?.message || '座位查询失败，请重试'
+    if (sequence === querySequence) filterError.value = e?.message || t('user.SeatsPage.message5')
     return false
   } finally {
     if (sequence === querySequence) loading.value = false
@@ -126,12 +127,12 @@ function resetFilter() {
       <!-- 桌面端筛选侧栏 -->
       <aside class="hidden lg:block w-64 shrink-0">
         <div class="card p-5 sticky top-20">
-          <h3 class="font-display text-sm font-semibold text-surface-800 mb-4">筛选条件</h3>
+          <h3 class="font-display text-sm font-semibold text-surface-800 mb-4">{{ t('user.SeatsPage.h3') }}</h3>
           <div class="space-y-4">
             <SeatFilterFields :filter="filter" :libraries="libraries" id-prefix="desktop-filter" />
             <div class="flex gap-2 pt-1">
-              <AppButton variant="secondary" size="sm" class="flex-1" @click="resetFilter">重置</AppButton>
-              <AppButton variant="primary" size="sm" class="flex-1" @click="applyFilter">查询</AppButton>
+              <AppButton variant="secondary" size="sm" class="flex-1" @click="resetFilter">{{ t('user.SeatsPage.AppButton') }}</AppButton>
+              <AppButton variant="primary" size="sm" class="flex-1" @click="applyFilter">{{ t('user.SeatsPage.AppButton2') }}</AppButton>
             </div>
           </div>
         </div>
@@ -142,9 +143,9 @@ function resetFilter() {
         <p v-if="filterError" role="alert" class="text-sm text-danger-600 mb-4">{{ filterError }}</p>
         <!-- 移动端筛选按钮 -->
         <div class="lg:hidden flex items-center justify-between mb-4">
-          <h1 class="page-heading">座位列表</h1>
+          <h1 class="page-heading">{{ t('user.SeatsPage.h1') }}</h1>
           <AppButton variant="secondary" size="sm" @click="filterOpen = true">
-            <FunnelIcon class="w-4 h-4" /> 筛选
+            <FunnelIcon class="w-4 h-4" /> {{ t('user.SeatsPage.AppButton3') }}
           </AppButton>
         </div>
 
@@ -157,8 +158,8 @@ function resetFilter() {
         <AppEmptyState
           v-else-if="seats.length === 0"
           type="search"
-          title="未找到符合条件的座位"
-          description="请调整筛选条件后重试"
+          :title="t('user.SeatsPage.title')"
+          :description="t('user.SeatsPage.description')"
         />
 
         <!-- 座位卡片网格 -->
@@ -178,13 +179,13 @@ function resetFilter() {
     </div>
 
     <!-- 移动端筛选弹窗 -->
-    <AppModal :open="filterOpen" title="筛选条件" @close="filterOpen = false">
+    <AppModal :open="filterOpen" :title="t('user.SeatsPage.h3')" @close="filterOpen = false">
       <SeatFilterFields :filter="filter" :libraries="libraries" id-prefix="mobile-filter" />
       <p v-if="filterError" role="alert" class="text-sm text-danger-600 mt-3">{{ filterError }}</p>
       <template #footer>
         <div class="flex gap-3">
-          <AppButton variant="secondary" class="flex-1" @click="resetFilter">重置</AppButton>
-          <AppButton variant="primary" class="flex-1" @click="applyFilter">查询</AppButton>
+          <AppButton variant="secondary" class="flex-1" @click="resetFilter">{{ t('user.SeatsPage.AppButton') }}</AppButton>
+          <AppButton variant="primary" class="flex-1" @click="applyFilter">{{ t('user.SeatsPage.AppButton2') }}</AppButton>
         </div>
       </template>
     </AppModal>

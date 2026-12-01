@@ -16,6 +16,6 @@ public class HandleChangeRequestRequest {
 
     @Size(max = 255)
     private String handleNote;
-    @jakarta.validation.constraints.AssertTrue(message = "只允许批准或拒绝")
+    @jakarta.validation.constraints.AssertTrue(message = "{validation.changeRequestDecision}")
     public boolean isValidAction() { return action == ChangeRequestStatus.APPROVED || action == ChangeRequestStatus.REJECTED; }
 }

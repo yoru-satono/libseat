@@ -1,5 +1,7 @@
 package com.libseat.service;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.library.CreateLibraryRequest;
 import com.libseat.dto.library.LibraryResponse;
@@ -48,7 +50,7 @@ public class LibraryService {
     @Transactional
     public LibraryResponse updateLibrary(UUID id, UpdateLibraryRequest req) {
         if (req.getName() != null && req.getName().isBlank()) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "图书馆名称不能为空白");
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("libraryService.message"));
         }
         Library lib = findLibrary(id);
         if (req.getName() != null && !req.getName().equals(lib.getName())) {
@@ -66,15 +68,15 @@ public class LibraryService {
     public void deleteLibrary(UUID id) {
         Library lib = findLibrary(id);
         if (seatRepository.existsByLibraryId(id)) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "该图书馆下仍有座位，无法删除");
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("libraryService.message2"));
         }
-        if (rules.findByLibraryId(id).isPresent()) throw new BusinessException(ErrorCode.PARAM_INVALID, "请先移除图书馆级规则");
+        if (rules.findByLibraryId(id).isPresent()) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("libraryService.message3"));
         libraryRepository.delete(lib);
     }
 
     private Library findLibrary(UUID id) {
         return libraryRepository.findById(id)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "图书馆不存在"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("libraryService.message4")));
     }
 
     static LibraryResponse toResponse(Library lib) {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { CalendarIcon, ClockIcon } from '@heroicons/vue/24/outline'
 import UserLayout from '@/layouts/UserLayout.vue'
@@ -37,24 +38,24 @@ onUnmounted(() => clearInterval(timer))
 const converting = ref<string | null>(null)
 async function convertWait(id: string) {
   converting.value = id
-  try { await waitlistsApi.convert(id); toast.success('候补预约成功'); await fetchWaitlists() }
-  catch (e: any) { toast.error(e?.message || '预约失败，座位可能已被预约') }
+  try { await waitlistsApi.convert(id); toast.success(t('user.WaitlistsPage.message')); await fetchWaitlists() }
+  catch (e: any) { toast.error(e?.message || t('user.WaitlistsPage.message2')) }
   finally { converting.value = null }
 }
 async function cancelWait(id: string) {
   try {
     await waitlistsApi.cancel(id)
-    toast.success('已取消等待')
+    toast.success(t('user.WaitlistsPage.message3'))
     fetchWaitlists()
   } catch (e: any) {
-    toast.error(e?.message || '取消失败')
+    toast.error(e?.message || t('user.WaitlistsPage.message4'))
   }
 }
 </script>
 
 <template>
   <UserLayout>
-    <h1 class="page-heading mb-4">等待队列</h1>
+    <h1 class="page-heading mb-4">{{ t('user.WaitlistsPage.h1') }}</h1>
 
     <!-- 骨架加载 -->
     <div v-if="loading" class="space-y-3">
@@ -62,7 +63,7 @@ async function cancelWait(id: string) {
     </div>
 
     <!-- 空状态 -->
-    <AppEmptyState v-else-if="waitlists.length === 0" type="seat" title="暂无等待记录" description="当心仪的座位被预约后，您可以加入等待队列" />
+    <AppEmptyState v-else-if="waitlists.length === 0" type="seat" :title="t('user.WaitlistsPage.title')" :description="t('user.WaitlistsPage.description')" />
 
     <!-- 等待列表 -->
     <div v-else class="space-y-3">
@@ -87,15 +88,15 @@ async function cancelWait(id: string) {
             <ClockIcon class="w-4 h-4 text-surface-400" />{{ w.startTime }} – {{ w.endTime }}
           </span>
         </div>
-        <p v-if="w.status === 'NOTIFIED'" class="text-sm text-primary-700 mb-2">可预约 {{ w.offeredStartTime }}–{{ w.offeredEndTime }}；截止 {{ w.expiresAt }}，不保留座位。</p>
-        <AppButton v-if="w.status === 'NOTIFIED'" :loading="converting === w.id" @click="convertWait(w.id)">确认预约剩余时段</AppButton>
+        <p v-if="w.status === 'NOTIFIED'" class="text-sm text-primary-700 mb-2">{{ t('user.WaitlistsPage.p') }} {{ w.offeredStartTime }}–{{ w.offeredEndTime }}{{ t('user.WaitlistsPage.p2') }} {{ w.expiresAt }}{{ t('user.WaitlistsPage.p3') }}</p>
+        <AppButton v-if="w.status === 'NOTIFIED'" :loading="converting === w.id" @click="convertWait(w.id)">{{ t('user.WaitlistsPage.AppButton') }}</AppButton>
         <AppButton
           v-if="w.status === 'WAITING' || w.status === 'NOTIFIED'"
           variant="ghost"
           size="sm"
           class="!text-danger-600 hover:!bg-danger-50"
           @click="cancelWait(w.id)"
-        >取消等待</AppButton>
+        >{{ t('user.WaitlistsPage.AppButton2') }}</AppButton>
       </AppCard>
     </div>
 

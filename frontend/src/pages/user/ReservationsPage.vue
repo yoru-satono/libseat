@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, onMounted, onUnmounted } from 'vue'
 import UserLayout from '@/layouts/UserLayout.vue'
 import ReservationCard from '@/components/reservations/ReservationCard.vue'
@@ -20,12 +21,12 @@ const pageSize = 10
 const activeTab = ref<ReservationStatus | 'ALL'>('ALL')
 
 const tabs: { label: string; value: ReservationStatus | 'ALL' }[] = [
-  { label: '全部', value: 'ALL' },
-  { label: '待签到', value: 'ACTIVE' },
-  { label: '使用中', value: 'CHECKED_IN' },
-  { label: '已完成', value: 'COMPLETED' },
-  { label: '已取消', value: 'CANCELLED' },
-  { label: '爽约', value: 'NO_SHOW' },
+  { label: t('user.ReservationsPage.label'), value: 'ALL' },
+  { label: t('user.ReservationsPage.label2'), value: 'ACTIVE' },
+  { label: t('user.ReservationsPage.label3'), value: 'CHECKED_IN' },
+  { label: t('user.ReservationsPage.label4'), value: 'COMPLETED' },
+  { label: t('user.ReservationsPage.label5'), value: 'CANCELLED' },
+  { label: t('user.ReservationsPage.label6'), value: 'NO_SHOW' },
 ]
 
 const cancelModal = ref(false)
@@ -61,8 +62,8 @@ const checkoutLoading = ref(false)
 async function confirmCheckout() {
   if (!checkoutId.value) return
   checkoutLoading.value = true
-  try { await reservationsApi.checkout(checkoutId.value); checkoutId.value = null; toast.success('已签退，剩余时段和额度已释放'); await fetchReservations() }
-  catch (e: any) { toast.error(e?.message || '签退失败') }
+  try { await reservationsApi.checkout(checkoutId.value); checkoutId.value = null; toast.success(t('user.ReservationsPage.message')); await fetchReservations() }
+  catch (e: any) { toast.error(e?.message || t('user.ReservationsPage.message2')) }
   finally { checkoutLoading.value = false }
 }
 
@@ -79,11 +80,11 @@ async function confirmCancel() {
   cancelLoading.value = true
   try {
     await reservationsApi.cancel(cancelId.value, cancelReason.value || undefined)
-    toast.success('预约已取消')
+    toast.success(t('user.ReservationsPage.message3'))
     cancelModal.value = false
     fetchReservations()
   } catch (e: any) {
-    toast.error(e?.message || '取消失败')
+    toast.error(e?.message || t('user.ReservationsPage.message4'))
   } finally {
     cancelLoading.value = false
   }
@@ -97,32 +98,32 @@ async function confirmRenew() {
   renewLoading.value = true
   try {
     await reservationsApi.renew(renewId.value, renewTime.value)
-    toast.success('续约成功！')
+    toast.success(t('user.ReservationsPage.message5'))
     renewModal.value = false
     fetchReservations()
   } catch (e: any) {
-    toast.error(e?.message || '续约失败')
+    toast.error(e?.message || t('user.ReservationsPage.message6'))
   } finally {
     renewLoading.value = false
   }
 }
 
 async function handleCheckin(id: string) {
-  const qrToken = prompt('请输入座位 QR 码令牌（通常扫描获得）:')
+  const qrToken = prompt(t('user.ReservationsPage.message7'))
   if (!qrToken) return
   try {
     await reservationsApi.checkin(id, qrToken)
-    toast.success('签到成功！')
+    toast.success(t('user.ReservationsPage.message8'))
     fetchReservations()
   } catch (e: any) {
-    toast.error(e?.message || '签到失败')
+    toast.error(e?.message || t('user.ReservationsPage.message9'))
   }
 }
 </script>
 
 <template>
   <UserLayout>
-    <h1 class="page-heading mb-4">我的预约</h1>
+    <h1 class="page-heading mb-4">{{ t('user.ReservationsPage.h1') }}</h1>
 
     <!-- 状态标签栏 - 下划线风格 -->
     <div class="flex gap-0 overflow-x-auto border-b border-surface-200 mb-4">
@@ -149,7 +150,7 @@ async function handleCheckin(id: string) {
     </div>
 
     <!-- 空状态 -->
-    <AppEmptyState v-else-if="reservations.length === 0" type="calendar" title="暂无预约记录" />
+    <AppEmptyState v-else-if="reservations.length === 0" type="calendar" :title="t('user.ReservationsPage.title')" />
 
     <!-- 卡片列表 -->
     <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -175,40 +176,40 @@ async function handleCheckin(id: string) {
       @update:page="p => { page = p; fetchReservations() }"
     />
 
-    <AppModal :open="!!checkoutId" title="确认签退" @close="checkoutId = null">
-      <p>签退将结束本次使用及后续续约，并释放剩余时段和未使用额度。</p>
-      <template #footer><AppButton :loading="checkoutLoading" @click="confirmCheckout">确认签退</AppButton></template>
+    <AppModal :open="!!checkoutId" :title="t('user.ReservationsPage.AppButton')" @close="checkoutId = null">
+      <p>{{ t('user.ReservationsPage.p') }}</p>
+      <template #footer><AppButton :loading="checkoutLoading" @click="confirmCheckout">{{ t('user.ReservationsPage.AppButton') }}</AppButton></template>
     </AppModal>
     <!-- 取消弹窗 -->
-    <AppModal :open="cancelModal" title="取消预约" @close="cancelModal = false">
+    <AppModal :open="cancelModal" :title="t('user.ReservationsPage.title2')" @close="cancelModal = false">
       <div class="space-y-3">
-        <p class="text-sm text-surface-600">确认要取消此预约吗？</p>
+        <p class="text-sm text-surface-600">{{ t('user.ReservationsPage.p2') }}</p>
         <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1">取消原因（选填）</label>
-          <textarea v-model="cancelReason" rows="2" placeholder="临时有事…" class="input-field resize-none" />
+          <label class="block text-sm font-medium text-surface-700 mb-1">{{ t('user.ReservationsPage.label7') }}</label>
+          <textarea v-model="cancelReason" rows="2" :placeholder="t('user.ReservationsPage.placeholder')" class="input-field resize-none" />
         </div>
       </div>
       <template #footer>
         <div class="flex gap-3">
-          <AppButton variant="secondary" class="flex-1" @click="cancelModal = false">返回</AppButton>
-          <AppButton variant="danger" class="flex-1" :loading="cancelLoading" @click="confirmCancel">确认取消</AppButton>
+          <AppButton variant="secondary" class="flex-1" @click="cancelModal = false">{{ t('user.ReservationsPage.AppButton2') }}</AppButton>
+          <AppButton variant="danger" class="flex-1" :loading="cancelLoading" @click="confirmCancel">{{ t('user.ReservationsPage.AppButton3') }}</AppButton>
         </div>
       </template>
     </AppModal>
 
     <!-- 续约弹窗 -->
-    <AppModal :open="renewModal" title="续约" @close="renewModal = false">
+    <AppModal :open="renewModal" :title="t('user.ReservationsPage.title3')" @close="renewModal = false">
       <div class="space-y-3">
-        <p class="text-sm text-surface-600">请选择新的结束时间（需晚于当前结束时间）</p>
+        <p class="text-sm text-surface-600">{{ t('user.ReservationsPage.p3') }}</p>
         <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1">新结束时间</label>
+          <label class="block text-sm font-medium text-surface-700 mb-1">{{ t('user.ReservationsPage.label8') }}</label>
           <input v-model="renewTime" type="time" class="input-field" />
         </div>
       </div>
       <template #footer>
         <div class="flex gap-3">
-          <AppButton variant="secondary" class="flex-1" @click="renewModal = false">返回</AppButton>
-          <AppButton variant="accent" class="flex-1" :loading="renewLoading" :disabled="!renewTime" @click="confirmRenew">确认续约</AppButton>
+          <AppButton variant="secondary" class="flex-1" @click="renewModal = false">{{ t('user.ReservationsPage.AppButton2') }}</AppButton>
+          <AppButton variant="accent" class="flex-1" :loading="renewLoading" :disabled="!renewTime" @click="confirmRenew">{{ t('user.ReservationsPage.AppButton4') }}</AppButton>
         </div>
       </template>
     </AppModal>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed } from 'vue'
 import { Listbox, ListboxButton, ListboxOptions, ListboxOption, TransitionRoot, TransitionChild } from '@headlessui/vue'
 import { CheckIcon, ChevronUpDownIcon } from '@heroicons/vue/24/outline'
@@ -33,7 +34,7 @@ const selected = computed(() => props.options.find(o => o.value === props.modelV
           : 'border-surface-300 focus:ring-primary-400/50 focus:border-primary-400'"
       >
         <span :class="selected ? 'text-surface-900' : 'text-surface-400'">
-          {{ selected?.label ?? placeholder ?? '请选择' }}
+          {{ selected?.label ?? placeholder ?? t('common.AppSelect.text') }}
         </span>
         <span class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
           <ChevronUpDownIcon class="w-4 h-4 text-surface-400" />

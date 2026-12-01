@@ -41,7 +41,7 @@ public class AiAnalyticsTools {
 
     public Map<String,Object> filters(UUID owner,Filters q) {
         return authorized(owner,() -> analytics.readSnapshot(jdbc -> {
-            int page=q.page()==null?1:q.page(); require(page>=1 && page<=1000,"页码须在1到1000之间");
+            int page=q.page()==null?1:q.page(); require(page>=1 && page<=1000,Messages.text("aiAnalyticsTools.message"));
             String name=q.name()==null?"":q.name().strip().toLowerCase(Locale.ROOT);
             var all=jdbc.queryForList("select library_id as id,name from dim.library order by name,library_id").stream()
                     .filter(row -> row.get("name").toString().toLowerCase(Locale.ROOT).contains(name)).toList();
@@ -61,7 +61,7 @@ public class AiAnalyticsTools {
         long days=ChronoUnit.DAYS.between(current.from(),current.to())+1;
         var previous=q.previousFrom()==null && q.previousTo()==null ? new Range(current.from().minusDays(days),current.from().minusDays(1)) : range(q.previousFrom(),q.previousTo());
         validate(previous,q.libraryId(),q.floor(),q.area());
-        require(ChronoUnit.DAYS.between(previous.from(),previous.to())+1==days,"比较须使用等长周期，请调整日期");
+        require(ChronoUnit.DAYS.between(previous.from(),previous.to())+1==days,Messages.text("aiAnalyticsTools.message2"));
         return authorized(owner,() -> analytics.readSnapshot(jdbc -> result(jdbc,current,previous,q.libraryId(),q.floor(),q.area(),
                 metric(q.metric()),q.groupBy()==null?Group.TOTAL:q.groupBy(),q.direction()==null?Direction.DESC:q.direction())));
     }
@@ -72,23 +72,23 @@ public class AiAnalyticsTools {
     /** Both weeks, all metrics and publication evidence belong to the same repeatable-read snapshot. */
     public Map<String,Object> report(UUID owner, LocalDate monday, UUID library, Integer floor, String area) {
         var today=LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
-        require(monday!=null && monday.getDayOfWeek()==DayOfWeek.MONDAY && monday.plusDays(6).isBefore(today),"请选择已结束的自然周（周一开始）");
+        require(monday!=null && monday.getDayOfWeek()==DayOfWeek.MONDAY && monday.plusDays(6).isBefore(today),Messages.text("aiAnalyticsTools.message3"));
         validate(new Range(monday,monday.plusDays(6)),library,floor,area);
         return authorized(owner,() -> analytics.readSnapshot(jdbc -> {
             if(library!=null && jdbc.queryForObject("select count(*) from dim.library where library_id=?",Long.class,library)==0)
-                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,"图书馆不存在于分析数据中");
+                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.text("aiAnalyticsTools.message4"));
             var current=period(jdbc,new Range(monday,monday.plusDays(6)),library,floor,area,Metric.ROOT_RESERVATIONS,true);
             var previous=period(jdbc,new Range(monday.minusDays(7),monday.minusDays(1)),library,floor,area,Metric.ROOT_RESERVATIONS,true);
             boolean complete="COMPLETE".equals(current.get("coverage")) && "COMPLETE".equals(previous.get("coverage"));
             var changes=new LinkedHashMap<String,Object>();
             if(complete) for(var metric:Metric.values()) changes.put(metric.name(),change(cast(current.get("summary")),cast(previous.get("summary")),metric));
-            return map("filter",map("libraryId",library,"libraryName",library==null?"全部图书馆":jdbc.queryForObject("select name from dim.library where library_id=?",String.class,library),"floor",floor,"area",area),
+            return map("filter",map("libraryId",library,"libraryName",library==null?Messages.text("aiAnalyticsTools.message5"):jdbc.queryForObject("select name from dim.library where library_id=?",String.class,library),"floor",floor,"area",area),
                     "current",current,"previous",previous,"comparable",complete,"changes",changes,"queriedAt",clock.instant().toString());
         }));
     }
     private Map<String,Object> result(JdbcTemplate jdbc,Range current,Range previous,UUID library,Integer floor,String area,Metric metric,Group group,Direction direction) {
         if(library!=null && jdbc.queryForObject("select count(*) from dim.library where library_id=?",Long.class,library)==0)
-            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,"图书馆不存在于分析数据中");
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.text("aiAnalyticsTools.message4"));
         var a=period(jdbc,current,library,floor,area,metric); var b=previous==null?null:period(jdbc,previous,library,floor,area,metric);
         boolean complete="COMPLETE".equals(a.get("coverage")) && (b==null || "COMPLETE".equals(b.get("coverage")));
         var ranking=new ArrayList<Map<String,Object>>(); int excluded=0,total=0;
@@ -172,7 +172,7 @@ public class AiAnalyticsTools {
     private Map<String,Object> authorized(UUID owner,Supplier<Map<String,Object>> work){access.requireAdmin(owner);var result=work.get();access.requireAdmin(owner);return result;}
     private Range range(LocalDate from,LocalDate to){
         if(from==null && to==null){var today=LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai")));return new Range(today.minusDays(7),today.minusDays(1));}
-        require(from!=null && to!=null,"请同时提供起止日期");return new Range(from,to);
+        require(from!=null && to!=null,Messages.text("aiAnalyticsTools.message6"));return new Range(from,to);
     }
     private static void validate(Range range,UUID library,Integer floor,String area){AnalyticsService.validate(range.from(),range.to(),floor,area);}
     private static Metric metric(Metric metric){return metric==null?Metric.ROOT_RESERVATIONS:metric;}

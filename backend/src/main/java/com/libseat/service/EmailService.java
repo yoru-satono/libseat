@@ -1,5 +1,7 @@
 package com.libseat.service;
 
+import com.libseat.common.Messages;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
@@ -23,20 +25,20 @@ public class EmailService {
 
     public void sendActivation(String toEmail, String realName, String token) {
         String link = baseUrl + "/activate?token=" + token;
-        send(toEmail, "激活您的图书馆账号",
-             "您好 " + realName + "，\n\n请点击以下链接激活账号（有效期 " + tokenExpiryHours + " 小时）：\n" + link);
+        send(toEmail, Messages.text("emailService.message"),
+             Messages.text("mail.activation.body", realName, Integer.toString(tokenExpiryHours), link));
     }
 
     public void sendPasswordReset(String toEmail, String realName, String token) {
         String link = baseUrl + "/reset-password?token=" + token;
-        send(toEmail, "重置图书馆账号密码",
-             "您好 " + realName + "，\n\n请点击以下链接重置密码（有效期 " + tokenExpiryHours + " 小时）：\n" + link);
+        send(toEmail, Messages.text("emailService.message5"),
+             Messages.text("mail.reset.body", realName, Integer.toString(tokenExpiryHours), link));
     }
 
     public void sendEmailChange(String toEmail, String realName, String token) {
         String link = baseUrl + "/email/confirm?token=" + token;
-        send(toEmail, "确认更改图书馆账号邮箱",
-             "您好 " + realName + "，\n\n请点击以下链接确认新邮箱（有效期 " + tokenExpiryHours + " 小时）：\n" + link);
+        send(toEmail, Messages.text("emailService.message7"),
+             Messages.text("mail.confirm.body", realName, Integer.toString(tokenExpiryHours), link));
     }
 
     private void send(String to, String subject, String body) {

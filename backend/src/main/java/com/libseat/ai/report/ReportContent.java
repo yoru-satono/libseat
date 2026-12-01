@@ -1,5 +1,7 @@
 package com.libseat.ai.report;
 
+import com.libseat.common.Messages;
+
 import com.libseat.ai.analytics.AiAnalyticsTools.Metric;
 import java.math.*;
 import java.util.*;
@@ -15,34 +17,34 @@ public final class ReportContent {
     public record Document(JsonNode evidence,List<MetricRow> metrics,List<Fact> facts,List<Trend> trends,List<String> allowedSuggestions) {}
     public record Selection(List<String> summaryFactIds,List<String> changeFactIds,List<String> suggestions) {}
     private static final Map<String,String> SUGGESTIONS=Map.of(
-            "CHECK_PUBLICATION","待验证：先核对缺失发布或质量告警，确认数据覆盖后再解释变化。",
-            "CHECK_RESERVATIONS","待验证：结合开放安排与活动日历，核查预约量变化的可能因素。",
-            "CHECK_NOSHOW","待验证：抽查提醒送达、取消窗口和预约规则，核查爽约现象的可能因素。",
-            "CHECK_WAITLIST","待验证：核查候补通知与有效时间，确认候补流程是否存在阻碍。",
-            "REVIEW_DATA_QUALITY","待验证：复核统计口径与输入批次；本报告不据相关性断言原因。");
+            "CHECK_PUBLICATION",Messages.text("reportContent.message"),
+            "CHECK_RESERVATIONS",Messages.text("reportContent.message2"),
+            "CHECK_NOSHOW",Messages.text("reportContent.message3"),
+            "CHECK_WAITLIST",Messages.text("reportContent.message4"),
+            "REVIEW_DATA_QUALITY",Messages.text("reportContent.message5"));
     private ReportContent() {}
     public static Document build(JsonNode evidence) {
         var a=evidence.path("current");var b=evidence.path("previous");boolean comparable=evidence.path("comparable").asBoolean();
         var facts=new ArrayList<Fact>();var rows=new ArrayList<MetricRow>();
-        facts.add(new Fact("F01",coverage("本期",a)));facts.add(new Fact("F02",coverage("前期",b)));
+        facts.add(new Fact("F01",coverage(Messages.text("reportContent.message6"),a)));facts.add(new Fact("F02",coverage(Messages.text("reportContent.message7"),b)));
         int index=0;
         for(var metric:Metric.values()) {
             index++;String label=label(metric);var current=a.path("summary");var previous=b.path("summary");
             String av=value(current.get(metric.key),metric),bv=value(previous.get(metric.key),metric);
-            if(current.isMissingNode() || current.isNull())av="未发布";
-            if(previous.isMissingNode() || previous.isNull())bv="未发布";
+            if(current.isMissingNode() || current.isNull())av=Messages.text("reportContent.message8");
+            if(previous.isMissingNode() || previous.isNull())bv=Messages.text("reportContent.message8");
             var delta=evidence.path("changes").path(metric.name());String change;
-            if(!comparable)change="数据不完整，暂不比较";
-            else if(delta.path("delta").isNull() || delta.path("delta").isMissingNode())change="暂无可判定数据";
+            if(!comparable)change=Messages.text("reportContent.message9");
+            else if(delta.path("delta").isNull() || delta.path("delta").isMissingNode())change=Messages.text("reportContent.message10");
             else {
-                change=metric.numerator==null?signed(delta.path("delta").decimalValue())+(metric==Metric.USAGE_MINUTES?" 分钟":"")
-                        :signed(delta.path("percentagePoints").decimalValue())+" 个百分点";
-                change+="；相对变化"+(delta.path("relativeChange").isNull()?"不可计算（前期为零）":signed(delta.path("relativeChange").decimalValue().multiply(BigDecimal.valueOf(100)))+"%");
+                change=metric.numerator==null?signed(delta.path("delta").decimalValue())+(metric==Metric.USAGE_MINUTES?Messages.text("reportContent.message11"):"")
+                        :signed(delta.path("percentagePoints").decimalValue())+Messages.text("reportContent.message12");
+                change+=Messages.text("reportContent.message13")+(delta.path("relativeChange").isNull()?Messages.text("reportContent.message14"):signed(delta.path("relativeChange").decimalValue().multiply(BigDecimal.valueOf(100)))+"%");
                 facts.add(new Fact("D0"+index,label+"："+change+"。"));
             }
             String fraction=fraction(current,metric),previousFraction=fraction(previous,metric);
             rows.add(new MetricRow(metric.name(),label,av,bv,fraction,previousFraction,change));
-            facts.add(new Fact("M0"+index,label+"：本期"+av+(fraction.isEmpty()?"":"（分子/分母 "+fraction+"）")+"，前期"+bv+(previousFraction.isEmpty()?"":"（分子/分母 "+previousFraction+"）")+"。"));
+            facts.add(new Fact("M0"+index,label+Messages.text("reportContent.message15")+av+(fraction.isEmpty()?"":Messages.text("reportContent.message16")+fraction+"）")+Messages.text("reportContent.message17")+bv+(previousFraction.isEmpty()?"":Messages.text("reportContent.message16")+previousFraction+"）")+"。"));
         }
         var suggestions=new ArrayList<String>();
         if(!comparable || "WARN".equals(a.path("quality").asString()) || "WARN".equals(b.path("quality").asString()))suggestions.add("CHECK_PUBLICATION");
@@ -50,8 +52,8 @@ public final class ReportContent {
         if(a.path("summary").path("noShowDenominator").asLong()>0)suggestions.add("CHECK_NOSHOW");
         if(a.path("summary").path("waitlistDenominator").asLong()>0)suggestions.add("CHECK_WAITLIST");
         suggestions.add("REVIEW_DATA_QUALITY");
-        var trends=List.of(new Trend("根预约数每日趋势","条",points(a,"rootReservationCount"),points(b,"rootReservationCount")),
-                new Trend("爽约率每日趋势","%",points(a,"noShowRate"),points(b,"noShowRate")));
+        var trends=List.of(new Trend(Messages.text("reportContent.message18"),Messages.text("reportContent.message19"),points(a,"rootReservationCount"),points(b,"rootReservationCount")),
+                new Trend(Messages.text("reportContent.message20"),"%",points(a,"noShowRate"),points(b,"noShowRate")));
         return new Document(evidence,List.copyOf(rows),List.copyOf(facts),trends,List.copyOf(suggestions));
     }
     public static Selection validate(JsonNode json,Document document) {
@@ -71,11 +73,11 @@ public final class ReportContent {
     private static IllegalArgumentException invalid(){return new IllegalArgumentException("Invalid report selection");}
     public static List<String> statements(Document d,List<String> ids){return ids.stream().map(id -> d.facts().stream().filter(f -> f.id().equals(id)).findFirst().orElseThrow()).map(f -> "["+f.id()+"] "+f.text()).toList();}
     public static List<String> suggestions(Selection s){return s.suggestions().stream().map(SUGGESTIONS::get).toList();}
-    public static String label(Metric m){return switch(m){case ROOT_RESERVATIONS->"根预约数";case CHECKIN_RATE->"签到率";case NO_SHOW_RATE->"爽约率";case USAGE_MINUTES->"系统记录使用分钟数";case WAITLIST_CONVERSION_RATE->"候补记录转化率";};}
-    private static String value(JsonNode value,Metric metric){if(value==null || value.isNull())return "暂无可判定数据";return number(value.decimalValue().multiply(metric.numerator==null?BigDecimal.ONE:BigDecimal.valueOf(100)))+(metric.numerator==null?(metric==Metric.USAGE_MINUTES?" 分钟":""):"%");}
+    public static String label(Metric m){return switch(m){case ROOT_RESERVATIONS->Messages.text("reportContent.message21");case CHECKIN_RATE->Messages.text("reportContent.message22");case NO_SHOW_RATE->Messages.text("reportContent.message23");case USAGE_MINUTES->Messages.text("reportContent.message24");case WAITLIST_CONVERSION_RATE->Messages.text("reportContent.message25");};}
+    private static String value(JsonNode value,Metric metric){if(value==null || value.isNull())return Messages.text("reportContent.message10");return number(value.decimalValue().multiply(metric.numerator==null?BigDecimal.ONE:BigDecimal.valueOf(100)))+(metric.numerator==null?(metric==Metric.USAGE_MINUTES?Messages.text("reportContent.message11"):""):"%");}
     private static String fraction(JsonNode value,Metric metric){return metric.numerator==null || value.isNull() || value.isMissingNode()?"":value.path(metric.numerator).asString()+" / "+value.path(metric.denominator).asString();}
     private static String signed(BigDecimal v){return (v.signum()>0?"+":"")+number(v);}
     private static String number(BigDecimal v){return v.setScale(2,RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();}
-    public static String coverage(String label,JsonNode p){return label+" "+p.path("dateFrom").asString()+" 至 "+p.path("dateTo").asString()+"，已发布 "+p.path("publishedDays").asInt()+" / 7 天"+(p.path("missingDates").isEmpty()?"。":"；缺失日期："+String.join("、",p.path("missingDates").valueStream().map(JsonNode::asString).toList())+"。");}
+    public static String coverage(String label,JsonNode p){return label+" "+p.path("dateFrom").asString()+Messages.text("reportContent.message26")+p.path("dateTo").asString()+Messages.text("reportContent.message27")+p.path("publishedDays").asInt()+Messages.text("reportContent.message28")+(p.path("missingDates").isEmpty()?"。":Messages.text("reportContent.message29")+String.join("、",p.path("missingDates").valueStream().map(JsonNode::asString).toList())+"。");}
     private static List<Point> points(JsonNode period,String key){return period.path("daily").valueStream().map(p -> {var value=p.path("metrics").get(key);return new Point(p.path("businessDate").asString(),value==null || value.isNull()?null:value.asDouble()*(key.endsWith("Rate")?100:1));}).toList();}
 }

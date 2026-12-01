@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, onMounted } from 'vue'
 import AppBadge from '@/components/common/AppBadge.vue'
 import AppPagination from '@/components/common/AppPagination.vue'
@@ -46,20 +47,20 @@ async function confirmReview() {
   if (!reviewTarget.value) return
   try {
     await adminSystemApi.reviewChangeRequest(reviewTarget.value.id, reviewAction.value, reviewNote.value || undefined)
-    toast.success(reviewAction.value === 'APPROVED' ? '已批准' : '已拒绝')
+    toast.success(reviewAction.value === 'APPROVED' ? t('admin.ChangeRequestsPage.message') : t('admin.ChangeRequestsPage.message2'))
     reviewModal.value = false
     fetchItems()
   } catch (e: any) {
-    toast.error(e?.message || '操作失败')
+    toast.error(e?.message || t('admin.ChangeRequestsPage.message3'))
   }
 }
 
-const FIELD_LABEL: Record<string, string> = { realName: '姓名', userNo: '学号/工号', department: '院系' }
+const FIELD_LABEL: Record<string, string> = { realName: t('admin.ChangeRequestsPage.realName'), userNo: t('admin.ChangeRequestsPage.userNo'), department: t('admin.ChangeRequestsPage.department') }
 </script>
 
 <template>
 
-    <AppEmptyState v-if="!loading && items.length === 0" title="暂无待审核申请" />
+    <AppEmptyState v-if="!loading && items.length === 0" :title="t('admin.ChangeRequestsPage.title')" />
 
     <div v-else class="space-y-3">
       <div v-for="(item, i) in items" :key="item.id"
@@ -70,7 +71,7 @@ const FIELD_LABEL: Record<string, string> = { realName: '姓名', userNo: '学�
           <div class="flex-1 min-w-0">
             <p class="font-semibold text-sm text-surface-900">{{ item.realName }} <span class="text-surface-500 font-normal text-xs">({{ item.userNo }})</span></p>
             <p class="text-xs text-surface-500 mt-1">
-              申请修改 <strong class="text-surface-700">{{ FIELD_LABEL[item.fieldName] || item.fieldName }}</strong>：
+              {{ t('admin.ChangeRequestsPage.p') }} <strong class="text-surface-700">{{ FIELD_LABEL[item.fieldName] || item.fieldName }}</strong>：
               <span class="line-through text-surface-400">{{ item.oldValue }}</span>
               →
               <span class="text-primary-700 font-semibold">{{ item.newValue }}</span>
@@ -81,8 +82,8 @@ const FIELD_LABEL: Record<string, string> = { realName: '姓名', userNo: '学�
         </div>
 
         <div v-if="item.status === 'PENDING'" class="flex gap-2 mt-3 pt-3 border-t border-surface-100">
-          <AppButton variant="success" size="sm" class="flex-1" @click="openReview(item, 'APPROVED')">批准</AppButton>
-          <AppButton variant="danger" size="sm" class="flex-1" @click="openReview(item, 'REJECTED')">拒绝</AppButton>
+          <AppButton variant="success" size="sm" class="flex-1" @click="openReview(item, 'APPROVED')">{{ t('admin.ChangeRequestsPage.AppButton') }}</AppButton>
+          <AppButton variant="danger" size="sm" class="flex-1" @click="openReview(item, 'REJECTED')">{{ t('admin.ChangeRequestsPage.AppButton2') }}</AppButton>
         </div>
       </div>
     </div>
@@ -91,22 +92,22 @@ const FIELD_LABEL: Record<string, string> = { realName: '姓名', userNo: '学�
       @update:page="p => { page = p; fetchItems() }" />
 
     <!-- 审核弹窗 -->
-    <AppModal :open="reviewModal" :title="reviewAction === 'APPROVED' ? '批准申请' : '拒绝申请'" @close="reviewModal = false">
+    <AppModal :open="reviewModal" :title="reviewAction === 'APPROVED' ? t('admin.ChangeRequestsPage.bind') : t('admin.ChangeRequestsPage.bind2')" @close="reviewModal = false">
       <div v-if="reviewTarget" class="space-y-3">
         <p class="text-sm text-surface-600">
-          {{ reviewAction === 'APPROVED' ? '确认批准' : '确认拒绝' }}
-          「{{ reviewTarget.realName }}」修改 {{ FIELD_LABEL[reviewTarget.fieldName] }} 为「{{ reviewTarget.newValue }}」？
+          {{ reviewAction === 'APPROVED' ? t('admin.ChangeRequestsPage.text') : t('admin.ChangeRequestsPage.text2') }}
+          「{{ reviewTarget.realName }}{{ t('admin.ChangeRequestsPage.p2') }} {{ FIELD_LABEL[reviewTarget.fieldName] }} {{ t('admin.ChangeRequestsPage.p3') }}{{ reviewTarget.newValue }}」？
         </p>
         <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1.5">审核备注（选填）</label>
+          <label class="block text-sm font-medium text-surface-700 mb-1.5">{{ t('admin.ChangeRequestsPage.label') }}</label>
           <textarea v-model="reviewNote" rows="2" class="input-field resize-none" />
         </div>
       </div>
       <template #footer>
         <div class="flex gap-3">
-          <AppButton variant="secondary" class="flex-1" @click="reviewModal = false">返回</AppButton>
+          <AppButton variant="secondary" class="flex-1" @click="reviewModal = false">{{ t('admin.ChangeRequestsPage.AppButton3') }}</AppButton>
           <AppButton :variant="reviewAction === 'APPROVED' ? 'success' : 'danger'" class="flex-1" @click="confirmReview">
-            {{ reviewAction === 'APPROVED' ? '确认批准' : '确认拒绝' }}
+            {{ reviewAction === 'APPROVED' ? t('admin.ChangeRequestsPage.text') : t('admin.ChangeRequestsPage.text2') }}
           </AppButton>
         </div>
       </template>

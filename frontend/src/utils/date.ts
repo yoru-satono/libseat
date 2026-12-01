@@ -1,8 +1,9 @@
+import { appLocale } from '@/i18n/locale'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import relativeTime from 'dayjs/plugin/relativeTime'
 
-dayjs.locale('zh-cn')
+dayjs.locale(appLocale.toLowerCase())
 dayjs.extend(relativeTime)
 
 export function formatDate(date: string): string {

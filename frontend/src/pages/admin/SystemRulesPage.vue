@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, onMounted, onBeforeUnmount, reactive, watch, computed } from 'vue'
 import AppCard from '@/components/common/AppCard.vue'
 import AppButton from '@/components/common/AppButton.vue'
@@ -25,7 +26,7 @@ const scope = ref('')
 const canWrite = computed(() => !loading.value && !saving.value && loadedScope.value === scope.value && !loadError.value)
 const inherited = ref(false)
 const libraries = ref<Library[]>([])
-onMounted(async () => { try { libraries.value = (await adminLibrariesApi.list()).data.data } catch (e: any) { toast.error(e?.message || '图书馆加载失败') } })
+onMounted(async () => { try { libraries.value = (await adminLibrariesApi.list()).data.data } catch (e: any) { toast.error(e?.message || t('admin.SystemRulesPage.message')) } })
 async function load() {
   const requestedScope = scope.value
   const sequence = ++loadSequence
@@ -51,18 +52,18 @@ async function load() {
     })
     loadedScope.value = requestedScope
   } catch (e: any) {
-    if (sequence === loadSequence) loadError.value = e?.message || '加载失败'
+    if (sequence === loadSequence) loadError.value = e?.message || t('admin.SystemRulesPage.message2')
   } finally {
     if (sequence === loadSequence) loading.value = false
   }
 }
 watch(scope, () => { void load() }, { immediate: true })
 async function resetOverride() {
-  if (!canWrite.value || !scope.value || !confirm('删除该馆独立规则，恢复使用全局规则？')) return
+  if (!canWrite.value || !scope.value || !confirm(t('admin.SystemRulesPage.message3'))) return
   const target = scope.value
   saving.value = true
-  try { await adminSystemApi.deleteLibraryRules(target); toast.success('已恢复全局规则'); await load() }
-  catch (e: any) { toast.error(e?.message || '操作失败') }
+  try { await adminSystemApi.deleteLibraryRules(target); toast.success(t('admin.SystemRulesPage.message4')); await load() }
+  catch (e: any) { toast.error(e?.message || t('admin.SystemRulesPage.message5')) }
   finally { saving.value = false }
 }
 
@@ -75,41 +76,41 @@ async function save() {
     if (target) await adminSystemApi.updateLibraryRules(target, payload)
     else await adminSystemApi.updateRules(payload)
     await load()
-    toast.success('规则已保存')
+    toast.success(t('admin.SystemRulesPage.message6'))
   } catch (e: any) {
-    toast.error(e?.message || '保存失败')
+    toast.error(e?.message || t('admin.SystemRulesPage.message7'))
   } finally {
     saving.value = false
   }
 }
 
 const fields = [
-  { key: 'openTimeStart', label: '开馆时间', type: 'time', unit: '' },
-  { key: 'openTimeEnd', label: '闭馆时间', type: 'time', unit: '' },
-  { key: 'advanceDaysMax', label: '最大提前预约天数', type: 'number', unit: '天' },
-  { key: 'singleMinMinutes', label: '单次最短时长', type: 'number', unit: '分钟' },
-  { key: 'singleMaxHours', label: '单次最长时长', type: 'number', unit: '小时' },
-  { key: 'dailyMaxHours', label: '每日最长累计时长', type: 'number', unit: '小时' },
-  { key: 'checkinEarlyMinutes', label: '签到可提前', type: 'number', unit: '分钟' },
-  { key: 'checkinLateMinutes', label: '签到可延迟', type: 'number', unit: '分钟' },
-  { key: 'noShowThreshold', label: '爽约阈值', type: 'number', unit: '次' },
-  { key: 'suspendDays', label: '爽约暂停天数', type: 'number', unit: '天' },
+  { key: 'openTimeStart', label: t('admin.SystemRulesPage.label'), type: 'time', unit: '' },
+  { key: 'openTimeEnd', label: t('admin.SystemRulesPage.label2'), type: 'time', unit: '' },
+  { key: 'advanceDaysMax', label: t('admin.SystemRulesPage.label3'), type: 'number', unit: t('admin.SystemRulesPage.unit') },
+  { key: 'singleMinMinutes', label: t('admin.SystemRulesPage.label4'), type: 'number', unit: t('admin.SystemRulesPage.unit2') },
+  { key: 'singleMaxHours', label: t('admin.SystemRulesPage.label5'), type: 'number', unit: t('admin.SystemRulesPage.unit3') },
+  { key: 'dailyMaxHours', label: t('admin.SystemRulesPage.label6'), type: 'number', unit: t('admin.SystemRulesPage.unit3') },
+  { key: 'checkinEarlyMinutes', label: t('admin.SystemRulesPage.label7'), type: 'number', unit: t('admin.SystemRulesPage.unit2') },
+  { key: 'checkinLateMinutes', label: t('admin.SystemRulesPage.label8'), type: 'number', unit: t('admin.SystemRulesPage.unit2') },
+  { key: 'noShowThreshold', label: t('admin.SystemRulesPage.label9'), type: 'number', unit: t('admin.SystemRulesPage.unit4') },
+  { key: 'suspendDays', label: t('admin.SystemRulesPage.label10'), type: 'number', unit: t('admin.SystemRulesPage.unit') },
 ] as const
 </script>
 
 <template>
 
-    <div class="mb-4 max-w-lg flex gap-3 items-center"><select v-model="scope" aria-label="规则范围" :disabled="saving" class="input-field"><option value="">全局默认规则</option><option v-for="lib in libraries" :key="lib.id" :value="lib.id">{{ lib.name }}</option></select><AppButton v-if="scope && !inherited" :disabled="!canWrite" variant="secondary" @click="resetOverride">恢复全局</AppButton></div>
-    <p v-if="loadedScope === scope && inherited" class="mb-3 text-sm text-surface-500">当前继承全局规则，保存后为该馆创建独立规则。</p>
+    <div class="mb-4 max-w-lg flex gap-3 items-center"><select v-model="scope" :aria-label="t('admin.SystemRulesPage.arialabel')" :disabled="saving" class="input-field"><option value="">{{ t('admin.SystemRulesPage.option') }}</option><option v-for="lib in libraries" :key="lib.id" :value="lib.id">{{ lib.name }}</option></select><AppButton v-if="scope && !inherited" :disabled="!canWrite" variant="secondary" @click="resetOverride">{{ t('admin.SystemRulesPage.AppButton') }}</AppButton></div>
+    <p v-if="loadedScope === scope && inherited" class="mb-3 text-sm text-surface-500">{{ t('admin.SystemRulesPage.p') }}</p>
     <!-- 骨架加载 -->
     <div v-if="loading" class="skeleton h-96 rounded-2xl max-w-lg" />
 
     <div v-else-if="loadError" role="alert" class="max-w-lg text-danger-600">
-      <p>{{ loadError }}</p><AppButton variant="secondary" @click="load">重试</AppButton>
+      <p>{{ loadError }}</p><AppButton variant="secondary" @click="load">{{ t('admin.SystemRulesPage.AppButton2') }}</AppButton>
     </div>
     <div v-else-if="loadedScope === scope" class="max-w-lg animate-fade-in-up">
       <AppCard padding="lg">
-        <h2 class="font-display text-lg font-semibold text-surface-900 mb-5">{{ scope ? '图书馆规则配置' : '全局规则配置' }}</h2>
+        <h2 class="font-display text-lg font-semibold text-surface-900 mb-5">{{ scope ? t('admin.SystemRulesPage.text') : t('admin.SystemRulesPage.text2') }}</h2>
 
         <div class="space-y-4">
           <div v-for="f in fields" :key="f.key" class="flex items-center gap-3">
@@ -130,7 +131,7 @@ const fields = [
       </AppCard>
 
       <div class="mt-4 flex justify-end">
-        <AppButton variant="primary" size="lg" :disabled="!canWrite" :loading="saving" @click="save">保存规则</AppButton>
+        <AppButton variant="primary" size="lg" :disabled="!canWrite" :loading="saving" @click="save">{{ t('admin.SystemRulesPage.AppButton3') }}</AppButton>
       </div>
     </div>
 </template>

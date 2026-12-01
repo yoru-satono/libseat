@@ -1,5 +1,7 @@
 package com.libseat.ai;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.exception.BusinessException;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -75,7 +77,7 @@ public class AiService {
     public void cancel(UUID owner, UUID id, UUID requestId) { requireEnabled(); conversations.cancel(owner, id, requestId); }
 
     private void requireEnabled() {
-        if (!enabled()) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "AI 助手尚未启用");
+        if (!enabled()) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.text("aiService.message"));
     }
 
     public SseEmitter stream(UUID owner, UUID id, String message) {
@@ -154,7 +156,8 @@ public class AiService {
                     outcome.set(error instanceof TimeoutException ? "timeout" : "failed");
                     if (!lease.isClosed()) {
                         try { send(emitter, "error", Map.of("code", "C0002", "message",
-                                error instanceof TimeoutException ? "回答超时，请重试" : "AI 服务暂时不可用，请稍后重试")); }
+                                error instanceof TimeoutException ? Messages.text("aiService.message2") : Messages.text("aiService.message3"),
+                                "reason", error instanceof TimeoutException ? "AI_RESPONSE_TIMEOUT" : "AI_GENERATION_FAILED")); }
                         catch (RuntimeException ignored) { /* disconnected client */ }
                     }
                     lease.cancel();
@@ -167,7 +170,8 @@ public class AiService {
                     }
                     if (answer.isEmpty()) {
                         outcome.set("failed");
-                        try { send(emitter, "error", Map.of("code", "C0002", "message", "AI 未返回回答，请重试")); }
+                        try { send(emitter, "error", Map.of("code", "C0002", "message", Messages.text("aiService.message4"),
+                                "reason", "AI_EMPTY_RESPONSE")); }
                         finally { lease.cancel(); }
                     } else if (lease.complete(answer.toString(), results, knowledge.get())) {
                         outcome.set("succeeded");

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthLayout from '@/layouts/AuthLayout.vue'
@@ -11,14 +12,14 @@ const message = ref('')
 
 onMounted(async () => {
   const token = route.query.token as string
-  if (!token) { state.value = 'error'; message.value = '缺少激活令牌'; return }
+  if (!token) { state.value = 'error'; message.value = t('auth.ActivatePage.message'); return }
   try {
     await authApi.activate(token)
     state.value = 'success'
     setTimeout(() => router.push('/login'), 2000)
   } catch (e: any) {
     state.value = 'error'
-    message.value = e?.message || '激活失败，链接可能已过期'
+    message.value = e?.message || t('auth.ActivatePage.message2')
   }
 })
 </script>
@@ -29,7 +30,7 @@ onMounted(async () => {
       <!-- 加载中 -->
       <div v-if="state === 'loading'" class="space-y-3">
         <div class="w-10 h-10 border-2 border-primary-200 border-t-primary-500 rounded-full animate-spin mx-auto" />
-        <p class="text-surface-500 text-sm">正在激活账号…</p>
+        <p class="text-surface-500 text-sm">{{ t('auth.ActivatePage.p') }}</p>
       </div>
 
       <!-- 成功 -->
@@ -39,8 +40,8 @@ onMounted(async () => {
             <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
           </svg>
         </div>
-        <p class="font-semibold text-surface-900 text-lg font-display">账号激活成功！</p>
-        <p class="text-sm text-surface-500 mt-1">即将跳转到登录页…</p>
+        <p class="font-semibold text-surface-900 text-lg font-display">{{ t('auth.ActivatePage.p2') }}</p>
+        <p class="text-sm text-surface-500 mt-1">{{ t('auth.ActivatePage.p3') }}</p>
       </div>
 
       <!-- 失败 -->
@@ -50,10 +51,10 @@ onMounted(async () => {
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
         </div>
-        <p class="font-semibold text-surface-900 text-lg font-display">激活失败</p>
+        <p class="font-semibold text-surface-900 text-lg font-display">{{ t('auth.ActivatePage.p4') }}</p>
         <p class="text-sm text-surface-500 mt-1">{{ message }}</p>
         <RouterLink to="/login" class="mt-5 inline-block">
-          <span class="px-5 py-2 text-sm font-medium bg-primary-600 text-white rounded-button hover:bg-primary-700 transition-colors">返回登录</span>
+          <span class="px-5 py-2 text-sm font-medium bg-primary-600 text-white rounded-button hover:bg-primary-700 transition-colors">{{ t('auth.ActivatePage.span') }}</span>
         </RouterLink>
       </div>
     </div>

@@ -1,5 +1,7 @@
 package com.libseat.ai.action;
 
+import com.libseat.common.Messages;
+
 import com.libseat.ai.AiQueryResult;
 import com.libseat.common.ErrorCode;
 import com.libseat.exception.BusinessException;
@@ -27,6 +29,6 @@ public record AiActionSelection(String type, UUID seatId, UUID reservationId, Lo
                             LocalTime.parse(row.path("endTime").asString()));
             }
         } catch (RuntimeException invalid) { /* uniformly reject untrusted or incomplete references */ }
-        throw new BusinessException(ErrorCode.PARAM_INVALID, "请先查询目标座位或本人预约，再从查询结果准备操作");
+        throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("aiActionSelection.message"));
     }
 }

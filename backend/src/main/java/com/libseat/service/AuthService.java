@@ -1,5 +1,7 @@
 package com.libseat.service;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.auth.*;
 import com.libseat.entity.*;
@@ -108,8 +110,8 @@ public class AuthService extends com.libseat.common.BusinessTime {
                 Notification notif = new Notification();
                 notif.setUser(user);
                 notif.setType(NotificationType.ACCOUNT_LOCKED);
-                notif.setTitle("账号已被锁定");
-                notif.setContent(String.format("您的账号因连续 %d 次密码错误已被锁定 %d 分钟，请稍后重试。",
+                notif.setTitle(Messages.text("authService.setTitle"));
+                notif.setContent(String.format(Messages.text("authService.setContent"),
                         MAX_FAILED_ATTEMPTS, LOCK_MINUTES));
                 notificationRepository.save(notif);
             }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 defineProps<{
   title?: string
   description?: string
@@ -32,7 +33,7 @@ defineProps<{
         </svg>
       </slot>
     </div>
-    <p class="text-surface-700 font-medium">{{ title || '暂无数据' }}</p>
+    <p class="text-surface-700 font-medium">{{ title || t('common.AppEmptyState.text') }}</p>
     <p v-if="description" class="text-sm text-surface-400 mt-1">{{ description }}</p>
     <div v-if="$slots.action" class="mt-4">
       <slot name="action" />

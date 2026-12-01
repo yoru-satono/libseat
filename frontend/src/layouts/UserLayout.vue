@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
@@ -47,14 +48,14 @@ async function logout() {
 }
 
 const navLinks = computed(() => [
-  { to: '/', label: '首页', icon: HomeIcon, solid: HomeSolid, name: 'home' },
-  { to: '/seats', label: '找座位', icon: BuildingLibraryIcon, solid: BuildingLibrarySolid, name: 'seats' },
+  { to: '/', label: t('layouts.UserLayout.label'), icon: HomeIcon, solid: HomeSolid, name: 'home' },
+  { to: '/seats', label: t('layouts.UserLayout.label2'), icon: BuildingLibraryIcon, solid: BuildingLibrarySolid, name: 'seats' },
   ...(auth.isAuthenticated
     ? [
-        { to: '/reservations', label: '我的预约', icon: CalendarDaysIcon, solid: CalendarDaysSolid, name: 'reservations' },
-        { to: '/waitlists', label: '等待队列', icon: ClockIcon, solid: ClockSolid, name: 'waitlists' },
-        { to: '/ai', label: 'AI 助手', icon: ChatBubbleLeftRightIcon, solid: ChatBubbleLeftRightSolid, name: 'ai-chat' },
-        { to: '/profile', label: '我的', icon: UserCircleIcon, solid: UserCircleSolid, name: 'profile' },
+        { to: '/reservations', label: t('layouts.UserLayout.label3'), icon: CalendarDaysIcon, solid: CalendarDaysSolid, name: 'reservations' },
+        { to: '/waitlists', label: t('layouts.UserLayout.label4'), icon: ClockIcon, solid: ClockSolid, name: 'waitlists' },
+        { to: '/ai', label: t('layouts.UserLayout.label5'), icon: ChatBubbleLeftRightIcon, solid: ChatBubbleLeftRightSolid, name: 'ai-chat' },
+        { to: '/profile', label: t('layouts.UserLayout.label6'), icon: UserCircleIcon, solid: UserCircleSolid, name: 'profile' },
       ]
     : []),
 ])
@@ -118,14 +119,14 @@ const activeIndex = computed(() => {
               <RouterLink
                 to="/admin"
                 class="px-3 py-1.5 text-sm font-medium bg-accent-500 text-white rounded-button hover:bg-accent-600 transition-all duration-200 shadow-sm"
-              >管理后台</RouterLink>
+              >{{ t('layouts.UserLayout.RouterLink') }}</RouterLink>
             </span>
 
             <!-- 退出登录 -->
             <button
               @click="logout"
               class="hidden lg:flex items-center gap-1 p-2 rounded-lg text-surface-400 hover:text-danger-500 hover:bg-danger-50 transition-all duration-200"
-              title="退出登录"
+              :title="t('layouts.UserLayout.title')"
             >
               <ArrowRightEndOnRectangleIcon class="w-5 h-5" />
             </button>
@@ -134,11 +135,11 @@ const activeIndex = computed(() => {
             <RouterLink
               to="/login"
               class="hidden lg:block px-4 py-1.5 text-sm font-medium text-primary-600 hover:text-primary-700 transition-colors"
-            >登录</RouterLink>
+            >{{ t('layouts.UserLayout.RouterLink2') }}</RouterLink>
             <RouterLink
               to="/register"
               class="hidden lg:block px-4 py-1.5 text-sm font-medium bg-primary-600 text-white rounded-button hover:bg-primary-700 transition-all duration-200 shadow-sm"
-            >注册</RouterLink>
+            >{{ t('layouts.UserLayout.RouterLink3') }}</RouterLink>
           </template>
         </div>
       </div>
@@ -171,7 +172,7 @@ const activeIndex = computed(() => {
           active-class="text-primary-600"
         >
           <UserCircleIcon class="w-5 h-5" />
-          <span>登录</span>
+          <span>{{ t('layouts.UserLayout.RouterLink2') }}</span>
         </RouterLink>
       </div>
     </nav>

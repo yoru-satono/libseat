@@ -1,5 +1,7 @@
 package com.libseat.ai.report;
 
+import com.libseat.common.Messages;
+
 import java.io.*;
 import java.awt.Color;
 import java.time.ZoneId;
@@ -16,58 +18,58 @@ import tools.jackson.databind.JsonNode;
 public class AiReportPdf {
     public byte[] render(AiReportView report) {
         if(!report.status().equals("READY") || !ReportContent.VERSION.equals(report.templateVersion()))
-            throw new com.libseat.exception.BusinessException(com.libseat.common.ErrorCode.PARAM_INVALID,"仅支持下载已完成的当前版本周报");
+            throw new com.libseat.exception.BusinessException(com.libseat.common.ErrorCode.PARAM_INVALID,Messages.text("aiReportPdf.message"));
         try(var doc=new PDDocument();var fontStream=getClass().getResourceAsStream("/fonts/LibSeatReportSC-Regular.ttf")) {
             if(fontStream==null)throw new IOException("Missing report font");
             var font=PDType0Font.load(doc,fontStream,true);var layout=new Layout(doc,font);
             var d=report.document();var e=d.evidence();
-            layout.title("LibSeat 运营周报");
+            layout.title(Messages.text("aiReportPdf.message2"));
             layout.text(e.path("current").path("dateFrom").asString()+" - "+e.path("current").path("dateTo").asString(),15,Color.DARK_GRAY);
             layout.text(scope(e.path("filter")),11,Color.DARK_GRAY);
-            layout.text("生成于 "+DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withZone(ZoneId.of("Asia/Shanghai")).format(report.completedAt())+"（上海时间）",9,Color.GRAY);
-            layout.heading("01  范围与发布状态");
-            layout.text(ReportContent.coverage("本期",e.path("current")));layout.text(ReportContent.coverage("前期",e.path("previous")));
-            if(!e.path("comparable").asBoolean())layout.text("数据不完整：仅展示已发布汇总，不计算差值或排名。",11,new Color(153,91,13));
-            layout.text("质量：本期 "+quality(e.path("current"))+" / 前期 "+quality(e.path("previous")));
+            layout.text(Messages.text("aiReportPdf.text")+DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss").withZone(ZoneId.of("Asia/Shanghai")).format(report.completedAt())+Messages.text("aiReportPdf.message3"),9,Color.GRAY);
+            layout.heading(Messages.text("aiReportPdf.message4"));
+            layout.text(ReportContent.coverage(Messages.text("aiReportPdf.message5"),e.path("current")));layout.text(ReportContent.coverage(Messages.text("aiReportPdf.message6"),e.path("previous")));
+            if(!e.path("comparable").asBoolean())layout.text(Messages.text("aiReportPdf.text2"),11,new Color(153,91,13));
+            layout.text(Messages.text("aiReportPdf.text3")+quality(e.path("current"))+Messages.text("aiReportPdf.message7")+quality(e.path("previous")));
             for(var line:report.summary())layout.text(line);
-            layout.heading("02  核心指标");
+            layout.heading(Messages.text("aiReportPdf.message8"));
             for(var row:d.metrics()){
-                layout.text(row.label()+"    本期 "+row.current()+"    前期 "+row.previous(),11,new Color(22,61,70));
-                if(!row.numeratorDenominator().isEmpty())layout.text("分子/分母：本期 "+row.numeratorDenominator()+"；前期 "+row.previousNumeratorDenominator(),9,Color.GRAY);
+                layout.text(row.label()+Messages.text("aiReportPdf.message9")+row.current()+Messages.text("aiReportPdf.message10")+row.previous(),11,new Color(22,61,70));
+                if(!row.numeratorDenominator().isEmpty())layout.text(Messages.text("aiReportPdf.text4")+row.numeratorDenominator()+Messages.text("aiReportPdf.message11")+row.previousNumeratorDenominator(),9,Color.GRAY);
             }
-            layout.heading("03  周期比较");
+            layout.heading(Messages.text("aiReportPdf.message12"));
             for(var row:d.metrics())layout.text(row.label()+"："+row.change());
             for(var trend:d.trends())layout.chart(trend);
-            layout.heading("04  主要变化");
-            if(report.highlights().isEmpty())layout.text(e.path("comparable").asBoolean()?"本轮未选取额外变化重点，完整差值见周期比较。":"两周数据未完整发布，暂停变化结论。");
+            layout.heading(Messages.text("aiReportPdf.message13"));
+            if(report.highlights().isEmpty())layout.text(e.path("comparable").asBoolean()?Messages.text("aiReportPdf.message14"):Messages.text("aiReportPdf.message15"));
             for(var line:report.highlights())layout.text(line);
-            layout.heading("05  待验证建议");for(var line:report.suggestions())layout.text(line);
-            layout.heading("06  数据来源与复核");
-            layout.text("本报告来自离线分析快照。比例按分子分母汇总；系统记录使用分钟数不是物理占座，候补转化不是通知点击率。");
-            layout.text("报告 "+report.id(),9,Color.GRAY);
-            layout.text("模型 "+report.provider()+" / "+report.model()+"；提示词 "+report.promptVersion()+"；模板 "+report.templateVersion(),9,Color.GRAY);
-            layout.text("输入/输出 Token："+report.inputTokens()+" / "+report.outputTokens()+"；用量"+(report.usageKnown()?"已知":"未知")+"；生成耗时 "+report.durationMs()+"ms",9,Color.GRAY);
+            layout.heading(Messages.text("aiReportPdf.message16"));for(var line:report.suggestions())layout.text(line);
+            layout.heading(Messages.text("aiReportPdf.message17"));
+            layout.text(Messages.text("aiReportPdf.text5"));
+            layout.text(Messages.text("aiReportPdf.text6")+report.id(),9,Color.GRAY);
+            layout.text(Messages.text("aiReportPdf.text7")+report.provider()+" / "+report.model()+Messages.text("aiReportPdf.message18")+report.promptVersion()+Messages.text("aiReportPdf.message19")+report.templateVersion(),9,Color.GRAY);
+            layout.text(Messages.text("aiReportPdf.text8")+report.inputTokens()+" / "+report.outputTokens()+Messages.text("aiReportPdf.message20")+(report.usageKnown()?Messages.text("aiReportPdf.message21"):Messages.text("aiReportPdf.message22"))+Messages.text("aiReportPdf.message23")+report.durationMs()+"ms",9,Color.GRAY);
             for(String period:List.of("current","previous")){
                 layout.ensure(95);
-                layout.text(period.equals("current")?"本期发布证据":"前期发布证据",12,new Color(22,61,70));
+                layout.text(period.equals("current")?Messages.text("aiReportPdf.message24"):Messages.text("aiReportPdf.message25"),12,new Color(22,61,70));
                 var p=e.path(period);
-                layout.text("统计截点："+nullable(p.path("asOfFrom"))+" 至 "+nullable(p.path("asOfTo")),9,Color.GRAY);
+                layout.text(Messages.text("aiReportPdf.text9")+nullable(p.path("asOfFrom"))+Messages.text("aiReportPdf.message26")+nullable(p.path("asOfTo")),9,Color.GRAY);
                 for(var batch:p.path("partitions")){
                     layout.ensure(44);
-                    layout.text(batch.path("businessDate").asString()+" | "+batch.path("quality").asString()+" | 截点 "+batch.path("asOf").asString()+" | 发布于 "+batch.path("generatedAt").asString(),8,Color.DARK_GRAY);
-                    layout.text("模型批次 "+batch.path("modelRunId").asString()+"；输入批次 "+batch.path("inputRunId").asString(),8,Color.GRAY);
+                    layout.text(batch.path("businessDate").asString()+" | "+batch.path("quality").asString()+Messages.text("aiReportPdf.message27")+batch.path("asOf").asString()+Messages.text("aiReportPdf.message28")+batch.path("generatedAt").asString(),8,Color.DARK_GRAY);
+                    layout.text(Messages.text("aiReportPdf.text10")+batch.path("modelRunId").asString()+Messages.text("aiReportPdf.message29")+batch.path("inputRunId").asString(),8,Color.GRAY);
                 }
             }
             layout.close();
             for(int i=0;i<doc.getNumberOfPages();i++)try(var stream=new PDPageContentStream(doc,doc.getPage(i),PDPageContentStream.AppendMode.APPEND,true)){
                 stream.beginText();stream.setFont(font,8);stream.setNonStrokingColor(Color.GRAY);stream.newLineAtOffset(46,27);stream.showText("LIBSEAT / WEEKLY    "+(i+1)+" / "+doc.getNumberOfPages());stream.endText();
             }
-            doc.getDocumentInformation().setTitle("LibSeat 运营周报");var bytes=new ByteArrayOutputStream();doc.save(bytes);return bytes.toByteArray();
+            doc.getDocumentInformation().setTitle(Messages.text("aiReportPdf.message2"));var bytes=new ByteArrayOutputStream();doc.save(bytes);return bytes.toByteArray();
         }catch(IOException failure){throw new IllegalStateException("PDF export unavailable",failure);}
     }
-    public static String scope(JsonNode filter){return filter.path("libraryName").asString()+ (filter.path("floor").isNull()?"":" · "+filter.path("floor").asString()+"楼")+(filter.path("area").isNull()?"":" · "+switch(filter.path("area").asString()){case "QUIET"->"安静区";case "DISCUSSION"->"讨论区";case "COMPUTER"->"电脑区";default->"";});}
-    private static String quality(JsonNode p){return p.path("quality").isNull()?"未发布":p.path("quality").asString();}
-    private static String nullable(JsonNode n){return n.isNull()?"暂无":n.asString();}
+    public static String scope(JsonNode filter){return filter.path("libraryName").asString()+ (filter.path("floor").isNull()?"":" · "+filter.path("floor").asString()+Messages.text("aiReportPdf.message30"))+(filter.path("area").isNull()?"":" · "+switch(filter.path("area").asString()){case "QUIET"->Messages.text("aiReportPdf.message31");case "DISCUSSION"->Messages.text("aiReportPdf.message32");case "COMPUTER"->Messages.text("aiReportPdf.message33");default->"";});}
+    private static String quality(JsonNode p){return p.path("quality").isNull()?Messages.text("aiReportPdf.message34"):p.path("quality").asString();}
+    private static String nullable(JsonNode n){return n.isNull()?Messages.text("aiReportPdf.message35"):n.asString();}
     private static final class Layout implements AutoCloseable {
         final PDDocument doc;final PDType0Font font;PDPageContentStream stream;float y;
         final float width=503;final Color ink=new Color(27,48,55);
@@ -103,8 +105,8 @@ public class AiReportPdf {
                 if(connected)stream.stroke();
             }
             stream.setLineDashPattern(new float[]{},0);
-            for(int i=0;i<7;i++)label("周"+"一二三四五六日".charAt(i),left+i*chartWidth/6-8,bottom-16,8,Color.GRAY);
-            label("实线：本期 / 虚线：前期；缺失或空分母处断线",left,bottom-35,8,Color.GRAY);y=bottom-50;
+            for(int i=0;i<7;i++)label(Messages.text("aiReportPdf.message36")+Messages.text("aiReportPdf.message37").charAt(i),left+i*chartWidth/6-8,bottom-16,8,Color.GRAY);
+            label(Messages.text("aiReportPdf.message38"),left,bottom-35,8,Color.GRAY);y=bottom-50;
         }
         void label(String text,float x,float yy,float size,Color color)throws IOException{stream.beginText();stream.setFont(font,size);stream.setNonStrokingColor(color);stream.newLineAtOffset(x,yy);stream.showText(text);stream.endText();}
         @Override public void close()throws IOException{stream.close();}

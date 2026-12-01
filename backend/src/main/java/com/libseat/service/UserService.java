@@ -89,7 +89,7 @@ public class UserService extends com.libseat.common.BusinessTime {
 
         String fieldName = req.getFieldName();
         if (!fieldName.equals("userNo") && !fieldName.equals("realName") && !fieldName.equals("department")) {
-            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "不支持修改该字段：" + fieldName);
+            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.text("userService.message") + fieldName);
         }
         if (changeRequestRepository.existsByUserIdAndFieldNameAndStatus(
                 userId, fieldName, ChangeRequestStatus.PENDING)) {
@@ -125,7 +125,7 @@ public class UserService extends com.libseat.common.BusinessTime {
 
     static void validateFieldValue(String field, String value) {
         int max = switch (field) { case "userNo" -> 20; case "realName" -> 50; case "department" -> 100; default -> 0; };
-        if (value == null || value.isBlank() || value.length() > max) throw new BusinessException(ErrorCode.PARAM_INVALID, "字段长度或内容不合法");
+        if (value == null || value.isBlank() || value.length() > max) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("userService.message2"));
     }
 
     private String generateSecureToken() {

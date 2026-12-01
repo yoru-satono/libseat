@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/vue/24/outline'
 
@@ -33,13 +34,13 @@ function jump(val: string | number) {
 <template>
   <div class="flex items-center justify-between mt-4 gap-2">
     <div class="flex items-center gap-2 text-sm text-surface-500">
-      <span>共 <span class="font-medium text-surface-700">{{ total }}</span> 条</span>
+      <span>{{ t('common.AppPagination.span') }} <span class="font-medium text-surface-700">{{ total }}</span> {{ t('common.AppPagination.span2') }}</span>
       <button
         v-if="totalPages > 7"
         class="text-primary-600 hover:text-primary-700 text-xs underline underline-offset-2"
         @click="showJump = !showJump"
       >
-        跳转
+        {{ t('common.AppPagination.button') }}
       </button>
       <form v-if="showJump" @submit.prevent="jump(($el as HTMLFormElement).pageno.value)" class="flex items-center gap-1">
         <input
@@ -48,7 +49,7 @@ function jump(val: string | number) {
           :min="1"
           :max="totalPages"
           class="w-14 input-field py-1 px-2 text-xs"
-          placeholder="页"
+          :placeholder="t('common.AppPagination.placeholder')"
         />
       </form>
     </div>

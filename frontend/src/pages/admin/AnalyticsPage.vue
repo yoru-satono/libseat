@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { appLocale } from '@/i18n/locale'
+import { t } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import { analyticsApi, type AnalyticsDashboard, type AnalyticsFilters, type Metrics } from '@/api/admin/analytics'
 
@@ -12,21 +14,21 @@ const filters = ref<AnalyticsFilters>({ libraries: [], locations: [] })
 const data = ref<AnalyticsDashboard | null>(null), loading = ref(false), error = ref('')
 const applied = ref('')
 let queryVersion = 0
-const areaNames: Record<string, string> = { QUIET: '安静区', DISCUSSION: '讨论区', COMPUTER: '电脑区' }
+const areaNames: Record<string, string> = { QUIET: t('admin.AnalyticsPage.QUIET'), DISCUSSION: t('admin.AnalyticsPage.DISCUSSION'), COMPUTER: t('admin.AnalyticsPage.COMPUTER') }
 function phaseName(value: string | null) {
-  return value ? ({ extract: '数据采集', reconcile: '数据核对', model: '指标计算', finish: '结果确认', recovery: '恢复检查' } as Record<string, string>)[value] ?? '任务处理' : '—'
+  return value ? ({ extract: t('admin.AnalyticsPage.extract'), reconcile: t('admin.AnalyticsPage.reconcile'), model: t('admin.AnalyticsPage.model'), finish: t('admin.AnalyticsPage.finish'), recovery: t('admin.AnalyticsPage.recovery') } as Record<string, string>)[value] ?? t('admin.AnalyticsPage.message') : '—'
 }
 function runRange(run: AnalyticsDashboard['recentRuns'][number]) {
-  if (run.mode === 'all') return '全部业务日期'
-  if (run.mode === 'daily') return `${run.dateFrom ?? '—'} 及相关历史日期`
+  if (run.mode === 'all') return t('admin.AnalyticsPage.message2')
+  if (run.mode === 'daily') return t('admin.AnalyticsPage.message3', { value1: run.dateFrom ?? '—' })
   return `${run.dateFrom ?? '—'} — ${run.dateTo ?? '—'}`
 }
 const metricChoices = [
-  { key: 'rootReservationCount', label: '根预约数', unit: '次', rate: false },
-  { key: 'checkinRate', label: '签到率', unit: '%', rate: true },
-  { key: 'noShowRate', label: '爽约率', unit: '%', rate: true },
-  { key: 'usageMinutes', label: '记录使用时长', unit: '分钟', rate: false },
-  { key: 'waitlistConversionRate', label: '候补转化率', unit: '%', rate: true },
+  { key: 'rootReservationCount', label: t('admin.AnalyticsPage.label'), unit: t('admin.AnalyticsPage.unit'), rate: false },
+  { key: 'checkinRate', label: t('admin.AnalyticsPage.label2'), unit: '%', rate: true },
+  { key: 'noShowRate', label: t('admin.AnalyticsPage.label3'), unit: '%', rate: true },
+  { key: 'usageMinutes', label: t('admin.AnalyticsPage.label4'), unit: t('admin.AnalyticsPage.unit2'), rate: false },
+  { key: 'waitlistConversionRate', label: t('admin.AnalyticsPage.label5'), unit: '%', rate: true },
 ] as const
 type MetricKey = typeof metricChoices[number]['key']
 const selected = ref<MetricKey>('rootReservationCount')
@@ -38,7 +40,7 @@ const latest = computed(() => data.value?.recentRuns[0])
 const updated = computed(() => data.value?.partitions.map(p => p.generatedAt).sort().at(-1))
 const cutoff = computed(() => {
   const dates = data.value?.partitions.map(p => p.asOf).sort() ?? []
-  return dates.length ? `${time(dates[0])}${dates[0] === dates.at(-1) ? '' : ' 至 ' + time(dates.at(-1))}` : '尚无发布'
+  return dates.length ? `${time(dates[0])}${dates[0] === dates.at(-1) ? '' : t('admin.AnalyticsPage.message4') + time(dates.at(-1))}` : t('admin.AnalyticsPage.message5')
 })
 const maxHeat = computed(() => Math.max(1, ...(data.value?.hours.map(h => h.usageSeconds ?? 0) ?? [])))
 const maxTrend = computed(() => Math.max(1, ...(data.value?.daily.map(d => d[selected.value] ?? 0) ?? [])))
@@ -49,33 +51,33 @@ const chart = computed(() => data.value?.daily.map((d, i, all) => ({
   width: Math.max(1, Math.min(26, 650 / all.length)),
 })) ?? [])
 function time(value?: string) {
-  return value ? new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '—'
+  return value ? new Intl.DateTimeFormat(appLocale, { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '—'
 }
 function format(value: number | null | undefined, rate = false, minutes = false) {
-  return value == null ? '—' : (rate ? value * 100 : value).toLocaleString('zh-CN', { minimumFractionDigits: minutes ? 2 : 0, maximumFractionDigits: 2 })
+  return value == null ? '—' : (rate ? value * 100 : value).toLocaleString(appLocale, { minimumFractionDigits: minutes ? 2 : 0, maximumFractionDigits: 2 })
 }
 function note(key: MetricKey, m: Metrics) {
-  if (key === 'checkinRate') return `${m.checkinNumerator} / ${m.checkinDenominator} 已判定预约`
-  if (key === 'noShowRate') return `${m.noShowNumerator} / ${m.noShowDenominator} 已判定预约`
-  if (key === 'waitlistConversionRate') return `${m.waitlistNumerator} / ${m.waitlistDenominator} 终态候补`
-  if (key === 'usageMinutes') return `${m.usageSeconds.toLocaleString()} 秒 · 同链合并`
-  return `含 ${m.cancelledRootCount} 次取消 · 续约不重复计次`
+  if (key === 'checkinRate') return t('admin.AnalyticsPage.message6', { value1: m.checkinNumerator, value2: m.checkinDenominator })
+  if (key === 'noShowRate') return t('admin.AnalyticsPage.message6', { value1: m.noShowNumerator, value2: m.noShowDenominator })
+  if (key === 'waitlistConversionRate') return t('admin.AnalyticsPage.message7', { value1: m.waitlistNumerator, value2: m.waitlistDenominator })
+  if (key === 'usageMinutes') return t('admin.AnalyticsPage.message8', { value1: m.usageSeconds.toLocaleString() })
+  return t('admin.AnalyticsPage.message9', { value1: m.cancelledRootCount })
 }
 async function load() {
   if (dateFrom.value > dateTo.value || !dateFrom.value || !dateTo.value || (Date.parse(dateTo.value) - Date.parse(dateFrom.value)) / 86400000 >= 366) {
-    error.value = '请选择 1–366 天的有效日期范围'; return
+    error.value = t('admin.AnalyticsPage.message10'); return
   }
   loading.value = true; error.value = ''
   const version = ++queryVersion
   const query = { dateFrom: dateFrom.value, dateTo: dateTo.value,
     libraryId: libraryId.value || undefined, floor: floor.value ? Number(floor.value) : undefined, area: area.value || undefined }
-  const label = `${query.dateFrom} — ${query.dateTo} · ${filters.value.libraries.find(l => l.id === query.libraryId)?.name ?? '全部图书馆'}${query.floor != null ? ' · ' + query.floor + ' 楼' : ''}${query.area ? ' · ' + areaNames[query.area] : ''}`
+  const label = `${query.dateFrom} — ${query.dateTo} · ${filters.value.libraries.find(l => l.id === query.libraryId)?.name ?? t('admin.AnalyticsPage.message11')}${query.floor != null ? ' · ' + query.floor + t('admin.AnalyticsPage.message12') : ''}${query.area ? ' · ' + areaNames[query.area] : ''}`
   try {
     const response = await analyticsApi.dashboard(query)
     if (version !== queryVersion) return
     data.value = response.data.data
     applied.value = label
-  } catch (e) { if (version === queryVersion) error.value = e instanceof Error ? e.message : '分析服务暂时不可用' }
+  } catch (e) { if (version === queryVersion) error.value = e instanceof Error ? e.message : t('admin.AnalyticsPage.message13') }
   finally { if (version === queryVersion) loading.value = false }
 }
 onMounted(async () => {
@@ -87,58 +89,58 @@ onMounted(async () => {
 <template>
   <main class="analytics-page" :aria-busy="loading">
     <header class="flex flex-wrap items-end justify-between gap-3 mb-6">
-      <div><p class="text-xs tracking-widest text-accent-600 font-semibold mb-1">LIBSEAT / 运营日报</p><h1 class="page-heading">运营分析</h1><p class="text-sm text-surface-500 mt-2">预约、签到使用与候补转化 · 上海时间</p></div>
-      <span class="status-label" :class="data?.quality === 'WARN' ? 'warn' : ''">{{ data?.quality === 'WARN' ? '已发布 · 存在质量告警' : data?.quality === 'PASS' ? '已发布 · 质量通过' : '等待数据发布' }}</span>
+      <div><p class="text-xs tracking-widest text-accent-600 font-semibold mb-1">{{ t('admin.AnalyticsPage.p') }}</p><h1 class="page-heading">{{ t('admin.AnalyticsPage.h1') }}</h1><p class="text-sm text-surface-500 mt-2">{{ t('admin.AnalyticsPage.p2') }}</p></div>
+      <span class="status-label" :class="data?.quality === 'WARN' ? 'warn' : ''">{{ data?.quality === 'WARN' ? t('admin.AnalyticsPage.text') : data?.quality === 'PASS' ? t('admin.AnalyticsPage.text2') : t('admin.AnalyticsPage.text3') }}</span>
     </header>
     <form class="filter-bar" @submit.prevent="load">
-      <label>开始日期<input v-model="dateFrom" type="date" required aria-label="开始日期"></label>
-      <label>结束日期<input v-model="dateTo" type="date" required aria-label="结束日期"></label>
-      <label>图书馆<select v-model="libraryId" @change="floor = ''; area = ''"><option value="">全部图书馆</option><option v-for="l in filters.libraries" :key="l.id" :value="l.id">{{ l.name }}</option></select></label>
-      <label>楼层<select v-model="floor" @change="area = ''"><option value="">全部楼层</option><option v-for="f in floors" :key="f" :value="String(f)">{{ f }} 楼</option></select></label>
-      <label>区域<select v-model="area"><option value="">全部区域</option><option v-for="a in areas" :key="a" :value="a">{{ areaNames[a] ?? a }}</option></select></label>
-      <button class="query-button" type="submit" :disabled="loading">{{ loading ? '查询中…' : '查询日报' }}</button>
+      <label>{{ t('admin.AnalyticsPage.label6') }}<input v-model="dateFrom" type="date" required :aria-label="t('admin.AnalyticsPage.label6')"></label>
+      <label>{{ t('admin.AnalyticsPage.label7') }}<input v-model="dateTo" type="date" required :aria-label="t('admin.AnalyticsPage.label7')"></label>
+      <label>{{ t('admin.AnalyticsPage.label8') }}<select v-model="libraryId" @change="floor = ''; area = ''"><option value="">{{ t('admin.AnalyticsPage.message11') }}</option><option v-for="l in filters.libraries" :key="l.id" :value="l.id">{{ l.name }}</option></select></label>
+      <label>{{ t('admin.AnalyticsPage.label9') }}<select v-model="floor" @change="area = ''"><option value="">{{ t('admin.AnalyticsPage.option') }}</option><option v-for="f in floors" :key="f" :value="String(f)">{{ f }} {{ t('admin.AnalyticsPage.option2') }}</option></select></label>
+      <label>{{ t('admin.AnalyticsPage.label10') }}<select v-model="area"><option value="">{{ t('admin.AnalyticsPage.option3') }}</option><option v-for="a in areas" :key="a" :value="a">{{ areaNames[a] ?? a }}</option></select></label>
+      <button class="query-button" type="submit" :disabled="loading">{{ loading ? t('admin.AnalyticsPage.text4') : t('admin.AnalyticsPage.text5') }}</button>
     </form>
-    <p v-if="error" role="alert" class="notice error">{{ error }}<span v-if="data">；下方保留上次查询结果。</span></p>
-    <p v-if="latest?.status === 'FAILED' || latest?.status === 'ABORTED'" class="notice warn" role="status">最近任务未成功结束（{{ phaseName(latest.errorPhase) }}）；下方显示已发布结果，不代表本次任务成功。</p>
-    <p v-else-if="latest?.status === 'RUNNING'" class="notice" role="status">数据任务正在运行，下方显示已发布结果。</p>
+    <p v-if="error" role="alert" class="notice error">{{ error }}<span v-if="data">{{ t('admin.AnalyticsPage.span') }}</span></p>
+    <p v-if="latest?.status === 'FAILED' || latest?.status === 'ABORTED'" class="notice warn" role="status">{{ t('admin.AnalyticsPage.p3') }}{{ phaseName(latest.errorPhase) }}{{ t('admin.AnalyticsPage.p4') }}</p>
+    <p v-else-if="latest?.status === 'RUNNING'" class="notice" role="status">{{ t('admin.AnalyticsPage.p5') }}</p>
     <template v-if="data">
-      <div class="publication-line"><span>{{ applied }}</span><span>最近发布 {{ time(updated) }}</span></div>
-      <p v-if="data.coverage !== 'COMPLETE'" class="notice warn">{{ data.coverage === 'NONE' ? '所选日期尚未发布。' : `部分日期未发布：${data.missingDates.join('、')}。` }} 未发布日期以“—”显示，不计为零；汇总仅包含已发布日期。</p>
-      <section class="metric-strip" aria-label="核心指标">
+      <div class="publication-line"><span>{{ applied }}</span><span>{{ t('admin.AnalyticsPage.span2') }} {{ time(updated) }}</span></div>
+      <p v-if="data.coverage !== 'COMPLETE'" class="notice warn">{{ data.coverage === 'NONE' ? t('admin.AnalyticsPage.text6') : t('admin.AnalyticsPage.text7', { value1: data.missingDates.join('、') }) }} {{ t('admin.AnalyticsPage.p6') }}</p>
+      <section class="metric-strip" :aria-label="t('admin.AnalyticsPage.arialabel')">
         <article v-for="m in metricChoices" :key="m.key" class="metric-item">
           <h2>{{ m.label }}</h2><p class="metric-value" :class="{ 'long-value': format(data.summary?.[m.key], m.rate, m.key === 'usageMinutes').length > 9 }">{{ format(data.summary?.[m.key], m.rate, m.key === 'usageMinutes') }}<span v-if="data.summary?.[m.key] != null">{{ m.unit }}</span></p>
-          <p class="metric-note">{{ data.summary ? note(m.key, data.summary) : '等待数据发布' }}</p>
-          <p v-if="m.rate && data.summary?.[m.key] == null" class="metric-note">暂无可判定数据</p>
+          <p class="metric-note">{{ data.summary ? note(m.key, data.summary) : t('admin.AnalyticsPage.text3') }}</p>
+          <p v-if="m.rate && data.summary?.[m.key] == null" class="metric-note">{{ t('admin.AnalyticsPage.p7') }}</p>
         </article>
       </section>
-      <p v-if="data.summary" class="text-xs text-surface-500 mb-6">未判定预约 {{ data.summary.activeRootCount }} 次 · 未结案候补 {{ data.summary.pendingWaitlistCount }} 条。记录使用时长来自系统签到与签退记录。</p>
-      <section class="analysis-panel mb-6" aria-label="日趋势">
-        <div class="panel-heading"><div><h2>每日变化</h2><p>{{ choice.label }} · {{ choice.unit }}</p></div><label class="sr-only" for="trend-metric">趋势指标</label><select id="trend-metric" v-model="selected"><option v-for="m in metricChoices" :key="m.key" :value="m.key">{{ m.label }}</option></select></div>
-        <svg viewBox="0 0 1000 220" role="img" :aria-label="choice.label + '每日趋势'" class="trend-chart">
+      <p v-if="data.summary" class="text-xs text-surface-500 mb-6">{{ t('admin.AnalyticsPage.p8') }} {{ data.summary.activeRootCount }} {{ t('admin.AnalyticsPage.p9') }} {{ data.summary.pendingWaitlistCount }} {{ t('admin.AnalyticsPage.p10') }}</p>
+      <section class="analysis-panel mb-6" :aria-label="t('admin.AnalyticsPage.arialabel2')">
+        <div class="panel-heading"><div><h2>{{ t('admin.AnalyticsPage.h2') }}</h2><p>{{ choice.label }} · {{ choice.unit }}</p></div><label class="sr-only" for="trend-metric">{{ t('admin.AnalyticsPage.label11') }}</label><select id="trend-metric" v-model="selected"><option v-for="m in metricChoices" :key="m.key" :value="m.key">{{ m.label }}</option></select></div>
+        <svg viewBox="0 0 1000 220" role="img" :aria-label="choice.label + t('admin.AnalyticsPage.bind')" class="trend-chart">
           <line x1="45" y1="170" x2="955" y2="170" stroke="currentColor" opacity="0.15" />
           <line x1="45" y1="25" x2="955" y2="25" stroke="currentColor" opacity="0.07" />
           <text x="0" y="30">{{ format(maxTrend, choice.rate) }}</text><text x="25" y="175">0</text>
           <template v-for="point in chart" :key="point.day"><rect v-if="point.value != null" :x="point.x - point.width / 2" :y="point.y" :width="point.width" :height="Math.max(2, 170 - point.y)" rx="2" class="trend-bar"><title>{{ point.day }}：{{ format(point.value, choice.rate) }}{{ choice.unit }}</title></rect><text v-else :x="point.x" y="165" text-anchor="middle">—</text></template>
           <text x="45" y="205">{{ data.daily[0]?.businessDate }}</text><text x="955" y="205" text-anchor="end">{{ data.daily.at(-1)?.businessDate }}</text>
         </svg>
-        <details class="trend-details"><summary>查看趋势数据表</summary><table><thead><tr><th>业务日期</th><th>{{ choice.label }}</th></tr></thead><tbody><tr v-for="d in data.daily" :key="d.businessDate"><td>{{ d.businessDate }}</td><td>{{ format(d[selected], choice.rate) }}</td></tr></tbody></table></details>
+        <details class="trend-details"><summary>{{ t('admin.AnalyticsPage.summary') }}</summary><table><thead><tr><th>{{ t('admin.AnalyticsPage.th') }}</th><th>{{ choice.label }}</th></tr></thead><tbody><tr v-for="d in data.daily" :key="d.businessDate"><td>{{ d.businessDate }}</td><td>{{ format(d[selected], choice.rate) }}</td></tr></tbody></table></details>
       </section>
-      <section class="analysis-panel mb-6" aria-label="小时使用热力图">
-        <div class="panel-heading"><div><h2>小时使用分布</h2><p>颜色表示系统记录使用分钟数，不表示占座率</p></div><span class="heat-legend">少 <i /> 多</span></div>
-        <div class="heat-scroll" tabindex="0" aria-label="小时使用分钟数，可横向滚动">
+      <section class="analysis-panel mb-6" :aria-label="t('admin.AnalyticsPage.arialabel4')">
+        <div class="panel-heading"><div><h2>{{ t('admin.AnalyticsPage.h22') }}</h2><p>{{ t('admin.AnalyticsPage.p11') }}</p></div><span class="heat-legend">{{ t('admin.AnalyticsPage.span3') }} <i /> {{ t('admin.AnalyticsPage.span4') }}</span></div>
+        <div class="heat-scroll" tabindex="0" :aria-label="t('admin.AnalyticsPage.arialabel3')">
           <div class="heat-grid"><span /><span v-for="h in 24" :key="'head' + h" class="heat-heading">{{ String(h - 1).padStart(2, '0') }}</span>
-            <template v-for="d in data.daily" :key="d.businessDate"><span class="heat-date">{{ d.businessDate }}</span><button v-for="cell in data.hours.filter(c => c.businessDate === d.businessDate)" :key="cell.hour" type="button" class="heat-cell" :class="{ missing: cell.usageSeconds == null }" :style="cell.usageSeconds ? { backgroundColor: `color-mix(in srgb, var(--color-accent-500) ${15 + cell.usageSeconds / maxHeat * 85}%, var(--color-surface-100))` } : {}" :title="`${d.businessDate} ${cell.hour}:00：${cell.usageSeconds == null ? '未发布' : format(cell.usageSeconds / 60) + ' 分钟'}`" :aria-label="`${d.businessDate} ${cell.hour}:00 ${cell.usageSeconds == null ? '未发布' : format(cell.usageSeconds / 60) + ' 分钟'}`">{{ cell.usageSeconds == null ? '—' : '' }}</button></template>
+            <template v-for="d in data.daily" :key="d.businessDate"><span class="heat-date">{{ d.businessDate }}</span><button v-for="cell in data.hours.filter(c => c.businessDate === d.businessDate)" :key="cell.hour" type="button" class="heat-cell" :class="{ missing: cell.usageSeconds == null }" :style="cell.usageSeconds ? { backgroundColor: `color-mix(in srgb, var(--color-accent-500) ${15 + cell.usageSeconds / maxHeat * 85}%, var(--color-surface-100))` } : {}" :title="`${d.businessDate} ${cell.hour}:00：${cell.usageSeconds == null ? t('admin.AnalyticsPage.bind2') : format(cell.usageSeconds / 60) + t('admin.AnalyticsPage.bind3')}`" :aria-label="`${d.businessDate} ${cell.hour}:00 ${cell.usageSeconds == null ? t('admin.AnalyticsPage.bind2') : format(cell.usageSeconds / 60) + t('admin.AnalyticsPage.bind3')}`">{{ cell.usageSeconds == null ? '—' : '' }}</button></template>
           </div>
         </div>
       </section>
-      <section class="analysis-panel"><div class="panel-heading"><div><h2>发布与运行记录</h2><p>各日期保留自己的输入批次与截点；截点仅裁剪用时，不还原过去状态。</p></div></div>
-        <p class="text-xs text-surface-600 mb-4">所选日期统计截点：{{ cutoff }}</p>
-        <div class="records-scroll"><table><thead><tr><th>任务开始</th><th>方式</th><th>业务日期</th><th>状态</th><th>最近失败阶段</th></tr></thead><tbody><tr v-for="r in data.recentRuns" :key="r.workflowId"><td>{{ time(r.startedAt) }}</td><td>{{ ({ daily: '日报', range: '日期补算', all: '全量' } as Record<string, string>)[r.mode] ?? r.mode }}</td><td>{{ runRange(r) }}</td><td>{{ ({ SUCCEEDED: '成功', FAILED: '失败', RUNNING: '运行中', ABORTED: '已中止' } as Record<string, string>)[r.status] ?? r.status }}</td><td>{{ phaseName(r.errorPhase) }}</td></tr><tr v-if="!data.recentRuns.length"><td colspan="5">尚无编排任务记录</td></tr></tbody></table></div>
-        <details class="trend-details"><summary>查看逐日发布信息</summary><div class="records-scroll"><table><thead><tr><th>日期</th><th>质量</th><th>截点</th><th>建模批次</th></tr></thead><tbody><tr v-for="p in data.partitions" :key="p.businessDate"><td>{{ p.businessDate }}</td><td>{{ p.quality }}</td><td>{{ time(p.asOf) }}</td><td class="font-mono text-xs">{{ p.modelRunId }}</td></tr></tbody></table></div></details>
+      <section class="analysis-panel"><div class="panel-heading"><div><h2>{{ t('admin.AnalyticsPage.h23') }}</h2><p>{{ t('admin.AnalyticsPage.p12') }}</p></div></div>
+        <p class="text-xs text-surface-600 mb-4">{{ t('admin.AnalyticsPage.p13') }}{{ cutoff }}</p>
+        <div class="records-scroll"><table><thead><tr><th>{{ t('admin.AnalyticsPage.th2') }}</th><th>{{ t('admin.AnalyticsPage.th3') }}</th><th>{{ t('admin.AnalyticsPage.th') }}</th><th>{{ t('admin.AnalyticsPage.th4') }}</th><th>{{ t('admin.AnalyticsPage.th5') }}</th></tr></thead><tbody><tr v-for="r in data.recentRuns" :key="r.workflowId"><td>{{ time(r.startedAt) }}</td><td>{{ ({ daily: t('admin.AnalyticsPage.daily'), range: t('admin.AnalyticsPage.range'), all: t('admin.AnalyticsPage.all') } as Record<string, string>)[r.mode] ?? r.mode }}</td><td>{{ runRange(r) }}</td><td>{{ ({ SUCCEEDED: t('admin.AnalyticsPage.SUCCEEDED'), FAILED: t('admin.AnalyticsPage.FAILED'), RUNNING: t('admin.AnalyticsPage.RUNNING'), ABORTED: t('admin.AnalyticsPage.ABORTED') } as Record<string, string>)[r.status] ?? r.status }}</td><td>{{ phaseName(r.errorPhase) }}</td></tr><tr v-if="!data.recentRuns.length"><td colspan="5">{{ t('admin.AnalyticsPage.td') }}</td></tr></tbody></table></div>
+        <details class="trend-details"><summary>{{ t('admin.AnalyticsPage.summary2') }}</summary><div class="records-scroll"><table><thead><tr><th>{{ t('admin.AnalyticsPage.th6') }}</th><th>{{ t('admin.AnalyticsPage.th7') }}</th><th>{{ t('admin.AnalyticsPage.th8') }}</th><th>{{ t('admin.AnalyticsPage.th9') }}</th></tr></thead><tbody><tr v-for="p in data.partitions" :key="p.businessDate"><td>{{ p.businessDate }}</td><td>{{ p.quality }}</td><td>{{ time(p.asOf) }}</td><td class="font-mono text-xs">{{ p.modelRunId }}</td></tr></tbody></table></div></details>
       </section>
     </template>
-    <p v-else-if="loading" role="status" class="notice">正在读取已发布的运营数据…</p>
-    <button v-else-if="error" class="query-button mt-4" @click="load">重新加载</button>
+    <p v-else-if="loading" role="status" class="notice">{{ t('admin.AnalyticsPage.p14') }}</p>
+    <button v-else-if="error" class="query-button mt-4" @click="load">{{ t('admin.AnalyticsPage.button') }}</button>
   </main>
 </template>
 

@@ -1,5 +1,7 @@
 package com.libseat.service;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.exception.BusinessException;
 import java.math.BigDecimal;
@@ -32,7 +34,7 @@ public class AnalyticsService {
     public Map<String,Object> readSnapshot(Function<JdbcTemplate,Map<String,Object>> action) {
         DataSource data = source.getIfAvailable();
         PlatformTransactionManager tx = manager.getIfAvailable();
-        if (data == null || tx == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "运营分析尚未启用");
+        if (data == null || tx == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.text("analyticsService.message"));
         try {
             TransactionTemplate template = new TransactionTemplate(tx);
             template.setReadOnly(true);
@@ -44,7 +46,7 @@ public class AnalyticsService {
                 return result;
             });
         } catch (BusinessException ex) { throw ex; }
-        catch (RuntimeException ex) { throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "分析服务暂时不可用，业务功能仍可使用"); }
+        catch (RuntimeException ex) { throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.text("analyticsService.message2")); }
     }
 
     private static Object jsonValue(Object value) {
@@ -72,14 +74,14 @@ public class AnalyticsService {
         if (from == null || to == null || ChronoUnit.DAYS.between(from,to) < 0 || ChronoUnit.DAYS.between(from,to) >= 366
                 || (floor != null && (floor < Short.MIN_VALUE || floor > Short.MAX_VALUE))
                 || (area != null && !Set.of("QUIET","DISCUSSION","COMPUTER").contains(area)))
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "日期范围须为 1–366 天，楼层和区域须有效");
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("analyticsService.message3"));
     }
 
     public Map<String,Object> dashboard(LocalDate from, LocalDate to, UUID library, Integer floor, String area) {
         validate(from,to,floor,area);
         return readSnapshot(jdbc -> {
             if (library != null && jdbc.queryForObject("select count(*) from dim.library where library_id=?",Long.class,library) == 0)
-                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,"图书馆不存在于分析数据中");
+                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.text("analyticsService.message4"));
             List<Object> args = new ArrayList<>(List.of(from,to));
             StringBuilder where = new StringBuilder(" where business_date between ? and ?");
             if (library != null) { where.append(" and library_id=?"); args.add(library); }

@@ -1,5 +1,7 @@
 package com.libseat.ai.knowledge;
 
+import com.libseat.common.Messages;
+
 import com.libseat.entity.UserRole;
 import com.libseat.common.ErrorCode;
 import com.libseat.exception.BusinessException;
@@ -33,10 +35,10 @@ public class KnowledgeService {
     }
     public KnowledgeStore.SectionView section(String source, String section, String version, UserRole role) {
         var backend = infrastructure.getIfAvailable();
-        if (backend == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "知识库暂未启用");
+        if (backend == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.text("knowledgeService.message"));
         try { return backend.store().section(source, section, version, role); }
         catch (BusinessException e) { throw e; }
-        catch (RuntimeException e) { throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, "知识库暂时不可用"); }
+        catch (RuntimeException e) { throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.text("knowledgeService.message2")); }
     }
     public java.time.Duration timeout() { return properties.getTimeout(); }
     public void failed(Throwable error) { meters.counter("libseat.ai.knowledge.failures", "reason", "timeout").increment(); }

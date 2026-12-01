@@ -1,5 +1,7 @@
 package com.libseat.ai.report;
 
+import com.libseat.common.Messages;
+
 import com.libseat.ai.*;
 import com.libseat.ai.analytics.*;
 import com.libseat.common.*;
@@ -42,15 +44,15 @@ public class AiReportService {
     }
     @EventListener(ApplicationReadyEvent.class)
     public void recover(){
-        try {jdbc.update("update ai_reports set status='FAILED',failure_code='INTERRUPTED',failure_message='服务重启中断生成，请重新生成',completed_at=CURRENT_TIMESTAMP where status='GENERATING'");}
+        try {jdbc.update(Messages.text("aiReportService.message"));}
         catch(org.springframework.dao.DataAccessException missingSchema){org.slf4j.LoggerFactory.getLogger(getClass()).warn("AI report storage unavailable; apply the AI5 business migration before generating reports");}
     }
     @PreDestroy public void close(){executor.shutdownNow();}
     public AiReportView.Request normalize(AiReportView.Request request){
-        if(request.requestId()==null)throw invalid("缺少请求标识");
+        if(request.requestId()==null)throw invalid(Messages.text("aiReportService.message2"));
         var today=LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
         var monday=request.weekStart()==null?today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(1):request.weekStart();
-        if(monday.getDayOfWeek()!=DayOfWeek.MONDAY || !monday.plusDays(6).isBefore(today))throw invalid("请选择已结束的自然周（周一开始）");
+        if(monday.getDayOfWeek()!=DayOfWeek.MONDAY || !monday.plusDays(6).isBefore(today))throw invalid(Messages.text("aiReportService.message3"));
         String area=request.area()==null || request.area().isBlank()?null:request.area().strip();
         com.libseat.service.AnalyticsService.validate(monday,monday.plusDays(6),request.floor(),area);
         return new AiReportView.Request(request.requestId(),monday,request.libraryId(),request.floor(),area);
@@ -61,11 +63,11 @@ public class AiReportService {
         String hash=com.libseat.ai.knowledge.KnowledgeCatalog.hash(encoded);
         var old=jdbc.query("select * from ai_reports where owner_id=? and request_id=?",this::map,owner,query.requestId());
         if(!old.isEmpty()){
-            if(!old.getFirst().query().equals(query))throw invalid("请求标识已用于其他参数，请重新提交");
+            if(!old.getFirst().query().equals(query))throw invalid(Messages.text("aiReportService.message4"));
             access.requireAdmin(owner);return old.getFirst();
         }
-        if(!analyticsEnabled)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,"运营分析尚未启用");
-        if(!properties.isActive() || models.getIfAvailable()==null)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,"AI 尚未启用");
+        if(!analyticsEnabled)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("aiReportService.message5"));
+        if(!properties.isActive() || models.getIfAvailable()==null)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("aiReportService.message6"));
         var permit=limiter.acquire(owner);UUID id=UUID.randomUUID();long started=System.nanoTime();
         try {
             jdbc.update("""
@@ -73,7 +75,7 @@ public class AiReportService {
                     values(?,?,?,?::jsonb,?,'GENERATING',?,?,?,?,?)
                     """,id,owner,query.requestId(),encoded,hash,properties.selectedProvider(),models.getObject().getOptions().getModel(),AiReportWriter.PROMPT_VERSION,ReportContent.VERSION,Timestamp.from(clock.instant()));
             executor.submit(() -> generate(owner,id,query,permit,started));
-        } catch(RuntimeException failure){permit.close();fail(id,"UNAVAILABLE","周报暂时无法生成，请稍后重试",started);throw failure;}
+        } catch(RuntimeException failure){permit.close();fail(id,"UNAVAILABLE",Messages.text("aiReportService.message7"),started);throw failure;}
         return get(owner,id);
     }
     private void generate(UUID owner,UUID id,AiReportView.Request query,AiRequestLimiter.Permit permit,long started){
@@ -98,7 +100,7 @@ public class AiReportService {
         }catch(Exception failure){
             String code=failure instanceof IllegalArgumentException?"INVALID_OUTPUT":failure instanceof BusinessException b && b.getErrorCode()!=ErrorCode.SERVICE_UNAVAILABLE?"ACCESS_OR_INPUT":
                     failure instanceof TimeoutException || failure.getCause() instanceof TimeoutException?"TIMEOUT":"UNAVAILABLE";
-            fail(id,code,switch(code){case "INVALID_OUTPUT"->"模型返回的事实引用无效，请重新生成";case "ACCESS_OR_INPUT"->"权限或查询范围已变化，生成已停止";case "TIMEOUT"->"周报生成超时，请重新生成";default->"模型或分析服务暂时不可用，请重新生成";},started);
+            fail(id,code,switch(code){case "INVALID_OUTPUT"->Messages.text("aiReportService.message8");case "ACCESS_OR_INPUT"->Messages.text("aiReportService.message9");case "TIMEOUT"->Messages.text("aiReportService.message10");default->Messages.text("aiReportService.message11");},started);
         }finally{
             permit.close();
             meters.counter("libseat.ai.report.requests","outcome",outcome).increment();
@@ -109,12 +111,12 @@ public class AiReportService {
     private void fail(UUID id,String code,String message,long started){jdbc.update("update ai_reports set status='FAILED',failure_code=?,failure_message=?,duration_ms=?,completed_at=? where report_id=? and status='GENERATING'",code,message,elapsed(started),Timestamp.from(clock.instant()),id);}
     public AiReportView get(UUID owner,UUID id){access.requireAdmin(owner);var rows=jdbc.query("select * from ai_reports where report_id=? and owner_id=?",this::map,id,owner);if(rows.isEmpty())throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);access.requireAdmin(owner);return rows.getFirst();}
     public PageResult<AiReportView> list(UUID owner,int page,int pageSize){
-        access.requireAdmin(owner);if(page<1 || page>10000 || pageSize<1 || pageSize>50)throw invalid("分页范围无效");
+        access.requireAdmin(owner);if(page<1 || page>10000 || pageSize<1 || pageSize>50)throw invalid(Messages.text("aiReportService.message12"));
         // Large snapshots are not loaded or serialized in the list response.
         var items=jdbc.query("select report_id,query,status,provider,model,prompt_version,template_version,input_tokens,output_tokens,usage_known,duration_ms,failure_code,failure_message,created_at,completed_at,null::jsonb as document,null::jsonb as selection from ai_reports where owner_id=? order by created_at desc,report_id limit ? offset ?",this::map,owner,pageSize,(page-1L)*pageSize);
         long total=jdbc.queryForObject("select count(*) from ai_reports where owner_id=?",Long.class,owner);access.requireAdmin(owner);return PageResult.of(items,total,page,pageSize);
     }
-    public void delete(UUID owner,UUID id){var report=get(owner,id);if(report.status().equals("GENERATING"))throw invalid("生成中的周报暂不能删除");access.requireAdmin(owner);jdbc.update("delete from ai_reports where report_id=? and owner_id=? and status<>'GENERATING'",id,owner);}
+    public void delete(UUID owner,UUID id){var report=get(owner,id);if(report.status().equals("GENERATING"))throw invalid(Messages.text("aiReportService.message13"));access.requireAdmin(owner);jdbc.update("delete from ai_reports where report_id=? and owner_id=? and status<>'GENERATING'",id,owner);}
     private AiReportView map(ResultSet r,int row)throws SQLException{
         var document=r.getString("document")==null?null:json.readValue(r.getString("document"),ReportContent.Document.class);
         var selection=r.getString("selection")==null?null:json.readValue(r.getString("selection"),ReportContent.Selection.class);

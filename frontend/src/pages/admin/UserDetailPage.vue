@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowLeftIcon } from '@heroicons/vue/24/outline'
@@ -28,7 +29,7 @@ onMounted(async () => {
       :to="{ name: 'admin-users' }"
       class="inline-flex items-center gap-1.5 text-sm text-surface-500 hover:text-surface-700 transition-colors mb-4"
     >
-      <ArrowLeftIcon class="w-4 h-4" /> 用户管理
+      <ArrowLeftIcon class="w-4 h-4" /> {{ t('admin.UserDetailPage.RouterLink') }}
     </RouterLink>
 
     <!-- 骨架加载 -->
@@ -47,30 +48,30 @@ onMounted(async () => {
       <!-- 信息卡片 -->
       <AppCard padding="lg">
         <div class="flex items-center gap-2 mb-4">
-          <AppBadge :status="user.status" />
-          <span class="text-sm text-surface-600">{{ user.role === 'STUDENT' ? '学生' : user.role === 'TEACHER' ? '教师' : '管理员' }}</span>
+          <AppBadge domain="account" :status="user.status" />
+          <span class="text-sm text-surface-600">{{ user.role === 'STUDENT' ? t('admin.UserDetailPage.text') : user.role === 'TEACHER' ? t('admin.UserDetailPage.text2') : t('admin.UserDetailPage.text3') }}</span>
         </div>
 
         <div class="grid grid-cols-2 gap-y-3 text-sm">
-          <span class="text-surface-500">邮箱</span>
+          <span class="text-surface-500">{{ t('admin.UserDetailPage.span') }}</span>
           <span class="text-surface-900 truncate">{{ user.email }}</span>
 
-          <span class="text-surface-500">手机</span>
+          <span class="text-surface-500">{{ t('admin.UserDetailPage.span2') }}</span>
           <span class="text-surface-900">{{ user.phone || '—' }}</span>
 
-          <span class="text-surface-500">院系</span>
+          <span class="text-surface-500">{{ t('admin.UserDetailPage.span3') }}</span>
           <span class="text-surface-900">{{ user.department || '—' }}</span>
 
-          <span class="text-surface-500">爽约次数</span>
+          <span class="text-surface-500">{{ t('admin.UserDetailPage.span4') }}</span>
           <span class="text-surface-900 font-medium">{{ user.noShowCount }}</span>
 
-          <span class="text-surface-500">失败登录</span>
+          <span class="text-surface-500">{{ t('admin.UserDetailPage.span5') }}</span>
           <span class="text-surface-900">{{ user.failedLoginCount }}</span>
 
-          <span class="text-surface-500">注册时间</span>
+          <span class="text-surface-500">{{ t('admin.UserDetailPage.span6') }}</span>
           <span class="text-surface-900">{{ user.createdAt.slice(0,10) }}</span>
 
-          <span class="text-surface-500">最后登录</span>
+          <span class="text-surface-500">{{ t('admin.UserDetailPage.span7') }}</span>
           <span class="text-surface-900">{{ user.lastLoginAt?.slice(0,10) || '—' }}</span>
         </div>
       </AppCard>

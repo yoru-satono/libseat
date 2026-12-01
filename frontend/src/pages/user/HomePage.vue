@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { BuildingLibraryIcon, CalendarDaysIcon, BellIcon } from '@heroicons/vue/24/outline'
@@ -34,15 +35,15 @@ onMounted(async () => {
       <div class="absolute -top-24 -right-24 w-64 h-64 rounded-full bg-white/5 blur-2xl pointer-events-none" />
 
       <div class="relative z-10">
-        <h1 class="text-2xl sm:text-3xl font-bold font-display mb-2">图书馆座位预约</h1>
-        <p class="text-primary-200 text-sm sm:text-base mb-5 max-w-md">随时随地预约您的专属学习空间，高效、便捷、有序</p>
+        <h1 class="text-2xl sm:text-3xl font-bold font-display mb-2">{{ t('user.HomePage.h1') }}</h1>
+        <p class="text-primary-200 text-sm sm:text-base mb-5 max-w-md">{{ t('user.HomePage.p') }}</p>
         <div class="flex flex-wrap gap-3">
           <RouterLink
             to="/seats"
             class="inline-flex items-center gap-2 px-5 py-2.5 bg-white text-primary-700 rounded-button text-sm font-semibold hover:bg-primary-50 hover:shadow-md transition-all duration-200"
           >
             <BuildingLibraryIcon class="w-4 h-4" />
-            查找座位
+            {{ t('user.HomePage.RouterLink') }}
           </RouterLink>
           <RouterLink
             v-if="auth.isAuthenticated"
@@ -50,7 +51,7 @@ onMounted(async () => {
             class="inline-flex items-center gap-2 px-5 py-2.5 bg-white/15 text-white backdrop-blur-sm rounded-button text-sm font-medium hover:bg-white/25 transition-all duration-200 border border-white/20"
           >
             <CalendarDaysIcon class="w-4 h-4" />
-            我的预约
+            {{ t('user.HomePage.RouterLink2') }}
           </RouterLink>
         </div>
       </div>
@@ -68,7 +69,7 @@ onMounted(async () => {
           <BellIcon class="w-5 h-5 text-warning-600" :class="{ 'animate-shake': notif.unreadCount > 0 }" />
         </div>
         <div class="flex-1">
-          <p class="text-sm text-warning-800">您有 <strong class="font-semibold">{{ notif.unreadCount }}</strong> 条未读通知</p>
+          <p class="text-sm text-warning-800">{{ t('user.HomePage.p2') }} <strong class="font-semibold">{{ notif.unreadCount }}</strong> {{ t('user.HomePage.p3') }}</p>
         </div>
         <svg class="w-4 h-4 text-warning-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
@@ -77,7 +78,7 @@ onMounted(async () => {
 
       <!-- 当前进行中的预约 -->
       <div v-if="activeReservations.length > 0" class="animate-fade-in-up stagger-1">
-        <h2 class="section-heading mb-3">当前预约</h2>
+        <h2 class="section-heading mb-3">{{ t('user.HomePage.h2') }}</h2>
         <div class="space-y-2">
           <RouterLink
             v-for="(r, i) in activeReservations"
@@ -105,9 +106,9 @@ onMounted(async () => {
         <div class="w-16 h-16 bg-surface-100 rounded-full flex items-center justify-center mx-auto mb-3">
           <CalendarDaysIcon class="w-8 h-8 text-surface-400" />
         </div>
-        <p class="text-surface-500 text-sm">暂无进行中的预约</p>
+        <p class="text-surface-500 text-sm">{{ t('user.HomePage.p4') }}</p>
         <RouterLink to="/seats" class="mt-3 inline-block">
-          <AppButton variant="primary" size="sm">现在去预约</AppButton>
+          <AppButton variant="primary" size="sm">{{ t('user.HomePage.AppButton') }}</AppButton>
         </RouterLink>
       </div>
     </template>
@@ -120,14 +121,14 @@ onMounted(async () => {
             <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
           </svg>
         </div>
-        <p class="text-surface-700 font-medium mb-1">欢迎使用 LibSeat</p>
-        <p class="text-surface-400 text-sm mb-5">登录后可预约座位、查看历史记录和通知</p>
+        <p class="text-surface-700 font-medium mb-1">{{ t('user.HomePage.p5') }}</p>
+        <p class="text-surface-400 text-sm mb-5">{{ t('user.HomePage.p6') }}</p>
         <div class="flex justify-center gap-3">
           <RouterLink to="/login">
-            <AppButton variant="primary">立即登录</AppButton>
+            <AppButton variant="primary">{{ t('user.HomePage.AppButton2') }}</AppButton>
           </RouterLink>
           <RouterLink to="/register">
-            <AppButton variant="secondary">注册账号</AppButton>
+            <AppButton variant="secondary">{{ t('user.HomePage.AppButton3') }}</AppButton>
           </RouterLink>
         </div>
       </div>

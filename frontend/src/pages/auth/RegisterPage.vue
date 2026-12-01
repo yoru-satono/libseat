@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AuthLayout from '@/layouts/AuthLayout.vue'
@@ -14,11 +16,12 @@ const form = ref({
 })
 const loading = ref(false)
 const error = ref('')
+const invalidFields = ref<string[]>([])
 
 const ERROR_MSG: Record<string, string> = {
-  A0500: '该学号/工号已注册',
-  A0501: '该邮箱已被注册',
-  A0400: '请检查输入格式',
+  A0500: t('auth.RegisterPage.A0500'),
+  A0501: t('auth.RegisterPage.A0501'),
+  A0400: t('auth.RegisterPage.A0400'),
 }
 
 // 密码强度指示器
@@ -30,14 +33,15 @@ const passwordStrength = computed(() => {
   if (pw.length >= 12) score++
   if (/[a-zA-Z]/.test(pw) && /\d/.test(pw)) score++
   if (/[^a-zA-Z0-9]/.test(pw)) score++
-  if (score <= 1) return { level: '弱', color: 'bg-danger-400', width: 'w-1/4' }
-  if (score === 2) return { level: '一般', color: 'bg-warning-400', width: 'w-2/4' }
-  if (score === 3) return { level: '较好', color: 'bg-accent-400', width: 'w-3/4' }
-  return { level: '强', color: 'bg-success-400', width: 'w-full' }
+  if (score <= 1) return { level: t('auth.RegisterPage.level'), color: 'bg-danger-400', width: 'w-1/4' }
+  if (score === 2) return { level: t('auth.RegisterPage.level2'), color: 'bg-warning-400', width: 'w-2/4' }
+  if (score === 3) return { level: t('auth.RegisterPage.level3'), color: 'bg-accent-400', width: 'w-3/4' }
+  return { level: t('auth.RegisterPage.level4'), color: 'bg-success-400', width: 'w-full' }
 })
 
 async function submit() {
   error.value = ''
+  invalidFields.value = []
   loading.value = true
   try {
     await authApi.register({
@@ -48,10 +52,11 @@ async function submit() {
       phone: form.value.phone || undefined,
       department: form.value.department || undefined,
     })
-    toast.success('注册成功！请前往邮箱激活账号。')
+    toast.success(t('auth.RegisterPage.message'))
     router.push('/login')
   } catch (e: any) {
-    error.value = ERROR_MSG[e?.code] || e?.message || '注册失败'
+    invalidFields.value = e instanceof ApiError ? (e.fieldErrors ?? []).map(issue => issue.field) : []
+    error.value = ERROR_MSG[e?.code] || e?.message || t('auth.RegisterPage.message2')
   } finally {
     loading.value = false
   }
@@ -60,26 +65,26 @@ async function submit() {
 
 <template>
   <AuthLayout>
-    <h2 class="font-display text-xl font-semibold text-surface-900 mb-6">注册账号</h2>
+    <h2 class="font-display text-xl font-semibold text-surface-900 mb-6">{{ t('auth.RegisterPage.h2') }}</h2>
 
     <form @submit.prevent="submit" class="space-y-3">
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1">学号 / 工号 <span class="text-danger-500">*</span></label>
-          <input v-model="form.userNo" type="text" placeholder="S20240001" class="input-field" required />
+          <label class="block text-sm font-medium text-surface-700 mb-1">{{ t('auth.RegisterPage.label') }} <span class="text-danger-500">*</span></label>
+          <input v-model="form.userNo" :aria-invalid="invalidFields.includes('userNo') || undefined" @input="invalidFields = invalidFields.filter(field => field !== 'userNo')" type="text" placeholder="S20240001" class="input-field" required />
         </div>
         <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1">姓名 <span class="text-danger-500">*</span></label>
-          <input v-model="form.realName" type="text" class="input-field" required />
+          <label class="block text-sm font-medium text-surface-700 mb-1">{{ t('auth.RegisterPage.label2') }} <span class="text-danger-500">*</span></label>
+          <input v-model="form.realName" :aria-invalid="invalidFields.includes('realName') || undefined" @input="invalidFields = invalidFields.filter(field => field !== 'realName')" type="text" class="input-field" required />
         </div>
       </div>
       <div>
-        <label class="block text-sm font-medium text-surface-700 mb-1">邮箱 <span class="text-danger-500">*</span></label>
-        <input v-model="form.email" type="email" class="input-field" required />
+        <label class="block text-sm font-medium text-surface-700 mb-1">{{ t('auth.RegisterPage.label3') }} <span class="text-danger-500">*</span></label>
+        <input v-model="form.email" :aria-invalid="invalidFields.includes('email') || undefined" @input="invalidFields = invalidFields.filter(field => field !== 'email')" type="email" class="input-field" required />
       </div>
       <div>
-        <label class="block text-sm font-medium text-surface-700 mb-1">密码 <span class="text-danger-500">*</span></label>
-        <input v-model="form.password" type="password" placeholder="至少8位，含字母和数字"
+        <label class="block text-sm font-medium text-surface-700 mb-1">{{ t('auth.RegisterPage.label4') }} <span class="text-danger-500">*</span></label>
+        <input v-model="form.password" :aria-invalid="invalidFields.includes('password') || undefined" @input="invalidFields = invalidFields.filter(field => field !== 'password')" type="password" :placeholder="t('auth.RegisterPage.placeholder')"
           class="input-field" minlength="8" required />
         <!-- 密码强度指示器 -->
         <div v-if="passwordStrength && form.password" class="mt-1.5 flex items-center gap-2">
@@ -91,12 +96,12 @@ async function submit() {
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1">手机（选填）</label>
-          <input v-model="form.phone" type="tel" class="input-field" />
+          <label class="block text-sm font-medium text-surface-700 mb-1">{{ t('auth.RegisterPage.label5') }}</label>
+          <input v-model="form.phone" :aria-invalid="invalidFields.includes('phone') || undefined" @input="invalidFields = invalidFields.filter(field => field !== 'phone')" type="tel" class="input-field" />
         </div>
         <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1">院系（选填）</label>
-          <input v-model="form.department" type="text" class="input-field" />
+          <label class="block text-sm font-medium text-surface-700 mb-1">{{ t('auth.RegisterPage.label6') }}</label>
+          <input v-model="form.department" :aria-invalid="invalidFields.includes('department') || undefined" @input="invalidFields = invalidFields.filter(field => field !== 'department')" type="text" class="input-field" />
         </div>
       </div>
 
@@ -109,12 +114,12 @@ async function submit() {
       </div>
 
       <AppButton type="submit" variant="primary" :loading="loading" full-width size="lg">
-        注册
+        {{ t('auth.RegisterPage.AppButton') }}
       </AppButton>
     </form>
 
     <p class="mt-4 text-center text-sm text-surface-500">
-      已有账号？<RouterLink to="/login" class="text-primary-600 hover:text-primary-700 font-medium transition-colors">去登录</RouterLink>
+      {{ t('auth.RegisterPage.p') }}<RouterLink to="/login" class="text-primary-600 hover:text-primary-700 font-medium transition-colors">{{ t('auth.RegisterPage.RouterLink') }}</RouterLink>
     </p>
   </AuthLayout>
 </template>

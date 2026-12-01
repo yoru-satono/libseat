@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, onMounted } from 'vue'
 import UserLayout from '@/layouts/UserLayout.vue'
 import NotificationItem from '@/components/notifications/NotificationItem.vue'
@@ -46,7 +47,7 @@ async function remove(id: string) {
     total.value--
     notifStore.fetchUnreadCount()
   } catch (e: any) {
-    toast.error(e?.message || '删除失败')
+    toast.error(e?.message || t('user.NotificationsPage.message'))
   }
 }
 
@@ -55,9 +56,9 @@ async function markAllRead() {
     await notificationsApi.markAllRead()
     notifications.value.forEach(n => (n.isRead = true))
     notifStore.fetchUnreadCount()
-    toast.success('已全部标为已读')
+    toast.success(t('user.NotificationsPage.message2'))
   } catch (e: any) {
-    toast.error(e?.message || '操作失败')
+    toast.error(e?.message || t('user.NotificationsPage.message3'))
   }
 }
 </script>
@@ -66,8 +67,8 @@ async function markAllRead() {
   <UserLayout>
     <div class="max-w-2xl mx-auto animate-fade-in-up">
       <div class="flex items-center justify-between mb-4">
-        <h1 class="page-heading">通知中心</h1>
-        <AppButton variant="ghost" size="sm" @click="markAllRead">全部标为已读</AppButton>
+        <h1 class="page-heading">{{ t('user.NotificationsPage.h1') }}</h1>
+        <AppButton variant="ghost" size="sm" @click="markAllRead">{{ t('user.NotificationsPage.AppButton') }}</AppButton>
       </div>
 
       <!-- 骨架加载 -->
@@ -76,7 +77,7 @@ async function markAllRead() {
       </div>
 
       <!-- 空状态 -->
-      <AppEmptyState v-else-if="notifications.length === 0" type="bell" title="暂无通知" />
+      <AppEmptyState v-else-if="notifications.length === 0" type="bell" :title="t('user.NotificationsPage.title')" />
 
       <!-- 通知列表 -->
       <div v-else class="card overflow-hidden divide-y divide-surface-100">

@@ -1,5 +1,7 @@
 package com.libseat.ai.action;
 
+import com.libseat.common.Messages;
+
 import com.libseat.ai.AiProperties;
 import com.libseat.common.*;
 import com.libseat.dto.reservation.*;
@@ -49,7 +51,7 @@ public class AiActionService {
         requireEnabled();
         return run(() -> {
             var user = lockUser(owner); requireLogin(user);
-            require((user.getRole()==UserRole.ADMIN)==(expectedRole==UserRole.ADMIN), "访问范围已变化，请新建对话");
+            require((user.getRole()==UserRole.ADMIN)==(expectedRole==UserRole.ADMIN), Messages.text("aiActionService.message"));
             requireActive(active);
             var target = inspect(owner, selection, true);
             String encoded = json.writeValueAsString(target), hash = com.libseat.ai.knowledge.KnowledgeCatalog.hash(encoded);
@@ -59,7 +61,7 @@ public class AiActionService {
                 var view = normalize(stored, user.getRole());
                 if (view.status().equals("PENDING") && stored.administrator()==(user.getRole()==UserRole.ADMIN)
                         && view.type().equals(selection.type()) && stored.hash().equals(hash)) return view;
-                if (view.status().equals("PENDING")) finish(view.id(), "CANCELLED", null, new AiActionView.Failure("A0400", "已被新方案替换"));
+                if (view.status().equals("PENDING")) finish(view.id(), "CANCELLED", null, new AiActionView.Failure("A0400", Messages.text("aiActionService.message2")));
             }
             UUID id = UUID.randomUUID(); Instant now = clock.instant(), expires = now.plusSeconds(300);
             jdbc.update("""
@@ -83,7 +85,7 @@ public class AiActionService {
                 locks.acquire(owner, target.seat().id());
                 var selection = new AiActionSelection(view.type(), target.seat().id(), target.reservationId(), target.date(), target.startTime(), target.endTime());
                 var current = inspect(owner, selection, false);
-                require(stored.hash().equals(com.libseat.ai.knowledge.KnowledgeCatalog.hash(json.writeValueAsString(current))), "座位或预约信息已变化，请重新查询并确认");
+                require(stored.hash().equals(com.libseat.ai.knowledge.KnowledgeCatalog.hash(json.writeValueAsString(current))), Messages.text("aiActionService.message3"));
                 ReservationResponse result;
                 if (view.type().equals("CREATE")) result = reservations.createReservation(owner, createRequest(target));
                 else { reservations.cancelReservation(owner, target.reservationId(), null); result = reservations.getReservation(owner, target.reservationId()); }
@@ -97,7 +99,7 @@ public class AiActionService {
             return run(() -> {
                 var user = lockUser(owner); var view = normalize(load(owner,id), user.getRole());
                 if (view.status().equals("PENDING")) {
-                    finish(id, "FAILED", null, new AiActionView.Failure(rejected.getErrorCode().getCode(), rejected.getMessage()));
+                    finish(id, "FAILED", null, new AiActionView.Failure(rejected.getErrorCode().getCode(), rejected.getMessage(), rejected.getReason(), rejected.getDetails()));
                     meters.counter("libseat.ai.actions", "operation", "confirm", "outcome", "failed").increment();
                 }
                 return load(owner,id).view();
@@ -110,7 +112,7 @@ public class AiActionService {
     public AiActionView dismiss(UUID owner, UUID id) {
         return run(() -> {
             var user=lockUser(owner); var view=normalize(load(owner,id),user.getRole());
-            if (view.status().equals("PENDING")) finish(id,"CANCELLED",null,new AiActionView.Failure("A0400","用户选择暂不操作"));
+            if (view.status().equals("PENDING")) finish(id,"CANCELLED",null,new AiActionView.Failure("A0400",Messages.text("aiActionService.message4")));
             return load(owner,id).view();
         });
     }
@@ -118,7 +120,7 @@ public class AiActionService {
         run(() -> {
             lockUser(owner);
             jdbc.update("update ai_actions set status='CANCELLED',completed_at=?,error=?::jsonb where owner_id=? and conversation_id=? and status='PENDING'",
-                    java.sql.Timestamp.from(clock.instant()),json.writeValueAsString(new AiActionView.Failure("A0400","原对话已关闭")),owner,conversation);
+                    java.sql.Timestamp.from(clock.instant()),json.writeValueAsString(new AiActionView.Failure("A0400",Messages.text("aiActionService.message5"))),owner,conversation);
             return null;
         });
     }
@@ -134,7 +136,7 @@ public class AiActionService {
         } else {
             var reservation=reservations.getReservation(owner,selection.reservationId());
             require(reservation.seatId().equals(selection.seatId()) && reservation.date().equals(selection.date())
-                    && reservation.startTime().equals(selection.startTime()) && reservation.endTime().equals(selection.endTime()),"预约信息已变化，请重新查询");
+                    && reservation.startTime().equals(selection.startTime()) && reservation.endTime().equals(selection.endTime()),Messages.text("aiActionService.message6"));
             if (preview && !reservation.canCancel()) throw new BusinessException(reservation.status()==ReservationStatus.ACTIVE
                     ? ErrorCode.RESERVATION_CANCEL_TOO_LATE : ErrorCode.RESERVATION_ALREADY_STARTED);
         }
@@ -157,8 +159,8 @@ public class AiActionService {
     private AiActionView projected(Stored stored, UserRole role) {
         var view=stored.view(); if(!view.status().equals("PENDING")) return view;
         String status=null, message=null;
-        if(stored.administrator()!=(role==UserRole.ADMIN)) {status="CANCELLED"; message="访问范围已变化，请新建对话";}
-        else if(!clock.instant().isBefore(view.expiresAt())) {status="EXPIRED"; message="确认已过期，请重新查询并生成";}
+        if(stored.administrator()!=(role==UserRole.ADMIN)) {status="CANCELLED"; message=Messages.text("aiActionService.message");}
+        else if(!clock.instant().isBefore(view.expiresAt())) {status="EXPIRED"; message=Messages.text("aiActionService.message7");}
         return status==null ? view : new AiActionView(view.id(),view.conversationId(),view.type(),status,view.target(),view.createdAt(),view.expiresAt(),clock.instant(),null,new AiActionView.Failure("A0400",message));
     }
     private AiActionView normalize(Stored stored, UserRole role) {
@@ -178,7 +180,7 @@ public class AiActionService {
         return new Stored(r.getObject("owner_id",UUID.class),r.getBoolean("administrator"),r.getString("target_hash"),view);
     }
     private <T> T run(Supplier<T> work) { return transaction.execute(status -> work.get()); }
-    private void requireEnabled(){ if(!properties.isActive()) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,"AI 助手尚未启用"); }
+    private void requireEnabled(){ if(!properties.isActive()) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("aiActionService.message8")); }
     private static void require(boolean valid,String message){if(!valid) throw new BusinessException(ErrorCode.PARAM_INVALID,message);}
     private static void requireActive(BooleanSupplier active){if(!active.getAsBoolean()) throw new java.util.concurrent.CancellationException("Generation ended");}
 }

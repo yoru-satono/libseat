@@ -1,5 +1,7 @@
 package com.libseat.service;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.seat.*;
@@ -40,7 +42,7 @@ public class SeatService {
     public PageResult<SeatResponse> listSeats(UUID libraryId, Short floor, SeatArea area, Boolean computer, Boolean power, Boolean window,
         LocalDate date, LocalTime start, LocalTime end, boolean availableOnly, boolean admin, SeatStatus status, int page, int size) {
         int count = (date == null ? 0 : 1) + (start == null ? 0 : 1) + (end == null ? 0 : 1);
-        if (count != 0 && count != 3 || start != null && !start.isBefore(end)) throw new BusinessException(ErrorCode.PARAM_INVALID, "日期和完整时间段须同时提供");
+        if (count != 0 && count != 3 || start != null && !start.isBefore(end)) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("seatService.message"));
         Specification<Seat> spec = Specification.where(SeatSpecifications.withStatus(admin ? status : SeatStatus.AVAILABLE))
             .and(SeatSpecifications.withFloor(floor)).and(SeatSpecifications.withArea(area))
             .and(SeatSpecifications.hasComputer(computer)).and(SeatSpecifications.hasPower(power));
@@ -64,7 +66,7 @@ public class SeatService {
     @Transactional
     public SeatResponse createSeat(CreateSeatRequest req) {
         Library library = libraryRepository.findById(req.getLibraryId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "图书馆不存在"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("seatService.message2")));
 
         Seat seat = new Seat();
         seat.setLibrary(library);
@@ -88,7 +90,7 @@ public class SeatService {
     @Transactional
     public SeatResponse updateSeat(UUID seatId, UpdateSeatRequest req) {
         if (req.getSeatNo() != null && req.getSeatNo().isBlank()) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "座位编号不能为空白");
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("seatService.message3"));
         }
         seatRepository.lockById(seatId);
         Seat seat = findSeat(seatId);
@@ -111,13 +113,13 @@ public class SeatService {
     public void deleteSeat(UUID seatId) {
         Seat seat = findSeat(seatId);
         seatRepository.lockById(seatId);
-        if (reservations.existsBySeatId(seatId) || waitlists.existsBySeatId(seatId)) throw new BusinessException(ErrorCode.PARAM_INVALID, "座位存在预约或候补历史，请改为停用");
+        if (reservations.existsBySeatId(seatId) || waitlists.existsBySeatId(seatId)) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("seatService.message4"));
         seatRepository.delete(seat);
     }
 
     private Seat findSeat(UUID seatId) {
         return seatRepository.findById(seatId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "座位不存在"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("seatService.message5")));
     }
 
     static SeatResponse toResponse(Seat s) {

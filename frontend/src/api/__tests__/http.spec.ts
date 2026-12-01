@@ -70,6 +70,18 @@ describe('HTTP 拦截器', () => {
       }
     })
 
+    it('preserves structured reasons and field errors', async () => {
+      const fieldErrors = [{ field: 'endTime', reason: 'REQUIRED', message: '必填' }]
+      mock.onGet('/validation').reply(200, {
+        code: 'A0400', message: '校验失败', reason: 'EXAMPLE',
+        details: { minMinutes: 30 }, fieldErrors,
+      })
+      await expect(http.get('/validation')).rejects.toMatchObject({
+        reason: 'EXAMPLE', details: { minMinutes: 30 }, fieldErrors,
+      })
+      expect(mock.history.get[0]?.headers?.['Accept-Language']).toBe('zh-CN')
+    })
+
     it('Blob 响应直接透传，不走业务拦截', async () => {
       const blob = new Blob(['data'], { type: 'application/octet-stream' })
       mock.onGet('/export').reply(200, blob)

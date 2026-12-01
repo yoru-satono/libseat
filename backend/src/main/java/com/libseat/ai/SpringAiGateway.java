@@ -1,5 +1,7 @@
 package com.libseat.ai;
 
+import com.libseat.common.Messages;
+
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -61,8 +63,8 @@ public final class SpringAiGateway implements AiGateway {
             var json = new ObjectMapper();
             var messages = request.turns().stream().map(turn -> (Message) (turn.role().equals("user")
                     ? new UserMessage(turn.content()) : new AssistantMessage((turn.knowledge() == null ? turn.content()
-                    : "历史知识回答已省略，请以本轮新检索证据为准。") + (turn.results().isEmpty() ? ""
-                    : "\n历史查询快照（仅供指代理解，当前事实必须重新查询）：" + json.writeValueAsString(request.purpose()==AiConversations.Purpose.ANALYTICS
+                    : Messages.text("springAiGateway.message")) + (turn.results().isEmpty() ? ""
+                    : Messages.text("springAiGateway.message2") + json.writeValueAsString(request.purpose()==AiConversations.Purpose.ANALYTICS
                             ? com.libseat.ai.analytics.AiAnalyticsTools.forModel(turn.results()) : turn.results()))))).toList();
             var spec = client.prompt().messages(messages).toolContext(Map.of(AiToolExecution.CONTEXT_KEY, execution))
                     .advisors(new StreamAdvisor() {
@@ -77,15 +79,15 @@ public final class SpringAiGateway implements AiGateway {
             if(request.purpose()==AiConversations.Purpose.ANALYTICS) {
                 if(analytics==null) {sink.error(new IllegalStateException("Analytics tools unavailable"));return;}
                 spec.toolCallbacks(execution.analyticsCallbacks(analytics));
-                spec.system(s -> s.text("{instructions}\n当前业务时间：{now}；时区：Asia/Shanghai。")
+                spec.system(s -> s.text(Messages.text("springAiGateway.message3"))
                         .param("instructions",AiConfig.ANALYTICS_PROMPT).param("now",OffsetDateTime.now(clock).toString()));
             } else if (tools != null) {
                 spec.toolCallbacks(execution.callbacks(tools,actions,result -> sink.next(new Chunk("",0,0,null,null,result))));
-                spec.system(s -> s.text("{instructions}\n当前业务时间：{now}；时区：Asia/Shanghai。")
+                spec.system(s -> s.text(Messages.text("springAiGateway.message3"))
                         .param("instructions", AiConfig.SYSTEM_PROMPT).param("now", OffsetDateTime.now(clock).toString()));
             }
             if(!request.actions().isEmpty()) spec.messages(new org.springframework.ai.chat.messages.SystemMessage(
-                    "服务端记录的历史操作结果如下。PENDING仅为待确认，SUCCEEDED才代表执行成功；当前预约状态必须重新查询。\n"+json.writeValueAsString(request.actions())));
+                    Messages.text("springAiGateway.message4")+json.writeValueAsString(request.actions())));
             var subscription = spec.stream().chatResponse().map(response -> {
                 var usage = response.getMetadata().getUsage();
                 String text = response.getResult() == null ? "" : response.getResult().getOutput().getText();

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, reactive, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import AppBadge from '@/components/common/AppBadge.vue'
@@ -56,11 +57,11 @@ async function saveEdit() {
     if (editForm.newPassword) data.newPassword = editForm.newPassword
     if (editForm.resetNoShowCount) data.resetNoShowCount = true
     await adminUsersApi.update(editTarget.value.id, data)
-    toast.success('已更新')
+    toast.success(t('admin.UsersPage.message'))
     editModal.value = false
     fetchUsers()
   } catch (e: any) {
-    toast.error(e?.message || '更新失败')
+    toast.error(e?.message || t('admin.UsersPage.message2'))
   }
 }
 </script>
@@ -69,28 +70,28 @@ async function saveEdit() {
 
     <!-- 筛选栏 -->
     <div class="flex flex-wrap gap-2 mb-4">
-      <input v-model="filter.keyword" type="text" placeholder="搜索学号/姓名" @keyup.enter="page = 1; fetchUsers()" class="input-field w-44 py-2" />
+      <input v-model="filter.keyword" type="text" :placeholder="t('admin.UsersPage.placeholder')" @keyup.enter="page = 1; fetchUsers()" class="input-field w-44 py-2" />
       <select v-model="filter.role" class="input-field w-28 py-2">
-        <option value="">全部角色</option>
-        <option value="STUDENT">学生</option>
-        <option value="TEACHER">教师</option>
-        <option value="ADMIN">管理员</option>
+        <option value="">{{ t('admin.UsersPage.option') }}</option>
+        <option value="STUDENT">{{ t('admin.UsersPage.option2') }}</option>
+        <option value="TEACHER">{{ t('admin.UsersPage.option3') }}</option>
+        <option value="ADMIN">{{ t('admin.UsersPage.option4') }}</option>
       </select>
       <select v-model="filter.status" class="input-field w-28 py-2">
-        <option value="">全部状态</option>
-        <option value="ACTIVE">正常</option>
-        <option value="INACTIVE">未激活</option>
-        <option value="LOCKED">已锁定</option>
-        <option value="SUSPENDED">已暂停</option>
+        <option value="">{{ t('admin.UsersPage.option5') }}</option>
+        <option value="ACTIVE">{{ t('admin.UsersPage.option6') }}</option>
+        <option value="INACTIVE">{{ t('admin.UsersPage.option7') }}</option>
+        <option value="LOCKED">{{ t('admin.UsersPage.option8') }}</option>
+        <option value="SUSPENDED">{{ t('admin.UsersPage.option9') }}</option>
       </select>
-      <AppButton variant="primary" size="sm" @click="() => { page = 1; fetchUsers() }">查询</AppButton>
+      <AppButton variant="primary" size="sm" @click="() => { page = 1; fetchUsers() }">{{ t('admin.UsersPage.AppButton') }}</AppButton>
     </div>
 
     <!-- 内容 -->
     <div v-if="loading" class="space-y-2">
       <div v-for="n in 5" :key="n" class="skeleton h-12 rounded-lg" />
     </div>
-    <AppEmptyState v-else-if="users.length === 0" type="search" title="未找到用户" />
+    <AppEmptyState v-else-if="users.length === 0" type="search" :title="t('admin.UsersPage.title')" />
 
     <div v-else>
       <!-- 桌面端表格 -->
@@ -98,24 +99,24 @@ async function saveEdit() {
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b border-surface-100 bg-surface-50 text-surface-600">
-              <th class="text-left px-4 py-3 font-medium">学号/工号</th>
-              <th class="text-left px-4 py-3 font-medium">姓名</th>
-              <th class="text-left px-4 py-3 font-medium">角色</th>
-              <th class="text-left px-4 py-3 font-medium">状态</th>
-              <th class="text-left px-4 py-3 font-medium">爽约</th>
-              <th class="text-right px-4 py-3 font-medium">操作</th>
+              <th class="text-left px-4 py-3 font-medium">{{ t('admin.UsersPage.th') }}</th>
+              <th class="text-left px-4 py-3 font-medium">{{ t('admin.UsersPage.th2') }}</th>
+              <th class="text-left px-4 py-3 font-medium">{{ t('admin.UsersPage.th3') }}</th>
+              <th class="text-left px-4 py-3 font-medium">{{ t('admin.UsersPage.th4') }}</th>
+              <th class="text-left px-4 py-3 font-medium">{{ t('admin.UsersPage.th5') }}</th>
+              <th class="text-right px-4 py-3 font-medium">{{ t('admin.UsersPage.th6') }}</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-surface-50">
             <tr v-for="u in users" :key="u.id" class="hover:bg-surface-50 transition-colors">
               <td class="px-4 py-3 text-surface-900 font-mono text-xs">{{ u.userNo }}</td>
               <td class="px-4 py-3 text-surface-900">{{ u.realName }}</td>
-              <td class="px-4 py-3 text-surface-600">{{ u.role === 'STUDENT' ? '学生' : u.role === 'TEACHER' ? '教师' : '管理员' }}</td>
-              <td class="px-4 py-3"><AppBadge :status="u.status" /></td>
+              <td class="px-4 py-3 text-surface-600">{{ u.role === 'STUDENT' ? t('admin.UsersPage.option2') : u.role === 'TEACHER' ? t('admin.UsersPage.option3') : t('admin.UsersPage.option4') }}</td>
+              <td class="px-4 py-3"><AppBadge domain="account" :status="u.status" /></td>
               <td class="px-4 py-3 text-surface-600">{{ u.noShowCount }}</td>
               <td class="px-4 py-3 text-right">
-                <RouterLink :to="`/admin/users/${u.id}`" class="text-primary-600 hover:text-primary-700 text-xs font-medium mr-3">详情</RouterLink>
-                <button @click="openEdit(u)" class="text-primary-600 hover:text-primary-700 text-xs font-medium">编辑</button>
+                <RouterLink :to="`/admin/users/${u.id}`" class="text-primary-600 hover:text-primary-700 text-xs font-medium mr-3">{{ t('admin.UsersPage.RouterLink') }}</RouterLink>
+                <button @click="openEdit(u)" class="text-primary-600 hover:text-primary-700 text-xs font-medium">{{ t('admin.UsersPage.button') }}</button>
               </td>
             </tr>
           </tbody>
@@ -130,13 +131,13 @@ async function saveEdit() {
               <p class="font-semibold text-surface-900">{{ u.realName }}</p>
               <p class="text-xs text-surface-500 font-mono">{{ u.userNo }}</p>
             </div>
-            <AppBadge :status="u.status" />
+            <AppBadge domain="account" :status="u.status" />
           </div>
           <div class="flex items-center justify-between mt-2 pt-2 border-t border-surface-50">
-            <span class="text-xs text-surface-500">{{ u.role === 'STUDENT' ? '学生' : u.role === 'TEACHER' ? '教师' : '管理员' }} · 爽约 {{ u.noShowCount }} 次</span>
+            <span class="text-xs text-surface-500">{{ u.role === 'STUDENT' ? t('admin.UsersPage.option2') : u.role === 'TEACHER' ? t('admin.UsersPage.option3') : t('admin.UsersPage.option4') }} {{ t('admin.UsersPage.span') }} {{ u.noShowCount }} {{ t('admin.UsersPage.span2') }}</span>
             <div class="flex gap-2">
-              <RouterLink :to="`/admin/users/${u.id}`" class="text-xs text-primary-600 font-medium">详情</RouterLink>
-              <button @click="openEdit(u)" class="text-xs text-primary-600 font-medium">编辑</button>
+              <RouterLink :to="`/admin/users/${u.id}`" class="text-xs text-primary-600 font-medium">{{ t('admin.UsersPage.RouterLink') }}</RouterLink>
+              <button @click="openEdit(u)" class="text-xs text-primary-600 font-medium">{{ t('admin.UsersPage.button') }}</button>
             </div>
           </div>
         </div>
@@ -147,34 +148,34 @@ async function saveEdit() {
       @update:page="p => { page = p; fetchUsers() }" />
 
     <!-- 编辑弹窗 -->
-    <AppModal :open="editModal" title="编辑用户" @close="editModal = false">
+    <AppModal :open="editModal" :title="t('admin.UsersPage.title2')" @close="editModal = false">
       <div v-if="editTarget" class="space-y-4">
         <div class="bg-surface-50 rounded-card border border-surface-100 px-3 py-2.5 text-sm">
           <p class="font-semibold">{{ editTarget.realName }}</p>
           <p class="text-surface-500 text-xs">{{ editTarget.userNo }}</p>
         </div>
         <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1">账号状态</label>
+          <label class="block text-sm font-medium text-surface-700 mb-1">{{ t('admin.UsersPage.label') }}</label>
           <select v-model="editForm.status" class="input-field">
-            <option value="ACTIVE">正常 (ACTIVE)</option>
-            <option value="LOCKED">锁定 (LOCKED)</option>
-            <option value="SUSPENDED">暂停 (SUSPENDED)</option>
-            <option value="INACTIVE">未激活 (INACTIVE)</option>
+            <option value="ACTIVE">{{ t('admin.UsersPage.option10') }}</option>
+            <option value="LOCKED">{{ t('admin.UsersPage.option11') }}</option>
+            <option value="SUSPENDED">{{ t('admin.UsersPage.option12') }}</option>
+            <option value="INACTIVE">{{ t('admin.UsersPage.option13') }}</option>
           </select>
         </div>
         <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1">重置密码（留空则不修改）</label>
+          <label class="block text-sm font-medium text-surface-700 mb-1">{{ t('admin.UsersPage.label2') }}</label>
           <input v-model="editForm.newPassword" type="password" class="input-field" />
         </div>
         <label class="flex items-center gap-2 text-sm text-surface-700 cursor-pointer">
           <input v-model="editForm.resetNoShowCount" type="checkbox" class="rounded text-primary-600 focus:ring-primary-400" />
-          清零爽约次数
+          {{ t('admin.UsersPage.label3') }}
         </label>
       </div>
       <template #footer>
         <div class="flex gap-3">
-          <AppButton variant="secondary" class="flex-1" @click="editModal = false">取消</AppButton>
-          <AppButton variant="primary" class="flex-1" @click="saveEdit">保存</AppButton>
+          <AppButton variant="secondary" class="flex-1" @click="editModal = false">{{ t('admin.UsersPage.AppButton2') }}</AppButton>
+          <AppButton variant="primary" class="flex-1" @click="saveEdit">{{ t('admin.UsersPage.AppButton3') }}</AppButton>
         </div>
       </template>
     </AppModal>

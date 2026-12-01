@@ -1,5 +1,7 @@
 package com.libseat.service;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.admin.*;
@@ -141,7 +143,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
 
     public AdminReservationResponse getAdminReservation(UUID reservationId) {
         Reservation r = reservationRepository.findById(reservationId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "预约不存在"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("adminService.message")));
         return toAdminReservation(r);
     }
 
@@ -167,15 +169,15 @@ public class AdminService extends com.libseat.common.BusinessTime {
     @Transactional
     public AdminChangeRequestResponse handleChangeRequest(UUID requestId, UUID adminId,
                                                      HandleChangeRequestRequest req) {
-        if (req.getAction() != ChangeRequestStatus.APPROVED && req.getAction() != ChangeRequestStatus.REJECTED) throw new BusinessException(ErrorCode.PARAM_INVALID, "只允许批准或拒绝");
+        if (req.getAction() != ChangeRequestStatus.APPROVED && req.getAction() != ChangeRequestStatus.REJECTED) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("adminService.message2"));
         UserChangeRequest cr = changeRequestRepository.findById(requestId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "申请不存在"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("adminService.message3")));
         // Serialize decisions and other changes to the applicant in user -> request order.
         userRepository.lockById(cr.getUser().getId());
         em.refresh(cr.getUser());
         em.refresh(cr, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
         if (cr.getStatus() != ChangeRequestStatus.PENDING) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "该申请已处理");
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("adminService.message4"));
         }
 
         User admin = findUser(adminId);
@@ -207,7 +209,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
             }
             case "realName" -> user.setRealName(newValue);
             case "department" -> user.setDepartment(newValue);
-            default -> throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "未知字段：" + fieldName);
+            default -> throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.text("adminService.message5") + fieldName);
         }
     }
 
@@ -215,7 +217,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
 
     public SystemRulesResponse getSystemRules() {
         SystemRules rules = systemRulesRepository.findByLibraryIsNull()
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "全局规则未配置"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("adminService.message6")));
         return toRulesResponse(rules);
     }
 
@@ -234,7 +236,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
     }
     @Transactional
     public SystemRulesResponse updateRules(UUID adminId, UUID libraryId, UpdateSystemRulesRequest req) {
-        if (!req.getOpenTimeStart().isBefore(req.getOpenTimeEnd()) || req.getSingleMinMinutes() > req.getSingleMaxHours() * 60 || req.getSingleMaxHours() > req.getDailyMaxHours()) throw new BusinessException(ErrorCode.PARAM_INVALID, "开放时间或时长规则不合理");
+        if (!req.getOpenTimeStart().isBefore(req.getOpenTimeEnd()) || req.getSingleMinMinutes() > req.getSingleMaxHours() * 60 || req.getSingleMaxHours() > req.getDailyMaxHours()) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("adminService.message7"));
         SystemRules rules = (libraryId == null ? systemRulesRepository.findByLibraryIsNull() : systemRulesRepository.findByLibraryId(libraryId)).orElseGet(SystemRules::new);
         if (libraryId != null) rules.setLibrary(libraries.findById(libraryId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)));
 

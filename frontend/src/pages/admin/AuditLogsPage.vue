@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, reactive, onMounted } from 'vue'
 import AppPagination from '@/components/common/AppPagination.vue'
 import AppEmptyState from '@/components/common/AppEmptyState.vue'
@@ -28,7 +29,7 @@ async function fetchItems() {
     items.value = res.data.data.items
     total.value = res.data.data.total
     totalPages.value = res.data.data.totalPages
-  } catch (e: any) { error.value = e?.message || "查询失败" }
+  } catch (e: any) { error.value = e?.message || t('admin.AuditLogsPage.message') }
   loading.value = false
 }
 
@@ -41,29 +42,29 @@ onMounted(fetchItems)
     <!-- 筛选栏 -->
     <div class="flex flex-wrap gap-2 mb-4 items-center">
       <input v-model="filter.dateFrom" type="date" class="input-field w-36 py-2" />
-      <span class="text-surface-400 text-sm">至</span>
+      <span class="text-surface-400 text-sm">{{ t('admin.AuditLogsPage.span') }}</span>
       <input v-model="filter.dateTo" type="date" class="input-field w-36 py-2" />
       <select v-model="filter.targetType" class="input-field w-32 py-2">
-        <option value="">全部类型</option>
-        <option value="user">用户</option>
-        <option value="reservation">预约</option>
-        <option value="change_request">修改申请</option>
-        <option value="rule">系统规则</option>
+        <option value="">{{ t('admin.AuditLogsPage.option') }}</option>
+        <option value="user">{{ t('admin.AuditLogsPage.option2') }}</option>
+        <option value="reservation">{{ t('admin.AuditLogsPage.option3') }}</option>
+        <option value="change_request">{{ t('admin.AuditLogsPage.option4') }}</option>
+        <option value="rule">{{ t('admin.AuditLogsPage.option5') }}</option>
       </select>
-      <AppButton variant="primary" size="sm" @click="() => { page = 1; fetchItems() }">查询</AppButton>
+      <AppButton variant="primary" size="sm" @click="() => { page = 1; fetchItems() }">{{ t('admin.AuditLogsPage.AppButton') }}</AppButton>
     </div>
 
-    <AppEmptyState v-if="!loading && items.length === 0" title="暂无审计记录" />
+    <AppEmptyState v-if="!loading && items.length === 0" :title="t('admin.AuditLogsPage.title')" />
 
     <div v-else class="card overflow-hidden animate-fade-in-up">
       <!-- 桌面端表格 -->
       <table class="w-full text-sm hidden md:table">
         <thead>
           <tr class="border-b border-surface-100 bg-surface-50 text-surface-600">
-            <th class="text-left px-4 py-3 font-medium">时间</th>
-            <th class="text-left px-4 py-3 font-medium">管理员</th>
-            <th class="text-left px-4 py-3 font-medium">操作</th>
-            <th class="text-left px-4 py-3 font-medium">目标类型</th>
+            <th class="text-left px-4 py-3 font-medium">{{ t('admin.AuditLogsPage.th') }}</th>
+            <th class="text-left px-4 py-3 font-medium">{{ t('admin.AuditLogsPage.th2') }}</th>
+            <th class="text-left px-4 py-3 font-medium">{{ t('admin.AuditLogsPage.th3') }}</th>
+            <th class="text-left px-4 py-3 font-medium">{{ t('admin.AuditLogsPage.th4') }}</th>
             <th class="text-left px-4 py-3 font-medium">IP</th>
           </tr>
         </thead>

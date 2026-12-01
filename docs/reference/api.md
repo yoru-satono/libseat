@@ -209,7 +209,7 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 | `knowledge_sources` | `KnowledgeEvidence` | 本轮知识检索证据或不可用状态，成功回答后与历史一起保存 |
 | `action_proposed` | `AiActionView` | 已持久化的操作卡；不代表业务执行成功，独立于本轮 done/error；重复事件按 id 合并 |
 | `done` | `{inputTokens: integer, outputTokens: integer, usageKnown: boolean}` | 完整成功并保存历史；用量未知时计数为 0 且 usageKnown=false |
-| `error` | `{code: "C0002", message: string}` | 超时、上游失败或空回答；不会再发送 done |
+| `error` | `{code: "C0002", message: string, reason?: string}` | 超时、生成失败或空回答；reason 分别为 AI_RESPONSE_TIMEOUT、AI_GENERATION_FAILED、AI_EMPTY_RESPONSE；不会再发送 done |
 
 `KnowledgeEvidence` 为 `{status: "available"|"empty"|"unavailable", indexVersion: string|null, sources: [{number, sourceId, sectionId, title, heading, version, excerpt, url, score}]}`。sources 最多5章，由服务端角色过滤和检索产生，不由模型提供。url 是站内阅读地址 `/ai/knowledge/{sourceId}/{sectionId}?version=...`；前端根据经过编码的来源标识重新构造站内链接，不执行任意 URL。读取过期、删除或无权访问的来源统一返回 A0410；库故障为 C0002。知识事件不消耗业务工具调用预算，但检索时间计入回答总期限。
 
@@ -232,13 +232,13 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 
 准备接口要求当前会话未生成中，sourceResultId 必须来自该会话保存的成功查询；CREATE 的 targetId 必须是对应 searchAvailableSeats 返回的座位，CANCEL 必须是 listMyReservations/getMyReservation 返回的本人预约。日期时段由可信查询推导。模型的两个准备工具也使用相同来源成员校验，每轮最多准备一项，不向模型暴露确认工具。无效来源、目标或确认体附加字段为 A0400；跨用户读取、确认或关闭与不存在统一为 A0410。
 
-`AiActionView` 为 `{id: UUID, conversationId: UUID, type: "CREATE"|"CANCEL", status, target, createdAt, expiresAt, completedAt, result: ReservationResponse|null, error: {code, message}|null}`。三个时间为 ISO instant，completedAt 未完成时为 null。target 为 `{seat: {id, libraryId, libraryName, seatNo, floor, area, hasPower, hasComputer, hasWindow}, reservationId: UUID|null, date, startTime, endTime}`；CREATE 的 reservationId 为 null，执行成功后的预约编号在 result.id。
+`AiActionView` 为 `{id: UUID, conversationId: UUID, type: "CREATE"|"CANCEL", status, target, createdAt, expiresAt, completedAt, result: ReservationResponse|null, error: {code, message, reason?, details?}|null}`。三个时间为 ISO instant，completedAt 未完成时为 null。target 为 `{seat: {id, libraryId, libraryName, seatNo, floor, area, hasPower, hasComputer, hasWindow}, reservationId: UUID|null, date, startTime, endTime}`；CREATE 的 reservationId 为 null，执行成功后的预约编号在 result.id。
 
 | status | 含义 |
 | --- | --- |
 | PENDING | 等待用户点击；创建后5分钟到期，不锁座 |
 | SUCCEEDED | 本次业务操作已提交；result 是原始回执，重复确认复用；当前预约状态应另行查询 |
-| FAILED | 业务校验拒绝，error 包含原业务码和说明；不允许修改此操作参数重试 |
+| FAILED | 业务校验拒绝，error 包含原业务码和说明；源异常有结构化原因时附带 reason/details，旧回执可能无此字段；不允许修改此操作参数重试 |
 | EXPIRED | 到期后不能再执行，须重新查询并生成 |
 | CANCELLED | 主动关闭、被新方案替换、对话关闭或角色访问范围变化；不表示业务预约已取消 |
 

@@ -1,5 +1,7 @@
 package com.libseat.ai;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.exception.BusinessException;
 import java.util.*;
@@ -13,7 +15,7 @@ public final class AiRequestLimiter {
     public AiRequestLimiter(AiProperties properties) { this.properties = properties; }
     public synchronized Permit acquire(UUID owner) {
         if (active.containsKey(owner) || active.size() >= properties.getMaxConcurrent())
-            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,"已有回答或周报正在生成，或服务繁忙，请稍后重试");
+            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("aiRequestLimiter.message"));
         var permit = new Permit(owner); active.put(owner, permit); return permit;
     }
     public final class Permit implements AutoCloseable {

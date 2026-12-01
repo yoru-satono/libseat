@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ApiError } from '@/api/http'
+import { t } from '@/i18n'
 import { ref, watch, computed } from 'vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppButton from '@/components/common/AppButton.vue'
@@ -16,6 +18,7 @@ const startTime = ref('09:00')
 const endTime = ref('11:00')
 const loading = ref(false)
 const error = ref('')
+const invalidDuration = ref(false)
 const conflictPeriod = ref<string | null>(null)
 let contextVersion = 0
 const periodKey = (d: string, start: string, end: string) => JSON.stringify([d, start.slice(0, 5), end.slice(0, 5)])
@@ -24,22 +27,22 @@ const initiallyOccupied = computed(() => props.seat?.availableForPeriod === fals
   && !!props.initialDate && !!props.initialStartTime && !!props.initialEndTime
   && currentPeriod.value === periodKey(props.initialDate, props.initialStartTime, props.initialEndTime))
 const mustWait = computed(() => initiallyOccupied.value || conflictPeriod.value === currentPeriod.value)
-watch([date, startTime, endTime], () => { error.value = ''; conflictPeriod.value = null })
+watch([date, startTime, endTime], () => { error.value = ''; invalidDuration.value = false; conflictPeriod.value = null })
 watch(() => props.seat, () => {
   contextVersion++
   loading.value = false
   date.value = props.initialDate || ''
   startTime.value = props.initialStartTime || '09:00'
   endTime.value = props.initialEndTime || '11:00'
-  error.value = ''; conflictPeriod.value = null
+  error.value = ''; invalidDuration.value = false; conflictPeriod.value = null
 }, { immediate: true })
 function close() { if (!loading.value) emit('close') }
 async function joinQueue() {
   if (!props.seat || loading.value) return
   const version = contextVersion
   loading.value = true
-  try { await waitlistsApi.join({ seatId: props.seat.id, date: date.value, startTime: startTime.value, endTime: endTime.value }); toast.success('已加入候补，空位释放后将通知您'); if (version === contextVersion) emit('close') }
-  catch (e: any) { if (version === contextVersion) error.value = e?.message || '加入候补失败' }
+  try { await waitlistsApi.join({ seatId: props.seat.id, date: date.value, startTime: startTime.value, endTime: endTime.value }); toast.success(t('reservations.ReserveModal.message')); if (version === contextVersion) emit('close') }
+  catch (e: any) { if (version === contextVersion) error.value = e?.message || t('reservations.ReserveModal.message2') }
   finally { if (version === contextVersion) loading.value = false }
 }
 
@@ -57,13 +60,15 @@ async function submit() {
       startTime: startTime.value,
       endTime: endTime.value,
     })
-    toast.success('预约成功！')
+    toast.success(t('reservations.ReserveModal.message3'))
     emit('success')
     if (version === contextVersion) emit('close')
   } catch (e: any) {
     if (version === contextVersion) {
       conflictPeriod.value = e?.code === 'B0200' ? submittedPeriod : null
-      error.value = e?.message || '预约失败，请重试'
+      invalidDuration.value = e instanceof ApiError &&
+        (e.reason === 'RESERVATION_TOO_SHORT' || e.reason === 'RESERVATION_TOO_LONG')
+      error.value = e?.message || t('reservations.ReserveModal.message4')
     }
   } finally {
     if (version === contextVersion) loading.value = false
@@ -72,7 +77,7 @@ async function submit() {
 </script>
 
 <template>
-  <AppModal :open="!!seat" title="预约座位" @close="close">
+  <AppModal :open="!!seat" :title="t('reservations.ReserveModal.title')" @close="close">
     <div v-if="seat">
       <!-- 座位信息预览 -->
       <div class="bg-surface-50 rounded-card border border-surface-100 p-4 mb-4">
@@ -82,7 +87,7 @@ async function submit() {
 
       <div class="space-y-4">
         <div>
-          <label class="block text-sm font-medium text-surface-700 mb-1.5">预约日期 <span class="text-danger-500">*</span></label>
+          <label class="block text-sm font-medium text-surface-700 mb-1.5">{{ t('reservations.ReserveModal.label') }} <span class="text-danger-500">*</span></label>
           <input
             v-model="date"
             :disabled="loading"
@@ -93,12 +98,12 @@ async function submit() {
         </div>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-sm font-medium text-surface-700 mb-1.5">开始时间</label>
+            <label class="block text-sm font-medium text-surface-700 mb-1.5">{{ t('reservations.ReserveModal.label2') }}</label>
             <input v-model="startTime" :disabled="loading" type="time" class="input-field" />
           </div>
           <div>
-            <label class="block text-sm font-medium text-surface-700 mb-1.5">结束时间</label>
-            <input v-model="endTime" :disabled="loading" type="time" class="input-field" />
+            <label class="block text-sm font-medium text-surface-700 mb-1.5">{{ t('reservations.ReserveModal.label3') }}</label>
+            <input v-model="endTime" :aria-invalid="invalidDuration || undefined" :disabled="loading" type="time" class="input-field" />
           </div>
         </div>
         <p v-if="error" class="text-sm text-danger-500 flex items-center gap-1.5">
@@ -112,9 +117,9 @@ async function submit() {
 
     <template #footer>
       <div class="flex gap-3">
-        <AppButton variant="secondary" class="flex-1" :disabled="loading" @click="close">取消</AppButton>
-        <AppButton v-if="mustWait" variant="accent" :loading="loading" :disabled="!date" @click="joinQueue">加入候补</AppButton>
-        <AppButton v-else variant="primary" class="flex-1" :loading="loading" :disabled="!date" @click="submit">确认预约</AppButton>
+        <AppButton variant="secondary" class="flex-1" :disabled="loading" @click="close">{{ t('reservations.ReserveModal.AppButton') }}</AppButton>
+        <AppButton v-if="mustWait" variant="accent" :loading="loading" :disabled="!date" @click="joinQueue">{{ t('reservations.ReserveModal.AppButton2') }}</AppButton>
+        <AppButton v-else variant="primary" class="flex-1" :loading="loading" :disabled="!date" @click="submit">{{ t('reservations.ReserveModal.AppButton3') }}</AppButton>
       </div>
     </template>
   </AppModal>

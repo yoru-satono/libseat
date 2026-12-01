@@ -1,5 +1,7 @@
 package com.libseat.ai;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.exception.BusinessException;
 import java.time.Clock;
@@ -21,7 +23,7 @@ import reactor.core.Disposables;
 public class AiConversations {
     public enum Purpose { PERSONAL, ANALYTICS }
     public static final class AudienceChangedException extends BusinessException {
-        public AudienceChangedException() { super(ErrorCode.RESOURCE_NOT_FOUND, "知识访问范围已变化，请新建对话"); }
+        public AudienceChangedException() { super(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("aiConversations.message")); }
     }
     public record View(UUID id, Instant expiresAt, List<AiGateway.Turn> messages, boolean generating,
             List<com.libseat.ai.action.AiActionView> actions) {
@@ -100,7 +102,7 @@ public class AiConversations {
         expire();
         if (conversations.size() >= properties.getMaxSessions()
                 || conversations.values().stream().filter(c -> c.owner.equals(owner)).count() >= properties.getMaxSessionsPerUser()) {
-            throw unavailable("会话数量已达上限，请先删除旧会话");
+            throw unavailable(Messages.text("aiConversations.message2"));
         }
         var conversation = new Conversation(owner, clock.instant(), role,purpose);
         conversations.put(conversation.id, conversation);

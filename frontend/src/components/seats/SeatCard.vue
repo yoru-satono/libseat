@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed } from 'vue'
 import { ComputerDesktopIcon, BoltIcon, SunIcon } from '@heroicons/vue/24/outline'
 import AppBadge from '@/components/common/AppBadge.vue'
@@ -9,7 +10,7 @@ const props = defineProps<{ seat: Seat }>()
 const emit = defineEmits<{ reserve: [seat: Seat] }>()
 
 const AREA_LABEL: Record<string, string> = {
-  QUIET: '安静区', DISCUSSION: '讨论区', COMPUTER: '电脑区',
+  QUIET: t('seats.SeatCard.QUIET'), DISCUSSION: t('seats.SeatCard.DISCUSSION'), COMPUTER: t('seats.SeatCard.COMPUTER'),
 }
 
 // 区域颜色指示
@@ -39,14 +40,14 @@ const areaColor = computed(() => {
 
     <!-- 设施图标 -->
     <div class="flex items-center gap-3 mt-3 pl-2">
-      <span v-if="seat.hasComputer" title="有电脑" class="flex items-center gap-1 text-xs text-success-600">
-        <ComputerDesktopIcon class="w-4 h-4" /> 电脑
+      <span v-if="seat.hasComputer" :title="t('seats.SeatCard.title')" class="flex items-center gap-1 text-xs text-success-600">
+        <ComputerDesktopIcon class="w-4 h-4" /> {{ t('seats.SeatCard.span') }}
       </span>
-      <span v-if="seat.hasPower" title="有电源" class="flex items-center gap-1 text-xs text-warning-600">
-        <BoltIcon class="w-4 h-4" /> 电源
+      <span v-if="seat.hasPower" :title="t('seats.SeatCard.title2')" class="flex items-center gap-1 text-xs text-warning-600">
+        <BoltIcon class="w-4 h-4" /> {{ t('seats.SeatCard.span2') }}
       </span>
-      <span v-if="seat.hasWindow" title="靠窗" class="flex items-center gap-1 text-xs text-primary-600">
-        <SunIcon class="w-4 h-4" /> 靠窗
+      <span v-if="seat.hasWindow" :title="t('seats.SeatCard.span3')" class="flex items-center gap-1 text-xs text-primary-600">
+        <SunIcon class="w-4 h-4" /> {{ t('seats.SeatCard.span3') }}
       </span>
       <span v-if="!seat.hasComputer && !seat.hasPower && !seat.hasWindow" class="text-xs text-surface-400">-</span>
     </div>
@@ -59,11 +60,11 @@ const areaColor = computed(() => {
         size="sm"
         full-width
         @click="emit('reserve', seat)"
-      >{{ seat.availableForPeriod === false ? '候补' : '预约' }}</AppButton>
+      >{{ seat.availableForPeriod === false ? t('seats.SeatCard.text') : t('seats.SeatCard.text2') }}</AppButton>
       <div
         v-else
         class="w-full py-1.5 text-sm text-center text-surface-400 border border-dashed border-surface-200 rounded-button"
-      >暂不可预约</div>
+      >{{ t('seats.SeatCard.div') }}</div>
     </div>
   </div>
 </template>

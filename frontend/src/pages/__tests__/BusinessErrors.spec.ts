@@ -14,7 +14,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/api/seats', () => ({ seatsApi: { list: mocks.seats } }))
 vi.mock('@/api/reservations', () => ({ reservationsApi: { create: mocks.create } }))
 vi.mock('@/api/waitlists', () => ({ waitlistsApi: { join: mocks.join } }))
-vi.mock('@/api/http', () => ({ default: { get: async () => ({ data: { data: [] } }) } }))
+vi.mock('@/api/http', async importOriginal => ({
+  ...await importOriginal<typeof import('@/api/http')>(),
+  default: { get: async () => ({ data: { data: [] } }) },
+}))
 vi.mock('@/api/admin/libraries', () => ({ adminLibrariesApi: { list: mocks.libraries } }))
 vi.mock('@/api/admin/system', () => ({ adminSystemApi: {
   getRules: mocks.getRules, getLibraryRules: mocks.getLibraryRules,

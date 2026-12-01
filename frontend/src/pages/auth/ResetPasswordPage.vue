@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthLayout from '@/layouts/AuthLayout.vue'
@@ -21,10 +22,10 @@ async function submit() {
   loading.value = true
   try {
     await authApi.resetPassword(token.value, newPassword.value)
-    toast.success('密码重置成功！')
+    toast.success(t('auth.ResetPasswordPage.message'))
     router.push('/login')
   } catch (e: any) {
-    error.value = e?.message || '重置失败，链接可能已过期'
+    error.value = e?.message || t('auth.ResetPasswordPage.message2')
   } finally {
     loading.value = false
   }
@@ -33,11 +34,11 @@ async function submit() {
 
 <template>
   <AuthLayout>
-    <h2 class="font-display text-xl font-semibold text-surface-900 mb-6">重置密码</h2>
+    <h2 class="font-display text-xl font-semibold text-surface-900 mb-6">{{ t('auth.ResetPasswordPage.h2') }}</h2>
     <form @submit.prevent="submit" class="space-y-4">
       <div>
-        <label class="block text-sm font-medium text-surface-700 mb-1.5">新密码</label>
-        <input v-model="newPassword" type="password" minlength="8" placeholder="至少8位，含字母和数字"
+        <label class="block text-sm font-medium text-surface-700 mb-1.5">{{ t('auth.ResetPasswordPage.label') }}</label>
+        <input v-model="newPassword" type="password" minlength="8" :placeholder="t('auth.ResetPasswordPage.placeholder')"
           class="input-field" required />
       </div>
       <div v-if="error" class="flex items-center gap-2 bg-danger-50 border border-danger-200 rounded-lg px-3 py-2.5 text-sm text-danger-600">
@@ -47,7 +48,7 @@ async function submit() {
         <span>{{ error }}</span>
       </div>
       <AppButton type="submit" variant="primary" :loading="loading" :disabled="!token" full-width>
-        确认重置
+        {{ t('auth.ResetPasswordPage.AppButton') }}
       </AppButton>
     </form>
   </AuthLayout>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed } from 'vue'
 import type { ReservationStatus, SeatStatus, WaitlistStatus } from '@/types/api'
 
@@ -7,32 +8,38 @@ type Status = ReservationStatus | SeatStatus | WaitlistStatus | UserStatus | 'PE
 
 const props = defineProps<{
   status: Status
+  domain?: 'account'
   variant?: 'default' | 'dot' | 'outline' | 'pill'
   dotColor?: string
 }>()
 
-const MAP: Record<string, { label: string; cls: string }> = {
-  ACTIVE:      { label: '待签到', cls: 'bg-primary-50 text-primary-700' },
-  CHECKED_IN:  { label: '已签到', cls: 'bg-success-50 text-success-700' },
-  IN_USE:      { label: '使用中', cls: 'bg-accent-50 text-accent-700' },
-  COMPLETED:   { label: '已完成', cls: 'bg-surface-100 text-surface-600' },
-  CANCELLED:   { label: '已取消', cls: 'bg-danger-50 text-danger-600' },
-  NO_SHOW:     { label: '爽约',   cls: 'bg-warning-50 text-warning-700' },
-  AVAILABLE:   { label: '可预约', cls: 'bg-success-50 text-success-700' },
-  UNAVAILABLE: { label: '不可用', cls: 'bg-surface-100 text-surface-500' },
-  WAITING:     { label: '等待中', cls: 'bg-warning-50 text-warning-700' },
-  NOTIFIED:    { label: '已通知', cls: 'bg-primary-50 text-primary-600' },
-  EXPIRED:     { label: '已过期', cls: 'bg-surface-100 text-surface-500' },
-  CONVERTED:   { label: '已转换', cls: 'bg-success-50 text-success-700' },
-  PENDING:     { label: '待审核',  cls: 'bg-warning-50 text-warning-700' },
-  APPROVED:    { label: '已批准',  cls: 'bg-success-50 text-success-700' },
-  REJECTED:    { label: '已拒绝',  cls: 'bg-danger-50 text-danger-600' },
-  INACTIVE:    { label: '未激活',  cls: 'bg-surface-100 text-surface-500' },
-  LOCKED:      { label: '已锁定',  cls: 'bg-danger-50 text-danger-600' },
-  SUSPENDED:   { label: '已暂停',  cls: 'bg-warning-50 text-warning-700' },
-}
+const badges = computed<Record<string, { label: string; cls: string }>>(() => ({
+  ACTIVE:      { label: t('common.AppBadge.reservation.ACTIVE'), cls: 'bg-primary-50 text-primary-700' },
+  CHECKED_IN:  { label: t('common.AppBadge.reservation.CHECKED_IN'), cls: 'bg-success-50 text-success-700' },
+  IN_USE:      { label: t('common.AppBadge.reservation.IN_USE'), cls: 'bg-accent-50 text-accent-700' },
+  COMPLETED:   { label: t('common.AppBadge.reservation.COMPLETED'), cls: 'bg-surface-100 text-surface-600' },
+  CANCELLED:   { label: t('common.AppBadge.reservation.CANCELLED'), cls: 'bg-danger-50 text-danger-600' },
+  NO_SHOW:     { label: t('common.AppBadge.reservation.NO_SHOW'),   cls: 'bg-warning-50 text-warning-700' },
+  AVAILABLE:   { label: t('common.AppBadge.seat.AVAILABLE'), cls: 'bg-success-50 text-success-700' },
+  UNAVAILABLE: { label: t('common.AppBadge.seat.UNAVAILABLE'), cls: 'bg-surface-100 text-surface-500' },
+  WAITING:     { label: t('common.AppBadge.waitlist.WAITING'), cls: 'bg-warning-50 text-warning-700' },
+  NOTIFIED:    { label: t('common.AppBadge.waitlist.NOTIFIED'), cls: 'bg-primary-50 text-primary-600' },
+  EXPIRED:     { label: t('common.AppBadge.waitlist.EXPIRED'), cls: 'bg-surface-100 text-surface-500' },
+  CONVERTED:   { label: t('common.AppBadge.waitlist.CONVERTED'), cls: 'bg-success-50 text-success-700' },
+  PENDING:     { label: t('common.AppBadge.request.PENDING'),  cls: 'bg-warning-50 text-warning-700' },
+  APPROVED:    { label: t('common.AppBadge.request.APPROVED'),  cls: 'bg-success-50 text-success-700' },
+  REJECTED:    { label: t('common.AppBadge.request.REJECTED'),  cls: 'bg-danger-50 text-danger-600' },
+  INACTIVE:    { label: t('common.AppBadge.account.INACTIVE'),  cls: 'bg-surface-100 text-surface-500' },
+  LOCKED:      { label: t('common.AppBadge.account.LOCKED'),  cls: 'bg-danger-50 text-danger-600' },
+  SUSPENDED:   { label: t('common.AppBadge.account.SUSPENDED'),  cls: 'bg-warning-50 text-warning-700' },
+}))
 
-const info = computed(() => MAP[props.status] ?? { label: props.status, cls: 'bg-surface-100 text-surface-600' })
+const info = computed(() => {
+  if (props.domain === 'account' && props.status === 'ACTIVE') {
+    return { label: t('common.AppBadge.account.ACTIVE'), cls: 'bg-success-50 text-success-700' }
+  }
+  return badges.value[props.status] ?? { label: props.status, cls: 'bg-surface-100 text-surface-600' }
+})
 </script>
 
 <template>

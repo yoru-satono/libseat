@@ -1,5 +1,7 @@
 package com.libseat.service;
 
+import com.libseat.common.Messages;
+
 import com.libseat.dto.admin.AdminReservationResponse;
 import com.libseat.dto.reservation.ReservationResponse;
 import com.libseat.entity.ReservationStatus;
@@ -24,20 +26,20 @@ public class ExcelExportService {
     private static final DateTimeFormatter DT_FMT   = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private static final String[] USER_HEADERS = {
-            "序号", "图书馆", "座位号", "楼层", "区域",
-            "预约日期", "开始时间", "结束时间", "时长（分钟）", "状态",
-            "签到时间", "取消时间", "取消原因", "创建时间", "完成时间"
+            Messages.text("excelExportService.message"), Messages.text("excelExportService.message2"), Messages.text("excelExportService.message3"), Messages.text("excelExportService.message4"), Messages.text("excelExportService.message5"),
+            Messages.text("excelExportService.message6"), Messages.text("excelExportService.message7"), Messages.text("excelExportService.message8"), Messages.text("excelExportService.message9"), Messages.text("excelExportService.message10"),
+            Messages.text("excelExportService.message11"), Messages.text("excelExportService.message12"), Messages.text("excelExportService.message13"), Messages.text("excelExportService.message14"), Messages.text("excelExportService.message15")
     };
 
     private static final String[] ADMIN_HEADERS = {
-            "序号", "学号/工号", "姓名", "图书馆", "座位号", "楼层", "区域",
-            "预约日期", "开始时间", "结束时间", "时长（分钟）", "状态",
-            "签到时间", "取消时间", "取消原因", "创建时间", "完成时间"
+            Messages.text("excelExportService.message"), Messages.text("excelExportService.message16"), Messages.text("excelExportService.message17"), Messages.text("excelExportService.message2"), Messages.text("excelExportService.message3"), Messages.text("excelExportService.message4"), Messages.text("excelExportService.message5"),
+            Messages.text("excelExportService.message6"), Messages.text("excelExportService.message7"), Messages.text("excelExportService.message8"), Messages.text("excelExportService.message9"), Messages.text("excelExportService.message10"),
+            Messages.text("excelExportService.message11"), Messages.text("excelExportService.message12"), Messages.text("excelExportService.message13"), Messages.text("excelExportService.message14"), Messages.text("excelExportService.message15")
     };
 
     public byte[] exportReservations(List<ReservationResponse> rows) {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
-            Sheet sheet = wb.createSheet("预约记录");
+            Sheet sheet = wb.createSheet(Messages.text("excelExportService.createSheet"));
             CellStyle headerStyle = buildHeaderStyle(wb);
 
             writeRow(sheet.createRow(0), USER_HEADERS, headerStyle);
@@ -68,13 +70,13 @@ public class ExcelExportService {
             autoSize(sheet, USER_HEADERS.length);
             return toBytes(wb);
         } catch (IOException e) {
-            throw new RuntimeException("Excel 生成失败", e);
+            throw new RuntimeException(Messages.text("excelExportService.message18"), e);
         }
     }
 
     public byte[] exportAdminReservations(List<AdminReservationResponse> rows) {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
-            Sheet sheet = wb.createSheet("预约记录");
+            Sheet sheet = wb.createSheet(Messages.text("excelExportService.createSheet"));
             CellStyle headerStyle = buildHeaderStyle(wb);
 
             writeRow(sheet.createRow(0), ADMIN_HEADERS, headerStyle);
@@ -107,7 +109,7 @@ public class ExcelExportService {
             autoSize(sheet, ADMIN_HEADERS.length);
             return toBytes(wb);
         } catch (IOException e) {
-            throw new RuntimeException("Excel 生成失败", e);
+            throw new RuntimeException(Messages.text("excelExportService.message18"), e);
         }
     }
 
@@ -165,21 +167,21 @@ public class ExcelExportService {
     private static String translateArea(SeatArea area) {
         if (area == null) return "";
         return switch (area) {
-            case QUIET      -> "安静区";
-            case DISCUSSION -> "研讨区";
-            case COMPUTER   -> "机房区";
+            case QUIET      -> Messages.text("excelExportService.message19");
+            case DISCUSSION -> Messages.text("excelExportService.message20");
+            case COMPUTER   -> Messages.text("excelExportService.message21");
         };
     }
 
     private static String translateStatus(ReservationStatus status) {
         if (status == null) return "";
         return switch (status) {
-            case ACTIVE     -> "待开始";
-            case CHECKED_IN -> "已签到";
-            case IN_USE     -> "使用中";
-            case COMPLETED  -> "已完成";
-            case CANCELLED  -> "已取消";
-            case NO_SHOW    -> "爽约";
+            case ACTIVE     -> Messages.text("excelExportService.message22");
+            case CHECKED_IN -> Messages.text("excelExportService.message23");
+            case IN_USE     -> Messages.text("excelExportService.message24");
+            case COMPLETED  -> Messages.text("excelExportService.message25");
+            case CANCELLED  -> Messages.text("excelExportService.message26");
+            case NO_SHOW    -> Messages.text("excelExportService.message27");
         };
     }
 }

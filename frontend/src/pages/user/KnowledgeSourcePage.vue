@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import UserLayout from '@/layouts/UserLayout.vue'
@@ -14,7 +15,7 @@ async function load() {
     const result = await aiApi.source(String(route.params.source), String(route.params.section), String(route.query.version || ''))
     if (current === sequence) source.value = result.data.data
   } catch (failure: any) {
-    if (current === sequence) error.value = failure?.code === 'A0410' ? '来源已更新、不可用或无权访问，请返回对话重新查询。' : failure?.message || '来源暂时无法读取，请稍后重试。'
+    if (current === sequence) error.value = failure?.code === 'A0410' ? t('user.KnowledgeSourcePage.message') : failure?.message || t('user.KnowledgeSourcePage.message2')
   } finally { if (current === sequence) loading.value = false }
 }
 onMounted(load)
@@ -24,16 +25,16 @@ watch(() => route.fullPath, load)
 <template>
   <UserLayout>
     <main class="max-w-3xl w-full mx-auto px-4 py-6 sm:py-10">
-      <RouterLink to="/ai" class="text-sm text-primary-700 underline underline-offset-4">返回 AI 对话</RouterLink>
-      <p class="text-xs tracking-widest text-accent-600 mt-7 mb-2">LIBSEAT · 知识来源</p>
-      <p v-if="loading" role="status" class="text-sm text-surface-500 py-8">正在读取来源…</p>
+      <RouterLink to="/ai" class="text-sm text-primary-700 underline underline-offset-4">{{ t('user.KnowledgeSourcePage.RouterLink') }}</RouterLink>
+      <p class="text-xs tracking-widest text-accent-600 mt-7 mb-2">{{ t('user.KnowledgeSourcePage.p') }}</p>
+      <p v-if="loading" role="status" class="text-sm text-surface-500 py-8">{{ t('user.KnowledgeSourcePage.p2') }}</p>
       <div v-else-if="error" role="alert" class="mt-4 border border-warning-200 bg-warning-50 rounded-xl p-5 text-sm leading-7 text-warning-800">{{ error }}</div>
       <article v-else-if="source" class="bg-white rounded-card border border-surface-200 p-5 sm:p-8 shadow-sm">
         <p class="text-xs text-surface-500 mb-2">{{ source.title }}</p>
         <h1 class="text-xl sm:text-2xl font-display font-semibold leading-snug text-surface-900 break-words">{{ source.heading }}</h1>
-        <p class="mt-3 text-[11px] text-surface-400">内容版本 {{ source.version.slice(0, 12) }}</p>
+        <p class="mt-3 text-[11px] text-surface-400">{{ t('user.KnowledgeSourcePage.p3') }} {{ source.version.slice(0, 12) }}</p>
         <div class="mt-6 pt-5 border-t border-surface-100 text-sm leading-8 text-surface-700 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{{ source.body }}</div>
-        <p class="mt-7 text-xs leading-6 text-surface-400">本页提供操作说明与指标口径，当前图书馆参数、空位和预约状态以业务查询结果为准。</p>
+        <p class="mt-7 text-xs leading-6 text-surface-400">{{ t('user.KnowledgeSourcePage.p4') }}</p>
       </article>
     </main>
   </UserLayout>

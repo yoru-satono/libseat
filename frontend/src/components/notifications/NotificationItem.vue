@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed } from 'vue'
 import {
   CheckCircleIcon,
@@ -66,7 +67,7 @@ const iconColor = computed(() => {
         {{ notification.title }}
       </p>
       <p class="text-xs text-surface-500 mt-0.5 line-clamp-2">{{ notification.content }}</p>
-      <RouterLink v-if="notification.type === 'WAITLIST_AVAILABLE'" to="/waitlists" class="text-xs text-primary-700 underline" @click.stop>查看并确认候补</RouterLink>
+      <RouterLink v-if="notification.type === 'WAITLIST_AVAILABLE'" to="/waitlists" class="text-xs text-primary-700 underline" @click.stop>{{ t('notifications.NotificationItem.RouterLink') }}</RouterLink>
       <p class="text-[11px] text-surface-400 mt-1.5">{{ fromNow(notification.createdAt) }}</p>
     </div>
 
@@ -74,7 +75,7 @@ const iconColor = computed(() => {
     <button
       @click.stop="emit('remove', notification.id)"
       class="shrink-0 p-1.5 text-surface-400 hover:text-danger-500 hover:bg-danger-50 rounded-lg transition-colors"
-      title="删除"
+      :title="t('notifications.NotificationItem.title')"
     >
       <XCircleIcon class="w-4 h-4" />
     </button>

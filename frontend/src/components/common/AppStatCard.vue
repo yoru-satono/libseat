@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { appLocale } from '@/i18n/locale'
 import { computed } from 'vue'
 
 const props = defineProps<{
@@ -27,7 +28,7 @@ const colors = computed(() => colorMap[props.variant ?? 'primary'])
       <div class="flex-1 min-w-0">
         <p class="text-xs sm:text-sm text-surface-500 font-medium mb-1">{{ label }}</p>
         <p class="text-2xl sm:text-3xl font-bold text-surface-900 font-display tabular-nums">
-          {{ typeof value === 'number' ? value.toLocaleString() : value }}
+          {{ typeof value === 'number' ? value.toLocaleString(appLocale) : value }}
         </p>
         <div v-if="trend && trendLabel" class="flex items-center gap-1 mt-2">
           <svg

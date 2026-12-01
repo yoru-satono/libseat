@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { computed } from 'vue'
 import { MapPinIcon, CalendarIcon, ClockIcon } from '@heroicons/vue/24/outline'
 import AppBadge from '@/components/common/AppBadge.vue'
@@ -14,7 +15,7 @@ const canRenew = computed(() => props.reservation.canRenew ?? false)
 const canCheckout = computed(() => props.reservation.canCheckout ?? ['CHECKED_IN', 'IN_USE'].includes(props.reservation.status))
 
 const AREA_LABEL: Record<string, string> = {
-  QUIET: '安静区', DISCUSSION: '讨论区', COMPUTER: '电脑区',
+  QUIET: t('reservations.ReservationCard.QUIET'), DISCUSSION: t('reservations.ReservationCard.DISCUSSION'), COMPUTER: t('reservations.ReservationCard.COMPUTER'),
 }
 
 // 状态左侧颜色条
@@ -63,22 +64,22 @@ const statusColor = computed(() => {
           size="sm"
           class="flex-1"
           @click="emit('checkin', reservation.id)"
-        >签到</AppButton>
+        >{{ t('reservations.ReservationCard.AppButton') }}</AppButton>
         <AppButton
           v-if="canRenew"
           variant="accent"
           size="sm"
           class="flex-1"
           @click="emit('renew', reservation.id)"
-        >续约</AppButton>
-        <AppButton v-if="canCheckout" variant="secondary" size="sm" class="flex-1" @click="emit('checkout', reservation.id)">签退</AppButton>
+        >{{ t('reservations.ReservationCard.AppButton2') }}</AppButton>
+        <AppButton v-if="canCheckout" variant="secondary" size="sm" class="flex-1" @click="emit('checkout', reservation.id)">{{ t('reservations.ReservationCard.AppButton3') }}</AppButton>
         <AppButton
           v-if="canCancel"
           variant="ghost"
           size="sm"
           class="flex-1 !text-danger-600 hover:!bg-danger-50"
           @click="emit('cancel', reservation.id)"
-        >取消</AppButton>
+        >{{ t('reservations.ReservationCard.AppButton4') }}</AppButton>
       </div>
     </div>
   </div>

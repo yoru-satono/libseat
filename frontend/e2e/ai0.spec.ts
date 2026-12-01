@@ -55,3 +55,20 @@ test('anonymous visitor is redirected to login', async ({ page }) => {
   await page.goto('/ai')
   await expect(page).toHaveURL(/\/login\?redirect=/)
 })
+
+test('stream failures display the localized server message and retain the input', async ({ page }) => {
+  await prepare(page)
+  await page.route('**/api/v1/ai/conversations/*/messages', async route => {
+    expect(route.request().headers()['accept-language']).toBe('zh-CN')
+    await route.fulfill({
+      contentType: 'text/event-stream',
+      body: 'event:error\ndata:{"code":"C0002","reason":"AI_RESPONSE_TIMEOUT","message":"回答超时，请重试"}\n\n',
+    })
+  })
+  await page.goto('/ai')
+  const input = page.getByRole('textbox', { name: '发送消息' })
+  await input.fill('查看可用座位')
+  await page.getByRole('button', { name: '发送', exact: true }).click()
+  await expect(page.getByText('回答超时，请重试', { exact: true })).toBeVisible()
+  await expect(input).toHaveValue('查看可用座位')
+})

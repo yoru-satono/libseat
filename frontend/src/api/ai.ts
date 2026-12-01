@@ -1,3 +1,6 @@
+import { t } from '@/i18n'
+import { appLocale } from '@/i18n/locale'
+import type { ErrorMetadata } from './http'
 import http, { ApiError, clearAuthAndRedirect, refreshAccessToken } from './http'
 import type { Library, Seat, Reservation, Waitlist, SystemRules } from '@/types/api'
 
@@ -18,7 +21,7 @@ export interface AiMessage<T = AiQueryResult> { role: 'user' | 'assistant'; cont
 export interface AiAction {
   id: string; conversationId: string; type: 'CREATE' | 'CANCEL'; status: 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'EXPIRED' | 'CANCELLED'
   target: { seat: Pick<Seat, 'id' | 'libraryId' | 'libraryName' | 'seatNo' | 'floor' | 'area' | 'hasPower' | 'hasComputer' | 'hasWindow'>; reservationId: string | null; date: string; startTime: string; endTime: string }
-  createdAt: string; expiresAt: string; completedAt: string | null; result: Reservation | null; error: { code: string; message: string } | null
+  createdAt: string; expiresAt: string; completedAt: string | null; result: Reservation | null; error: ({ code: string; message: string } & ErrorMetadata) | null
 }
 export interface AiConversation<T = AiQueryResult> { id: string; expiresAt: string; messages: AiMessage<T>[]; generating: boolean; actions?: AiAction[] }
 export interface AiEvent { event: string; data: Record<string, unknown> }
@@ -46,7 +49,8 @@ export async function readAiEvents(body: ReadableStream<Uint8Array>, onEvent: (e
     if (!value) {
       if (data.length) {
         const payload = JSON.parse(data.join('\n')) as Record<string, unknown>
-        if (event === 'error') throw new ApiError(String(payload.code || 'C0002'), String(payload.message || 'AI 服务暂时不可用'))
+        if (event === 'error') throw new ApiError(String(payload.code || 'C0002'), String(payload.message || t('api.ai.message')),
+          { reason: typeof payload.reason === 'string' ? payload.reason : undefined })
         onEvent({ event, data: payload })
         if (event === 'done') done = true
       }
@@ -54,7 +58,7 @@ export async function readAiEvents(body: ReadableStream<Uint8Array>, onEvent: (e
     } else if (value.startsWith('event:')) event = value.slice(6).trim()
     else if (value.startsWith('data:')) {
       eventSize += value.length
-      if (eventSize > 524288) throw new ApiError('C0002', '回答数据格式异常')
+      if (eventSize > 524288) throw new ApiError('C0002', t('api.ai.message2'))
       data.push(value.slice(5).replace(/^ /, ''))
     }
   }
@@ -67,10 +71,10 @@ export async function readAiEvents(body: ReadableStream<Uint8Array>, onEvent: (e
         line(buffer.slice(0, end).replace(/\r$/, ''))
         buffer = buffer.slice(end + 1)
       }
-      if (buffer.length > 524288) throw new ApiError('C0002', '回答数据格式异常')
+      if (buffer.length > 524288) throw new ApiError('C0002', t('api.ai.message2'))
       if (chunk.done) break
     }
-    if (!done) throw new ApiError('C0002', '连接已中断，回答未完成，请重试')
+    if (!done) throw new ApiError('C0002', t('api.ai.message3'))
   } finally {
     await reader.cancel().catch(() => {})
     reader.releaseLock()
@@ -82,14 +86,17 @@ export async function streamAiMessage(id: string, message: string, signal: Abort
   const abort = () => controller.abort(signal.reason)
   signal.addEventListener('abort', abort, { once: true })
   if (signal.aborted) abort()
-  const timer = setTimeout(() => controller.abort(new DOMException('回答超时，请重试', 'TimeoutError')), 70000)
+  const timer = setTimeout(() => controller.abort(new DOMException(t('api.ai.message4'), 'TimeoutError')), 70000)
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
       const response = await fetch(`${http.defaults.baseURL}${path}/conversations/${id}/messages`, {
         method: 'POST', signal: controller.signal,
-        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json',
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json', 'Accept-Language': appLocale,
           Authorization: `Bearer ${localStorage.getItem('accessToken') || ''}` },
         body: JSON.stringify({ message }),
+      }).catch((error: unknown) => {
+        if (controller.signal.aborted || !(error instanceof TypeError)) throw error
+        throw new ApiError('C0002', t('api.ai.message5'))
       })
       if (response.headers.get('content-type')?.includes('application/json')) {
         const body = await response.json()
@@ -98,10 +105,10 @@ export async function streamAiMessage(id: string, message: string, signal: Abort
           catch (error) { clearAuthAndRedirect(); throw error }
         }
         if (['A0100', 'A0201', 'A0202', 'A0601', 'A0603'].includes(body.code)) clearAuthAndRedirect()
-        throw new ApiError(body.code || 'C0002', body.message || 'AI 服务暂时不可用')
+        throw new ApiError(body.code || 'C0002', body.message || t('api.ai.message'), body)
       }
       if (!response.ok || !response.headers.get('content-type')?.includes('text/event-stream') || !response.body) {
-        throw new ApiError('C0002', '无法连接 AI 服务，请稍后重试')
+        throw new ApiError('C0002', t('api.ai.message5'))
       }
       await readAiEvents(response.body, onEvent)
       return

@@ -213,6 +213,7 @@ class AiHttpIntegrationTest {
         var response = send("POST", "/conversations/" + id + "/messages", "{\"message\":\"tick\"}", token);
         assertTrue(response.body().contains("event:delta"));
         assertTrue(response.body().contains("回答超时"));
+        assertTrue(response.body().contains("AI_RESPONSE_TIMEOUT"));
         assertFalse(response.body().contains("event:done"));
         assertTrue(Duration.ofNanos(System.nanoTime() - start).toSeconds() < 5);
         assertTrue(providerCancelled.await(2, java.util.concurrent.TimeUnit.SECONDS));
@@ -249,6 +250,7 @@ class AiHttpIntegrationTest {
         UUID id = create();
         var response = send("POST", "/conversations/" + id + "/messages", "{\"message\":\"stall\"}", token);
         assertTrue(response.body().contains("回答超时"));
+        assertTrue(response.body().contains("AI_RESPONSE_TIMEOUT"));
         assertFalse(response.body().contains("event:done"));
         assertTrue(providerCancelled.await(2, java.util.concurrent.TimeUnit.SECONDS));
         assertEquals(0, body(send("GET", "/conversations/" + id, null, token)).path("data").path("messages").size());

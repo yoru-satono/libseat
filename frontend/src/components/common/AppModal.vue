@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/i18n'
 import { Dialog, DialogPanel, DialogTitle, TransitionChild, TransitionRoot } from '@headlessui/vue'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 
@@ -55,7 +56,7 @@ function handleClose() {
                 <slot name="title">{{ title }}</slot>
               </DialogTitle>
               <button
-                aria-label="关闭弹窗"
+                :aria-label="t('common.AppModal.arialabel')"
                 @click="emit('close')"
                 class="p-1.5 rounded-lg text-surface-400 hover:text-surface-600 hover:bg-surface-100 transition-colors"
               >

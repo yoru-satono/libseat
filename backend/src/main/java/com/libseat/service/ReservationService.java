@@ -82,7 +82,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         Seat seat = seatRepository.findById(req.getSeatId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "座位不存在"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("reservationService.message")));
         lock(user, seat);
         validateCreation(user, seat, req);
         LocalDate date = req.getDate();
@@ -101,8 +101,8 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         Notification notif = new Notification();
         notif.setUser(user);
         notif.setType(NotificationType.RESERVATION_SUCCESS);
-        notif.setTitle("预约成功");
-        notif.setContent(String.format("您已成功预约 %s %s %s–%s 的座位 %s。",
+        notif.setTitle(Messages.text("reservationService.setTitle"));
+        notif.setContent(String.format(Messages.text("reservationService.setContent"),
                 seat.getLibrary().getName(), date, startTime, endTime, seat.getSeatNo()));
         notif.setRelatedId(reservation.getId());
         notificationRepository.save(notif);
@@ -113,7 +113,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
 
     public void validateCreateReservation(UUID userId, CreateReservationRequest req) {
         User user = userRepository.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        Seat seat = seatRepository.findById(req.getSeatId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "座位不存在"));
+        Seat seat = seatRepository.findById(req.getSeatId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("reservationService.message")));
         validateCreation(user, seat, req);
     }
 
@@ -127,7 +127,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         LocalTime startTime = req.getStartTime();
         LocalTime endTime = req.getEndTime();
         if (!startTime.isBefore(endTime)) {
-            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "开始时间必须早于结束时间");
+            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.text("reservationService.message2"));
         }
 
         validateSlot(user, seat, date, startTime, endTime, true);
@@ -172,8 +172,8 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         Notification notif = new Notification();
         notif.setUser(r.getUser());
         notif.setType(NotificationType.RESERVATION_CANCELLED);
-        notif.setTitle("预约已取消");
-        notif.setContent(String.format("您在 %s %s %s–%s 的座位 %s 预约已取消。",
+        notif.setTitle(Messages.text("reservationService.setTitle2"));
+        notif.setContent(String.format(Messages.text("reservationService.setContent2"),
                 r.getSeat().getLibrary().getName(), r.getDate(),
                 r.getStartTime(), r.getEndTime(), r.getSeat().getSeatNo()));
         notif.setRelatedId(r.getId());
@@ -194,7 +194,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
 
         Seat seat = r.getSeat();
         if (!req.getQrToken().equals(seat.getQrToken())) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "二维码无效");
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("reservationService.message3"));
         }
 
         SystemRules rules = loadRules(seat.getLibrary().getId());
@@ -216,7 +216,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
 
         LocalTime newEndTime = req.getNewEndTime();
         if (!current.getEndTime().isBefore(newEndTime)) {
-            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "续约结束时间必须晚于当前结束时间");
+            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.text("reservationService.message4"));
         }
 
         validateSlot(current.getUser(), current.getSeat(), current.getDate(), current.getEndTime(), newEndTime, true);
@@ -252,8 +252,8 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         Notification notif = new Notification();
         notif.setUser(current.getUser());
         notif.setType(NotificationType.RENEWAL_SUCCESS);
-        notif.setTitle("续约成功");
-        notif.setContent(String.format("您在 %s %s 的座位 %s 已续约至 %s。",
+        notif.setTitle(Messages.text("reservationService.setTitle3"));
+        notif.setContent(String.format(Messages.text("reservationService.setContent3"),
                 current.getSeat().getLibrary().getName(), current.getDate(),
                 current.getSeat().getSeatNo(), newEndTime));
         notif.setRelatedId(renewed.getId());
@@ -302,8 +302,8 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         checkUserCanReserve(user);
         if (seat.getStatus() != SeatStatus.AVAILABLE) throw new BusinessException(ErrorCode.SEAT_UNAVAILABLE);
         if (!start.isBefore(end) || start.getSecond() != 0 || end.getSecond() != 0 || start.getNano() != 0 || end.getNano() != 0)
-            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, "时段必须为整分钟且开始早于结束");
-        if (requireFuture && LocalDateTime.of(date, start).isBefore(now())) throw new BusinessException(ErrorCode.PARAM_INVALID, "不能预约过去的时间");
+            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.text("reservationService.message5"));
+        if (requireFuture && LocalDateTime.of(date, start).isBefore(now())) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("reservationService.message6"));
         var rules = loadRules(seat.getLibrary().getId());
         validateAdvanceDays(date, rules); validateOpenHours(start, end, rules); validateDuration(start, end, rules);
     }
@@ -348,10 +348,10 @@ public class ReservationService extends com.libseat.common.BusinessTime {
                 && (at.isAfter(start.plusMinutes(rules.getCheckinLateMinutes())) || !at.isBefore(end))) {
             r.setStatus(ReservationStatus.NO_SHOW);
             var user = r.getUser(); user.setNoShowCount((short)(user.getNoShowCount() + 1));
-            Notification n = new Notification(); n.setUser(user); n.setRelatedId(id); n.setType(NotificationType.NO_SHOW_WARNING); n.setTitle("爽约提醒"); n.setContent("您的预约未在签到窗口内签到，已标记为爽约。"); notificationRepository.save(n);
+            Notification n = new Notification(); n.setUser(user); n.setRelatedId(id); n.setType(NotificationType.NO_SHOW_WARNING); n.setTitle(Messages.text("reservationService.setTitle4")); n.setContent(Messages.text("reservationService.setContent4")); notificationRepository.save(n);
             if (user.getNoShowCount() >= rules.getNoShowThreshold()) {
                 user.setNoShowCount((short)0); user.setSuspendedUntil(timestamp().plusDays(rules.getSuspendDays()));
-                Notification blocked = new Notification(); blocked.setUser(user); blocked.setRelatedId(id); blocked.setType(NotificationType.ACCOUNT_SUSPENDED); blocked.setTitle("预约权限已暂停"); blocked.setContent("因累计爽约，预约权限暂停至 " + user.getSuspendedUntil()); notificationRepository.save(blocked);
+                Notification blocked = new Notification(); blocked.setUser(user); blocked.setRelatedId(id); blocked.setType(NotificationType.ACCOUNT_SUSPENDED); blocked.setTitle(Messages.text("reservationService.setTitle5")); blocked.setContent(Messages.text("reservationService.setContent5") + user.getSuspendedUntil()); notificationRepository.save(blocked);
             }
             release(r, r.getStartTime(), r.getEndTime());
         } else if (checked(r) && !now().isBefore(end)) {
@@ -367,7 +367,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
                     child.setStatus(ReservationStatus.COMPLETED);
                     var end = LocalDateTime.of(child.getDate(), child.getEndTime()).atZone(clock.getZone()).toOffsetDateTime();
                     child.setCompletedAt(at.isBefore(end) ? at : end);
-                } else { child.setStatus(ReservationStatus.CANCELLED); child.setCancelledAt(at); child.setCancelReason("签退取消未使用续约"); }
+                } else { child.setStatus(ReservationStatus.CANCELLED); child.setCancelledAt(at); child.setCancelReason(Messages.text("reservationService.setCancelReason")); }
             }
             var childEnd = cancelDescendants(child, at);
             if (childEnd.isAfter(lastEnd)) lastEnd = childEnd;
@@ -379,8 +379,8 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         var snapshot = findReservation(id);
         var r = ownedLocked(snapshot.getUser().getId(), id);
         if (r.getStatus() != ReservationStatus.ACTIVE) throw new BusinessException(ErrorCode.RESERVATION_ALREADY_STARTED);
-        r.setStatus(ReservationStatus.CANCELLED); r.setCancelledAt(timestamp()); r.setCancelReason("管理员取消");
-        Notification n = new Notification(); n.setUser(r.getUser()); n.setType(NotificationType.RESERVATION_CANCELLED); n.setTitle("预约已取消"); n.setContent("您的预约已由管理员取消"); n.setRelatedId(id); notificationRepository.save(n);
+        r.setStatus(ReservationStatus.CANCELLED); r.setCancelledAt(timestamp()); r.setCancelReason(Messages.text("reservationService.setCancelReason2"));
+        Notification n = new Notification(); n.setUser(r.getUser()); n.setType(NotificationType.RESERVATION_CANCELLED); n.setTitle(Messages.text("reservationService.setTitle2")); n.setContent(Messages.text("reservationService.setContent6")); n.setRelatedId(id); notificationRepository.save(n);
         release(r, r.getStartTime(), r.getEndTime());
     }
 
@@ -434,12 +434,12 @@ public class ReservationService extends com.libseat.common.BusinessTime {
     private SystemRules loadRules(UUID libraryId) {
         return systemRulesRepository.findByLibraryId(libraryId)
                 .orElseGet(() -> systemRulesRepository.findByLibraryIsNull()
-                        .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR, "系统规则未配置")));
+                        .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR, Messages.text("reservationService.message7"))));
     }
 
     private Reservation findReservation(UUID reservationId) {
         return reservationRepository.findById(reservationId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "预约不存在"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("reservationService.message8")));
     }
 
     public ReservationResponse toResponse(Reservation r) {
