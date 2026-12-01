@@ -33,6 +33,20 @@ HTTP 非 2xx、网络错误、反向代理失败和 CORS 拒绝属于独立传�
 
 导出成功为 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`，Content-Disposition 为 attachment，文件名 `reservations-YYYY-MM-DD.xlsx` / `reservations-admin-YYYY-MM-DD.xlsx`，没有 Result 包装。超过 5000 行返回 A0420 JSON；即使以 blob 请求也必须检查 Content-Type 并解析错误。用户表含完成时间等 15 列，管理员表另加学号和姓名共 17 列；“时长”列仍为原预订起止差值，实际使用/额度应结合 completedAt。
 
+结构化错误字段按场景出现。预约时长 B0202 的 `reason` 为
+`RESERVATION_TOO_SHORT`、`RESERVATION_TOO_LONG` 或 `RENEWAL_CHAIN_TOO_LONG`，
+对应 `details.minMinutes` 或 `details.maxMinutes`（整数分钟）。重复待审 A0400
+返回 `CHANGE_REQUEST_ALREADY_PENDING`，省略 details。例如（省略 timestamp）：
+
+```json
+{"code":"B0202","message":"预约时长不得少于 30 分钟","data":null,"reason":"RESERVATION_TOO_SHORT","details":{"minMinutes":30}}
+```
+
+Bean Validation 错误增加 `fieldErrors`，每项包含 `field`、`reason`、`message`，
+长度错误另带 `details.minLength/maxLength`。字段原因包括 REQUIRED、INVALID_FORMAT、
+SIZE_OUT_OF_RANGE 和 INVALID_VALUE。旧客户端可继续展示顶层 message。
+
+
 ## 查询参数与时间格式
 
 | 简写 | 参数与约束 |
@@ -262,7 +276,7 @@ queryMetrics/comparePeriods 的 data 包含 kind（METRICS/COMPARISON）、metri
 
 每期 current/previous 包含 dateFrom/dateTo、publishedDays/publishedDates、missingDates、coverage（COMPLETE/PARTIAL/NONE）、quality（PASS/WARN/null）、asOfFrom/asOfTo 及 partitions。partitions 沿用分析接口的业务日期、模型/输入批次、截点与发布时间。指标查询另带 summary（复用 Metrics 或 null）和所选指标的 daily（businessDate、published、value、numerator、denominator）。previous 在非比较时为 null。
 
-change 为 `{delta, percentagePoints, relativeChange, reason}`，均为后端计算。比例的 percentagePoints 是百分点值，relativeChange 为小数比例；分母零则变化字段为空，前期零则仅相对变化为空。任一期未完整发布时 change=null、ranking=[]、comparable=false，已发布汇总仍保留。排名行含 rank、libraryId/libraryName、value、numerator/denominator、previousValue、change；最多10行，并列采用竞赛名次，按馆名/ID稳定排序，当前比例分母零不参与排名。空值与发布边界见 [AI4 指南](../guides/ai-analytics.md)。
+change 为 `{delta, percentagePoints, relativeChange, reason}`，均为后端计算。change 可选 reasonCode 为 ZERO_DENOMINATOR 或 ZERO_BASELINE，分别表示比例不可判定及无法计算相对变化。可计算时省略，历史数据也可能无此字段。比例的 percentagePoints 是百分点值，relativeChange 为小数比例；分母零则变化字段为空，前期零则仅相对变化为空。任一期未完整发布时 change=null、ranking=[]、comparable=false，已发布汇总仍保留。排名行含 rank、libraryId/libraryName、value、numerator/denominator、previousValue、change；最多10行，并列采用竞赛名次，按馆名/ID稳定排序，当前比例分母零不参与排名。空值与发布边界见 [AI4 指南](../guides/ai-analytics.md)。
 
 ## 请求结构
 

@@ -10,7 +10,7 @@ export interface AnalyticsPeriod {
   daily?: { businessDate: string; published: boolean; value: number | null; numerator: number | null; denominator: number | null }[]
   partitions: { businessDate: string; modelRunId: string; inputRunId: string; asOf: string; quality: string; generatedAt: string }[]
 }
-export interface AnalyticsChange { delta: number | null; percentagePoints: number | null; relativeChange: number | null; reason: string | null }
+export interface AnalyticsChange { delta: number | null; percentagePoints: number | null; relativeChange: number | null; reason: string | null; reasonCode?: 'ZERO_DENOMINATOR' | 'ZERO_BASELINE' }
 export interface AnalyticsPayload {
   kind: 'METRICS' | 'COMPARISON' | 'PUBLICATION'; metric?: AnalyticsMetric; groupBy?: 'TOTAL' | 'LIBRARY'; direction?: 'ASC' | 'DESC'
   filter?: { libraryId: string | null; libraryName?: string | null; floor: number | null; area: string | null }

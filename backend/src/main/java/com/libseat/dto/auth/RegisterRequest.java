@@ -21,7 +21,7 @@ public class RegisterRequest {
 
     @NotBlank
     @Size(min = 8, max = 100)
-    @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "密码必须包含字母和数字")
+    @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "{validation.password}")
     private String password;
 
     @NotBlank

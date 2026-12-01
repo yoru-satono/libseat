@@ -93,7 +93,10 @@ class ReservationControllerTest extends ControllerTestBase {
                         .content("{}")
                         .with(authentication(userAuth())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("A0400"));
+                .andExpect(jsonPath("$.code").value("A0400"))
+                .andExpect(jsonPath("$.fieldErrors.length()").value(4))
+                .andExpect(jsonPath("$.fieldErrors[*].reason",
+                        org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("REQUIRED"))));
     }
 
     @Test

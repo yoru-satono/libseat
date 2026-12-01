@@ -127,7 +127,8 @@ class UserServiceTest {
         ChangeFieldRequest req = new ChangeFieldRequest(); req.setFieldName("realName"); req.setNewValue("李四");
         assertThatThrownBy(() -> userService.createChangeRequest(userId, req))
                 .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PARAM_INVALID);
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.PARAM_INVALID)
+                .hasFieldOrPropertyWithValue("reason", "CHANGE_REQUEST_ALREADY_PENDING");
     }
 
     @Test

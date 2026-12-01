@@ -1,5 +1,7 @@
 package com.libseat.ai.analytics;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.exception.BusinessException;
 import com.libseat.service.AnalyticsService;
@@ -115,7 +117,7 @@ public class AiAnalyticsTools {
         var summary=cast(a.get("summary")); var baseline=b==null?null:cast(b.get("summary"));
         return map("kind",previous==null?"METRICS":"COMPARISON","metric",metric.name(),"groupBy",group.name(),"direction",direction.name(),
                 "filter",map("libraryId",library,"libraryName",library==null?null:jdbc.queryForObject("select name from dim.library where library_id=?",String.class,library),"floor",floor,"area",area),"current",a,"previous",b,"comparable",complete,
-                "comparisonReason",complete?null:"所选日期未完整发布，暂不计算差值或排名", "change",previous!=null && complete?change(summary,baseline,metric):null,
+                "comparisonReason",complete?null:Messages.text("analytics.incompletePublication"), "change",previous!=null && complete?change(summary,baseline,metric):null,
                 "ranking",ranking.stream().limit(10).toList(),"excludedLibraries",excluded,"totalLibraries",total);
     }
     private Map<String,Object> period(JdbcTemplate jdbc,Range range,UUID library,Integer floor,String area,Metric metric) {
@@ -160,10 +162,12 @@ public class AiAnalyticsTools {
     }
     public static Map<String,Object> change(Map<String,Object> current,Map<String,Object> previous,Metric metric){
         var a=current==null?null:current.get(metric.key);var b=previous==null?null:previous.get(metric.key);
-        if(a==null || b==null)return map("delta",null,"percentagePoints",null,"relativeChange",null,"reason","比例分母为零，暂无可判定数据");
+        if(a==null || b==null)return map("delta",null,"percentagePoints",null,"relativeChange",null,"reason",Messages.text("analytics.zeroDenominator"),"reasonCode","ZERO_DENOMINATOR");
         var delta=decimal(a).subtract(decimal(b));var base=decimal(b);
-        return map("delta",delta,"percentagePoints",metric.numerator==null?null:delta.multiply(BigDecimal.valueOf(100)),
-                "relativeChange",base.signum()==0?null:delta.divide(base,8,RoundingMode.HALF_UP),"reason",base.signum()==0?"前期为零，无法计算相对变化":null);
+        var result=map("delta",delta,"percentagePoints",metric.numerator==null?null:delta.multiply(BigDecimal.valueOf(100)),
+                "relativeChange",base.signum()==0?null:delta.divide(base,8,RoundingMode.HALF_UP),"reason",base.signum()==0?Messages.text("analytics.zeroBaseline"):null);
+        if(base.signum()==0) result.put("reasonCode","ZERO_BASELINE");
+        return result;
     }
     private Map<String,Object> authorized(UUID owner,Supplier<Map<String,Object>> work){access.requireAdmin(owner);var result=work.get();access.requireAdmin(owner);return result;}
     private Range range(LocalDate from,LocalDate to){

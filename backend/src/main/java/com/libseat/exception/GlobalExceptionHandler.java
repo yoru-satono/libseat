@@ -1,7 +1,9 @@
 package com.libseat.exception;
 
 import com.libseat.common.ErrorCode;
+import com.libseat.common.Messages;
 import com.libseat.common.Result;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.util.Map;
 import java.util.stream.Collectors;
 
 // Spring Security 的 AuthenticationException(401) 和 AccessDeniedException(403)
@@ -24,7 +27,7 @@ public class GlobalExceptionHandler {
     /** 业务异常：直接取 errorCode 和 message 返回 */
     @ExceptionHandler(BusinessException.class)
     public Result<?> handleBusiness(BusinessException e) {
-        return Result.fail(e.getErrorCode(), e.getMessage());
+        return Result.failure(e.getErrorCode(), e.getMessage(), e.getReason(), e.getDetails());
     }
 
     /** @Valid 注解触发的请求体校验失败，拼接所有字段错误描述 */
@@ -33,7 +36,12 @@ public class GlobalExceptionHandler {
         String message = e.getBindingResult().getFieldErrors().stream()
                 .map(FieldError::getDefaultMessage)
                 .collect(Collectors.joining("; "));
-        return Result.fail(ErrorCode.PARAM_INVALID, message);
+        return Result.validation(message, e.getBindingResult().getFieldErrors().stream()
+                .map(error -> fieldIssue(error.getField(), error.getCode(), error.getDefaultMessage(),
+                        error.contains(ConstraintViolation.class)
+                                ? error.unwrap(ConstraintViolation.class).getConstraintDescriptor().getAttributes()
+                                : Map.of()))
+                .toList());
     }
 
     /** @Validated 注解触发的方法参数（如路径变量、查询参数）校验失败 */
@@ -42,7 +50,27 @@ public class GlobalExceptionHandler {
         String message = e.getConstraintViolations().stream()
                 .map(v -> v.getPropertyPath() + " " + v.getMessage())
                 .collect(Collectors.joining("; "));
-        return Result.fail(ErrorCode.PARAM_INVALID, message);
+        return Result.validation(message, e.getConstraintViolations().stream().map(violation -> {
+            String path = violation.getPropertyPath().toString();
+            var descriptor = violation.getConstraintDescriptor();
+            return fieldIssue(path.substring(path.indexOf('.') + 1),
+                    descriptor == null ? null : descriptor.getAnnotation().annotationType().getSimpleName(),
+                    violation.getMessage(), descriptor == null ? Map.of() : descriptor.getAttributes());
+        }).toList());
+    }
+
+    private Result.FieldIssue fieldIssue(String field, String constraint, String message, Map<String, Object> attributes) {
+        String reason = switch (constraint == null ? "" : constraint) {
+            case "NotNull", "NotBlank", "NotEmpty" -> "REQUIRED";
+            case "Email", "Pattern" -> "INVALID_FORMAT";
+            case "Size" -> "SIZE_OUT_OF_RANGE";
+            default -> "INVALID_VALUE";
+        };
+        Map<String, Object> details = Map.of();
+        if ("Size".equals(constraint) && attributes.containsKey("min") && attributes.containsKey("max")) {
+            details = Map.of("minLength", attributes.get("min"), "maxLength", attributes.get("max"));
+        }
+        return new Result.FieldIssue(field, reason, message, details);
     }
 
     /** 请求体 JSON 格式错误或无法反序列化 */
@@ -68,7 +96,8 @@ public class GlobalExceptionHandler {
         for (Throwable cause = e; cause != null; cause = cause.getCause()) {
             if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
                     && "uq_user_change_requests_pending".equals(violation.getConstraintName())) {
-                return Result.fail(ErrorCode.PARAM_INVALID, "该字段已有待审核申请");
+                return Result.failure(ErrorCode.PARAM_INVALID, Messages.text("changeRequest.pending"),
+                        "CHANGE_REQUEST_ALREADY_PENDING", null);
             }
         }
         String message = e.getMostSpecificCause().getMessage();

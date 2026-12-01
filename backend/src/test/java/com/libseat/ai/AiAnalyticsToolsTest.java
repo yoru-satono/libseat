@@ -14,6 +14,19 @@ import static org.mockito.Mockito.*;
 class AiAnalyticsToolsTest {
     final AiAnalyticsTools tools=mock(AiAnalyticsTools.class);final UUID owner=UUID.randomUUID();
     AiToolExecution execution(AiConversations.Purpose purpose,UserRole role){return new AiToolExecution(new AiGateway.Request(owner,List.of(),() -> true,role,null,null,List.of(),purpose),() -> true,r -> {},Clock.systemUTC(),new SimpleMeterRegistry());}
+    @Test void comparisonReasonsDescribeUnavailableValues() {
+        var metric = AiAnalyticsTools.Metric.ROOT_RESERVATIONS;
+        var current = Map.<String, Object>of("rootReservationCount", 2);
+        assertThat(AiAnalyticsTools.change(current, Map.of("rootReservationCount", 1), metric))
+                .doesNotContainKey("reasonCode");
+        assertThat(AiAnalyticsTools.change(current, Map.of("rootReservationCount", 0), metric))
+                .containsEntry("reasonCode", "ZERO_BASELINE")
+                .containsEntry("relativeChange", null);
+        assertThat(AiAnalyticsTools.change(Map.of(), Map.of(), AiAnalyticsTools.Metric.NO_SHOW_RATE))
+                .containsEntry("reasonCode", "ZERO_DENOMINATOR")
+                .containsEntry("delta", null);
+    }
+
     @Test void onlyAnalyticsModeAdminsReceiveFourReadTools(){
         var callbacks=execution(AiConversations.Purpose.ANALYTICS,UserRole.ADMIN).analyticsCallbacks(tools);
         assertThat(callbacks).extracting(c -> c.getToolDefinition().name()).containsExactly("getAnalyticsFilters","queryMetrics","comparePeriods","getPublicationStatus");

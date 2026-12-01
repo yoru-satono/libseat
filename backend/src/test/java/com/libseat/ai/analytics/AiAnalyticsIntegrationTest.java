@@ -72,6 +72,7 @@ class AiAnalyticsIntegrationTest {
         var none=tools.query(owner,new Query(from.minusYears(1),to.minusYears(1),null,null,null,null,null,null));
         assertThat(((Map<?,?>)none.get("current")).get("summary")).isNull();
         var change=change(Map.of("rootReservationCount",1),Map.of("rootReservationCount",0),Metric.ROOT_RESERVATIONS);
+        assertThat(change).containsEntry("reasonCode", "ZERO_BASELINE");
         assertThat(change.get("relativeChange")).isNull();assertThat(decimal(change.get("delta"))).isEqualByComparingTo("1");
     }
     @Test void tiesHaveStableCompetitionRanksAndNullRatiosAreExcluded(){

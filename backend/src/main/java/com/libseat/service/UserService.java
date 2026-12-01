@@ -1,5 +1,7 @@
 package com.libseat.service;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.user.*;
@@ -91,7 +93,7 @@ public class UserService extends com.libseat.common.BusinessTime {
         }
         if (changeRequestRepository.existsByUserIdAndFieldNameAndStatus(
                 userId, fieldName, ChangeRequestStatus.PENDING)) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "该字段已有待审核申请");
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("changeRequest.pending"), "CHANGE_REQUEST_ALREADY_PENDING", null);
         }
 
         validateFieldValue(fieldName, req.getNewValue());

@@ -69,4 +69,8 @@ SSE 两条消息入口共用以下审计结论。
 | action_proposed | 使用持久化回执结构。当前动作状态和目标已有独立字段。 |
 | error | 保留事件和旧字段，按错误契约增补结构化原因。 |
 
-文档差异：路由表将 SSE 前鉴权也归入 HTTP 200，但安全过滤器可以先返回实际 401/403 Result。后续按真实响应区分鉴权与业务失败，下载失败同样可能先经过鉴权。报告契约中的 INTERRUPTED 是失败码，任务状态仍为 FAILED。 [安全配置](../../backend/src/main/java/com/libseat/config/SecurityConfig.java) · [周报实现](../../backend/src/main/java/com/libseat/ai/report/AiReportService.java)
+传输边界：SSE 建流前和附件下载前的应用鉴权失败由 SecurityConfig 返回 HTTP 200 Result，客户端按 Content-Type 和业务码处理。代理或网络层失败可以有独立的 HTTP 状态。报告契约中的 INTERRUPTED 是失败码，任务状态仍为 FAILED。 [安全配置](../../backend/src/main/java/com/libseat/config/SecurityConfig.java) · [周报实现](../../backend/src/main/java/com/libseat/ai/report/AiReportService.java)
+
+## 第二阶段落地
+
+REST 已扩展 B0202 时长原因、重复待审原因及 Bean Validation 的 fieldErrors。AI 运营比较已扩展 reasonCode，旧快照可继续显示 reason。响应示例及可空约定见 [API 契约](api.md)。取消类型、通知模板、SSE 错误及持久化回执属于后续阶段。

@@ -1,5 +1,7 @@
 package com.libseat.service;
 
+import com.libseat.common.Messages;
+
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.reservation.*;
@@ -221,7 +223,12 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         var rules = loadRules(current.getSeat().getLibrary().getId());
         validateDailyLimit(userId, current.getDate(), current.getEndTime(), newEndTime, rules);
         Reservation root = current; while (root.getParent() != null) root = root.getParent();
-        if (Duration.between(root.getStartTime(), newEndTime).toMinutes() > rules.getSingleMaxHours() * 60L) throw new BusinessException(ErrorCode.RESERVATION_DURATION_INVALID);
+        long maxMinutes = rules.getSingleMaxHours() * 60L;
+        if (Duration.between(root.getStartTime(), newEndTime).toMinutes() > maxMinutes) {
+            throw new BusinessException(ErrorCode.RESERVATION_DURATION_INVALID,
+                    Messages.text("reservation.chainTooLong"), "RENEWAL_CHAIN_TOO_LONG",
+                    java.util.Map.of("maxMinutes", maxMinutes));
+        }
 
         List<Reservation> conflicts = reservationRepository.findConflicting(
                 current.getSeat().getId(), current.getDate(),
@@ -398,11 +405,13 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         long minutes = Duration.between(startTime, endTime).toMinutes();
         if (minutes < rules.getSingleMinMinutes()) {
             throw new BusinessException(ErrorCode.RESERVATION_DURATION_INVALID,
-                    "预约时长不得少于 " + rules.getSingleMinMinutes() + " 分钟");
+                    Messages.text("reservation.tooShort", rules.getSingleMinMinutes()), "RESERVATION_TOO_SHORT",
+                    java.util.Map.of("minMinutes", (int) rules.getSingleMinMinutes()));
         }
         if (minutes > (long) rules.getSingleMaxHours() * 60) {
             throw new BusinessException(ErrorCode.RESERVATION_DURATION_INVALID,
-                    "单次预约时长不得超过 " + rules.getSingleMaxHours() + " 小时");
+                    Messages.text("reservation.tooLong", rules.getSingleMaxHours()), "RESERVATION_TOO_LONG",
+                    java.util.Map.of("maxMinutes", rules.getSingleMaxHours() * 60L));
         }
     }
 

@@ -151,7 +151,28 @@ class ReservationServiceTest {
 
         assertThatThrownBy(() -> reservationService.createReservation(userId, req))
                 .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESERVATION_DURATION_INVALID);
+                .hasFieldOrPropertyWithValue("errorCode", ErrorCode.RESERVATION_DURATION_INVALID)
+                .hasFieldOrPropertyWithValue("reason", "RESERVATION_TOO_SHORT")
+                .hasFieldOrPropertyWithValue("details", java.util.Map.of("minMinutes", 30));
+    }
+
+    @Test
+    void createReservation_durationTooLongExposesMinutesAndKeepsHoursInMessage() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+        when(seatRepository.findById(seatId)).thenReturn(Optional.of(seat));
+        when(systemRulesRepository.findByLibraryId(any())).thenReturn(Optional.of(rules));
+
+        CreateReservationRequest req = new CreateReservationRequest();
+        req.setSeatId(seatId);
+        req.setDate(reservationService.today());
+        req.setStartTime(LocalTime.of(9, 0));
+        req.setEndTime(LocalTime.of(14, 0));
+
+        assertThatThrownBy(() -> reservationService.createReservation(userId, req))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("单次预约时长不得超过 4 小时")
+                .hasFieldOrPropertyWithValue("reason", "RESERVATION_TOO_LONG")
+                .hasFieldOrPropertyWithValue("details", java.util.Map.of("maxMinutes", 240L));
     }
 
     @Test
@@ -295,6 +316,23 @@ class ReservationServiceTest {
         ReservationResponse resp = reservationService.renew(userId, reservationId, req);
 
         assertThat(resp).isNotNull();
+    }
+
+    @Test
+    void renew_chainTooLongExposesChainLimit() {
+        LocalTime end = LocalTime.of(8, 10);
+        Reservation reservation = checkedInReservation(reservationService.today(), LocalTime.of(7, 0), end);
+        when(reservationRepository.findById(reservationId)).thenReturn(Optional.of(reservation));
+        when(systemRulesRepository.findByLibraryId(any())).thenReturn(Optional.of(rules));
+
+        RenewRequest req = new RenewRequest();
+        req.setNewEndTime(LocalTime.of(11, 30));
+
+        assertThatThrownBy(() -> reservationService.renew(userId, reservationId, req))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("单次预约时长不合规")
+                .hasFieldOrPropertyWithValue("reason", "RENEWAL_CHAIN_TOO_LONG")
+                .hasFieldOrPropertyWithValue("details", java.util.Map.of("maxMinutes", 240L));
     }
 
     @Test

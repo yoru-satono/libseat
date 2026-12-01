@@ -91,11 +91,17 @@ class AuthControllerTest extends ControllerTestBase {
         req.setUserNo("S002"); req.setRealName("李四");
         req.setPassword("weakpassword"); req.setEmail("b@b.com");
 
-        mockMvc.perform(post("/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value("A0400"));
+        for (String language : java.util.List.of("", "en-US")) {
+            var request = post("/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(req));
+            if (!language.isEmpty()) request.header("Accept-Language", language);
+            mockMvc.perform(request)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("A0400"))
+                    .andExpect(jsonPath("$.message").value("密码必须包含字母和数字"))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("password"))
+                    .andExpect(jsonPath("$.fieldErrors[0].reason").value("INVALID_FORMAT"));
+        }
     }
 
     @Test

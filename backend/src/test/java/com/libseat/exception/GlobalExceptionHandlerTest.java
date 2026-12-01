@@ -33,6 +33,7 @@ class GlobalExceptionHandlerTest {
         var result = handler.handleIntegrity(new org.springframework.dao.DataIntegrityViolationException("write failed", violation));
         assertThat(result.getCode()).isEqualTo("A0400");
         assertThat(result.getMessage()).isEqualTo("该字段已有待审核申请");
+        assertThat(result.getReason()).isEqualTo("CHANGE_REQUEST_ALREADY_PENDING");
     }
 
     @Test
@@ -80,6 +81,8 @@ class GlobalExceptionHandlerTest {
 
         assertThat(result.getCode()).isEqualTo("A0400");
         assertThat(result.getMessage()).contains("邮箱格式不正确").contains("密码长度不足");
+        assertThat(result.getFieldErrors()).extracting(Result.FieldIssue::field)
+                .containsExactly("email", "password");
     }
 
     @Test
@@ -96,6 +99,20 @@ class GlobalExceptionHandlerTest {
         assertThat(result.getCode()).isEqualTo("A0400");
         assertThat(result.getMessage()).contains("startTime").contains("不能为空");
     }
+
+    @Test
+    void validationLengthLimitsComeFromConstraintMetadata() {
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var violations = factory.getValidator().validate(new LengthProbe("x"));
+            var issue = handler.handleConstraintViolation(new ConstraintViolationException(violations))
+                    .getFieldErrors().getFirst();
+            assertThat(issue.field()).isEqualTo("value");
+            assertThat(issue.reason()).isEqualTo("SIZE_OUT_OF_RANGE");
+            assertThat(issue.details()).containsEntry("minLength", 3).containsEntry("maxLength", 8);
+        }
+    }
+
+    private record LengthProbe(@jakarta.validation.constraints.Size(min = 3, max = 8) String value) {}
 
     @Test
     void handleNotReadable_returns_format_error() {
