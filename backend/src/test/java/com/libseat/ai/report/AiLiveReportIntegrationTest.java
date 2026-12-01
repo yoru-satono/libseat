@@ -32,7 +32,7 @@ class AiLiveReportIntegrationTest {
     @Test void realProviderCreatesCompleteAndPartialReportsAndDownloadsPersistedPdf()throws Exception{
         UUID owner=UUID.randomUUID();String userNo="AI5"+owner.toString().substring(0,8);
         jdbc.update("insert into users(user_id,user_no,real_name,password_hash,email,role,status) values(?,?,?,?,?,'ADMIN','ACTIVE')",owner,userNo,"合成周报管理员",passwords.encode("AI5-live-pass1!"),userNo+"@example.test");
-        var evidence=new LinkedHashMap<String,Object>();var reports=new ArrayList<JsonNode>();
+        var evidence=new LinkedHashMap<String,Object>();var reports=new ArrayList<Map<String,Object>>();
         try{
             String token=send("POST","/auth/login",Map.of("userNo",userNo,"password","AI5-live-pass1!"),null).path("data").path("accessToken").asString();
             for(boolean partial:new boolean[]{false,true}){
@@ -48,8 +48,15 @@ class AiLiveReportIntegrationTest {
                 if(partial)assertThat(report.path("highlights").size()).isZero();
                 assertThat(send("POST","/admin/ai/reports",query,token).path("data").path("id").asString()).isEqualTo(id);
                 var pdf=client.send(request("GET","/admin/ai/reports/"+id+"/pdf",null,token),HttpResponse.BodyHandlers.ofByteArray());assertThat(pdf.headers().firstValue("content-type").orElse("")).contains("application/pdf");
+                assertThat(pdf.statusCode()).isEqualTo(200);
+                try (var document = org.apache.pdfbox.Loader.loadPDF(pdf.body())) {
+                    assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document))
+                            .contains("运营周报", "根预约数");
+                }
                 if(!partial)Files.write(Path.of("target/ai5-live-"+settings.selectedProvider()+".pdf"),pdf.body());
-                reports.add(report);
+                reports.add(Map.of("partial",partial,"status","READY","pdfVerified",true,
+                        "model",report.path("model").asString(),"inputTokens",report.path("inputTokens").asInt(),
+                        "outputTokens",report.path("outputTokens").asInt(),"durationMs",report.path("durationMs").asLong()));
             }
             evidence.put("provider",settings.selectedProvider());evidence.put("reports",reports);evidence.put("completedAt",Instant.now().toString());
         }finally{jdbc.update("delete from ai_reports where owner_id=?",owner);jdbc.update("delete from users where user_id=?",owner);}

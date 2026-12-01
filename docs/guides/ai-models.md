@@ -64,6 +64,6 @@ try {
 }
 ```
 
-该测试固定选择 Gemini，使用独立业务库、SELECT-only 合成分析库和合成管理员，验证登录、中文聊天、空位查询、准备与点击预约、准备与点击取消、运营比较，结束清理合成数据。证据写入忽略的 `backend/target/gemini-live-evidence.json`，记录实际模型及用量。原 DeepSeek 联网验收固定选择 DeepSeek，额外配置 Gemini Key 不会改变它的服务商。
+该测试固定选择 Gemini，使用独立业务库、SELECT-only 合成分析库和合成管理员，验证登录、中文聊天、取消规则知识引用、空位查询、准备与点击预约、准备与点击取消、运营比较，结束清理合成数据。证据写入忽略的 `backend/target/gemini-live-evidence.json`，记录实际模型及用量。原 DeepSeek 联网验收固定选择 DeepSeek，额外配置 Gemini Key 不会改变它的服务商。
 
 本次适配及配置 Key 后的[真实调用结果](testing.md#2026年11月27日-gemini-真实调用验收)见测试指南。没有 Key 时不将协议测试计作真实 Google 验收。

@@ -4,6 +4,20 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年12月1日 i18n 收尾验收
+
+| 检查 | 环境与范围 | 结果 |
+| --- | --- | --- |
+| 后端常规回归 | Java 25、PostgreSQL 17、Docker，`mvn -o -B -q test -Dspring.profiles.active=prod` | 474 通过，8 项显式验收跳过，0 失败。知识库存储 3 项全部通过 |
+| 前端 | `pnpm run build`、`pnpm exec vitest run --no-file-parallelism` | 生产构建、类型检查和 155 项单测通过 |
+| 浏览器 | 生产构建、独立 PostgreSQL 与 Mailpit、Chromium 147，运行 auth、business-errors、ai0、ai3、ai4、ai5 | 25 项通过。登录、预约候补、SSE 错误、AI 确认、运营比较及周报下载 |
+| 知识索引 | Ollama 0.13.0、`bge-m3:567m`、`pgvector/pgvector:pg17`，运行 `KnowledgeCli sync` | 32 章、32 个向量发布成功 |
+| Gemini 聊天与业务 | `LIBSEAT_LIVE_GEMINI_TEST=true`，运行 `AiLiveGeminiIntegrationTest` | 1 项通过。六轮涵盖中文问候、取消规则来源、空位、点击确认预约及取消、运营比较 |
+| Gemini 周报 | `AI_PROVIDER=gemini`、`LIBSEAT_LIVE_AI5_TEST=true`，运行 `AiLiveReportIntegrationTest` | 1 项通过。完整和缺失两份周报均可幂等读取，下载 PDF 后可提取中文标题和核心指标 |
+
+真实验收使用 `gemini-3.5-flash-lite`，从进程环境向测试容器注入密钥。聊天六轮累计输入 57,323、输出 803 Token。两份周报分别为 844/86 和 716/77 Token。知识问答引用了实际返回的 `cancel-booking` 章节编号。合成业务和独立分析数据已清理。用量和结果摘要写入忽略的 `backend/target/gemini-live-evidence.json` 与 `backend/target/ai5-live-gemini-evidence.json`。
+
+
 ## 2026年11月27日 AI5 周报与交付验收
 
 在 `feature/spring-ai-assistant` 实现管理员本人周报列表、后台生成、持久化、受控事实摘要及中文 PDF 下载。沿用 Java25、Boot4.0.6、Spring AI2.0.3 和原服务商选择，新增 PDFBox3.0.8 与有许可和校验值的静态中文字体，无新增常驻容器。已有业务库需应用 [AI5 迁移](../../backend/sql/migrations/20261127_ai_reports.sql)，普通查询和 PDF 导出均不写分析库。
