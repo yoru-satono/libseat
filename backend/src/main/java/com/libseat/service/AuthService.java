@@ -110,8 +110,8 @@ public class AuthService extends com.libseat.common.BusinessTime {
                 Notification notif = new Notification();
                 notif.setUser(user);
                 notif.setType(NotificationType.ACCOUNT_LOCKED);
-                notif.setTitle(Messages.text("authService.setTitle"));
-                notif.setContent(String.format(Messages.text("authService.setContent"),
+                notif.setTitle(Messages.text(Messages.language(user.getPreferredLocale()), "authService.setTitle"));
+                notif.setContent(String.format(Messages.text(Messages.language(user.getPreferredLocale()), "authService.setContent"),
                         MAX_FAILED_ATTEMPTS, LOCK_MINUTES));
                 notificationRepository.save(notif);
             }
@@ -155,7 +155,8 @@ public class AuthService extends com.libseat.common.BusinessTime {
             et.setType(TokenType.PASSWORD_RESET);
             et.setExpiresAt(timestamp().plusHours(tokenExpiryHours));
             emailTokenRepository.save(et);
-            emailService.sendPasswordReset(user.getEmail(), user.getRealName(), token);
+            var locale = user.getPreferredLocale() == null ? Messages.currentLocale() : Messages.language(user.getPreferredLocale());
+            Messages.withLocale(locale, () -> emailService.sendPasswordReset(user.getEmail(), user.getRealName(), token));
         });
     }
 

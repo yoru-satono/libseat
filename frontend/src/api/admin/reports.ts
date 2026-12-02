@@ -1,4 +1,5 @@
 import http from '../http'
+import type { AppLocale } from '@/i18n/locale'
 import type { ApiResponse, PageResult } from '@/types/api'
 import type { AnalyticsPeriod } from './ai'
 
@@ -12,6 +13,7 @@ export interface ReportDocument {
   allowedSuggestions: string[]
 }
 export interface AiReport {
+  locale?: AppLocale
   id: string; query: ReportRequest; status: 'GENERATING' | 'READY' | 'FAILED'; document: ReportDocument | null
   provider: string; model: string; promptVersion: string; templateVersion: string; inputTokens: number; outputTokens: number
   usageKnown: boolean; durationMs: number; failureCode: string | null; failureMessage: string | null; createdAt: string; completedAt: string | null

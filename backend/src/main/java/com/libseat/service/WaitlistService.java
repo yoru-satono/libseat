@@ -143,8 +143,8 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
             if (!deadline.isAfter(timestamp())) { first.setStatus(WaitlistStatus.WAITING); first.setNotifiedAt(null); first.setOfferedStartTime(null); first.setOfferedEndTime(null); continue; }
             first.setExpiresAt(timestamp().plusMinutes(5).isBefore(deadline) ? timestamp().plusMinutes(5) : deadline);
             Notification notif = new Notification(); notif.setUser(first.getUser()); notif.setType(NotificationType.WAITLIST_AVAILABLE);
-            notif.setTitle(Messages.text("waitlistService.setTitle"));
-            notif.setContent(String.format(Messages.text("waitlistService.setContent"), seat.getSeatNo(), date, from.toLocalTime(), offerEnd.toLocalTime()));
+            notif.setTitle(Messages.text(Messages.language(notif.getUser().getPreferredLocale()), "waitlistService.setTitle"));
+            notif.setContent(String.format(Messages.text(Messages.language(notif.getUser().getPreferredLocale()), "waitlistService.setContent"), seat.getSeatNo(), date, from.toLocalTime(), offerEnd.toLocalTime()));
             notif.setRelatedId(first.getId()); notificationRepository.save(notif); return;
         }
     }

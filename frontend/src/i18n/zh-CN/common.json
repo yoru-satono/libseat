@@ -44,5 +44,9 @@
   },
   "AppSelect": {
     "text": "请选择"
+  },
+  "LanguageSelector": {
+    "label": "界面语言",
+    "failure": "语言设置保存失败，请重试"
   }
 }

@@ -1,3 +1,4 @@
+import type { AppLocale } from '@/i18n/locale'
 import http from './http'
 import type { ApiResponse, PageResult, UserProfile, ChangeRequest } from '@/types/api'
 
@@ -5,7 +6,7 @@ export const usersApi = {
   getMe() {
     return http.get<ApiResponse<UserProfile>>('/users/me')
   },
-  updateMe(data: { email?: string; phone?: string; oldPassword?: string; newPassword?: string }) {
+  updateMe(data: { email?: string; phone?: string; oldPassword?: string; newPassword?: string; preferredLocale?: AppLocale }) {
     return http.patch<ApiResponse<UserProfile>>('/users/me', data)
   },
   createChangeRequest(fieldName: string, newValue: string) {

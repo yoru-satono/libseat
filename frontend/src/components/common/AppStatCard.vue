@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { appLocale } from '@/i18n/locale'
+import { appLocale } from '@/i18n'
 import { computed } from 'vue'
 
 const props = defineProps<{

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { appLocale } from '@/i18n/locale'
-import { t } from '@/i18n'
+import { appLocale } from '@/i18n'
+import { formatList, t } from '@/i18n'
 import { computed } from 'vue'
 import type { AnalyticsResult, AnalyticsPayload, AnalyticsPeriod, AnalyticsMetric } from '@/api/admin/ai'
 const props = defineProps<{ result: AnalyticsResult }>()
@@ -16,7 +16,7 @@ const choices = {
 const choice = computed(() => choices[data.value?.metric || 'ROOT_RESERVATIONS'])
 const periods = computed(() => data.value ? [data.value.current, data.value.previous].filter((p): p is AnalyticsPeriod => !!p) : [])
 const max = computed(() => Math.max(1, ...(data.value?.current.daily || []).map(p => p.value || 0)))
-const fmt = (n: number | null | undefined, rate = false) => n == null ? '—' : (n * (rate ? 100 : 1)).toLocaleString(appLocale, { maximumFractionDigits: 2 })
+const fmt = (n: number | null | undefined, rate = false) => n == null ? '—' : (n * (rate ? 100 : 1)).toLocaleString(appLocale.value, { maximumFractionDigits: 2 })
 function denominator(period: AnalyticsPeriod) {
   const m = period.summary
   if (!m) return t('ai.AiAnalyticsCard.message')
@@ -44,7 +44,7 @@ const areaNames: Record<string, string> = { QUIET: t('ai.AiAnalyticsCard.QUIET')
             <p class="text-xs text-surface-500">{{ index ? t('ai.AiAnalyticsCard.text8') : t('ai.AiAnalyticsCard.text9') }} · {{ period.dateFrom }} — {{ period.dateTo }}</p>
             <template v-if="data.kind !== 'PUBLICATION'"><p class="text-xs mt-3 text-surface-500">{{ choice.label }}</p><p class="text-3xl font-semibold tabular-nums text-surface-900 mt-1 break-words">{{ fmt(period.summary?.[choice.key], choice.rate) }}<span v-if="period.summary?.[choice.key] != null" class="text-xs font-normal ml-1">{{ choice.unit }}</span></p><p class="text-xs text-surface-500 mt-2">{{ denominator(period) }}</p><p v-if="period.summary && period.summary[choice.key] == null" class="text-xs mt-1 text-warning-700">{{ t('ai.AiAnalyticsCard.p2') }}</p></template>
             <p class="text-xs mt-3" :class="period.coverage === 'COMPLETE' ? 'text-success-700' : 'text-warning-700'">{{ period.coverage === 'COMPLETE' ? t('ai.AiAnalyticsCard.text10') : period.coverage === 'PARTIAL' ? t('ai.AiAnalyticsCard.text11') : t('ai.AiAnalyticsCard.text12') }} {{ t('ai.AiAnalyticsCard.p3') }} {{ period.publishedDays }} {{ t('ai.AiAnalyticsCard.p4') }}{{ period.quality === 'WARN' ? t('ai.AiAnalyticsCard.text13') : '' }}</p>
-            <p v-if="period.missingDates.length" class="mt-2 text-xs text-warning-700 break-words">{{ t('ai.AiAnalyticsCard.p5') }}{{ period.missingDates.join('、') }}{{ t('ai.AiAnalyticsCard.p6') }}</p>
+            <p v-if="period.missingDates.length" class="mt-2 text-xs text-warning-700 break-words">{{ t('ai.AiAnalyticsCard.p5') }}{{ formatList(period.missingDates) }}{{ t('ai.AiAnalyticsCard.p6') }}</p>
             <p v-if="period.asOfFrom" class="text-xs mt-2 text-surface-400 break-words">{{ t('ai.AiAnalyticsCard.p7') }}{{ period.asOfFrom }}{{ period.asOfTo !== period.asOfFrom ? t('ai.AiAnalyticsCard.text14', { value1: period.asOfTo }) : '' }}</p>
           </article>
         </div>

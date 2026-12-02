@@ -94,6 +94,17 @@ AI3 新增的 `ai_actions` 表也需在已有业务库手动迁移；脚本、�
 
 AI5 新增的 `ai_reports` 表同样需在已有业务库手动应用 [20261127_ai_reports.sql](../../backend/sql/migrations/20261127_ai_reports.sql)。先执行本节备份和停止应用步骤，再按 [AI5 升级说明](ai-reports.md#升级与启动)针对实际业务连接执行脚本。迁移可重复执行，保留既有业务数据及报告；失败时检查实际结构和日志后再决定重试，不把它当作由 BEGIN/COMMIT 包裹的历史迁移脚本。不要对知识库、分析库或 Airflow 元库执行，也不要用根 Compose 的目标代替 M3 的独立业务数据库。升级并重启后检查管理员周报列表、生成和 PDF 下载，已有报告在 AI 或分析关闭时仍可读取。
 
+中英文适配需要在已有业务库执行 [20261201_i18n.sql](../../backend/sql/migrations/20261201_i18n.sql)。先按本节完成备份和停机，若缺少 `ai_reports` 表先应用 AI5 迁移，然后在同一业务库执行 i18n 脚本。
+
+```powershell
+docker compose cp backend/sql/migrations/20261201_i18n.sql db:/tmp/20261201_i18n.sql
+docker compose exec -T db psql -U libseat -d libseat -v ON_ERROR_STOP=1 -f /tmp/20261201_i18n.sql
+if ($LASTEXITCODE -ne 0) { throw '语言偏好迁移失败，检查日志后重试' }
+docker compose --profile prod up -d --build
+```
+
+脚本可重复执行。旧账号语言偏好为空，旧周报标为简体中文。使用知识库的部署另外按[知识库指南](ai-knowledge.md#资料维护)同步双语索引。
+
 空新库无需执行升级脚本。不要重复执行初始化或通过 `down --volumes` 删除现有库来完成升级。更改 `.env` 中的数据库密码也不会自动修改已存在卷内的用户密码。
 
 ## 停止与资源隔离

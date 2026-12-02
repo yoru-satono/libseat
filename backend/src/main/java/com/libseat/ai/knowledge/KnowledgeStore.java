@@ -35,11 +35,18 @@ public class KnowledgeStore {
         return rows.isEmpty() ? null : rows.getFirst();
     }
     public KnowledgeEvidence search(String query, UserRole role, double threshold) {
+        return search(query, role, threshold, Messages.DEFAULT_LOCALE);
+    }
+
+    public KnowledgeEvidence search(String query, UserRole role, double threshold, java.util.Locale locale) {
         var generation = active();
         if (generation == null || !generation.fingerprint().equals(fingerprint.get())) return KnowledgeEvidence.unavailable();
         String audience = role == UserRole.ADMIN ? "audience in ['USER','ADMIN']" : "audience == 'USER'";
+        String language = java.util.Locale.US.equals(locale)
+                ? "sourceId in ['en-user-guide','en-admin-guide','en-metrics-guide']"
+                : "sourceId != 'en-user-guide' && sourceId != 'en-admin-guide' && sourceId != 'en-metrics-guide'";
         var documents = vectors.similaritySearch(SearchRequest.builder().query(query).topK(20).similarityThreshold(threshold)
-                .filterExpression("generation == '" + generation.id() + "' && scope == 'GLOBAL' && (" + audience + ")").build());
+                .filterExpression("generation == '" + generation.id() + "' && scope == 'GLOBAL' && (" + audience + ") && (" + language + ")").build());
         var selected = new LinkedHashMap<String, KnowledgeEvidence.Source>();
         for (Document document : documents) {
             var m = document.getMetadata();

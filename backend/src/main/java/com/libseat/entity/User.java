@@ -45,6 +45,9 @@ public class User {
     @Column(length = 100)
     private String department;
 
+    @Column(name = "preferred_locale", length = 5)
+    private String preferredLocale;
+
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(nullable = false, columnDefinition = "user_role")

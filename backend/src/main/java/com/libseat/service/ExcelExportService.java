@@ -25,24 +25,28 @@ public class ExcelExportService {
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DT_FMT   = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    private static final String[] USER_HEADERS = {
+    private static String[] userHeaders() {
+        return new String[] {
             Messages.text("excelExportService.message"), Messages.text("excelExportService.message2"), Messages.text("excelExportService.message3"), Messages.text("excelExportService.message4"), Messages.text("excelExportService.message5"),
             Messages.text("excelExportService.message6"), Messages.text("excelExportService.message7"), Messages.text("excelExportService.message8"), Messages.text("excelExportService.message9"), Messages.text("excelExportService.message10"),
             Messages.text("excelExportService.message11"), Messages.text("excelExportService.message12"), Messages.text("excelExportService.message13"), Messages.text("excelExportService.message14"), Messages.text("excelExportService.message15")
-    };
+        };
+    }
 
-    private static final String[] ADMIN_HEADERS = {
+    private static String[] adminHeaders() {
+        return new String[] {
             Messages.text("excelExportService.message"), Messages.text("excelExportService.message16"), Messages.text("excelExportService.message17"), Messages.text("excelExportService.message2"), Messages.text("excelExportService.message3"), Messages.text("excelExportService.message4"), Messages.text("excelExportService.message5"),
             Messages.text("excelExportService.message6"), Messages.text("excelExportService.message7"), Messages.text("excelExportService.message8"), Messages.text("excelExportService.message9"), Messages.text("excelExportService.message10"),
             Messages.text("excelExportService.message11"), Messages.text("excelExportService.message12"), Messages.text("excelExportService.message13"), Messages.text("excelExportService.message14"), Messages.text("excelExportService.message15")
-    };
+        };
+    }
 
     public byte[] exportReservations(List<ReservationResponse> rows) {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             Sheet sheet = wb.createSheet(Messages.text("excelExportService.createSheet"));
             CellStyle headerStyle = buildHeaderStyle(wb);
 
-            writeRow(sheet.createRow(0), USER_HEADERS, headerStyle);
+            writeRow(sheet.createRow(0), userHeaders(), headerStyle);
             sheet.createFreezePane(0, 1);
 
             int rowIdx = 1;
@@ -67,7 +71,7 @@ public class ExcelExportService {
                 rowIdx++;
             }
 
-            autoSize(sheet, USER_HEADERS.length);
+            autoSize(sheet, userHeaders().length);
             return toBytes(wb);
         } catch (IOException e) {
             throw new RuntimeException(Messages.text("excelExportService.message18"), e);
@@ -79,7 +83,7 @@ public class ExcelExportService {
             Sheet sheet = wb.createSheet(Messages.text("excelExportService.createSheet"));
             CellStyle headerStyle = buildHeaderStyle(wb);
 
-            writeRow(sheet.createRow(0), ADMIN_HEADERS, headerStyle);
+            writeRow(sheet.createRow(0), adminHeaders(), headerStyle);
             sheet.createFreezePane(0, 1);
 
             int rowIdx = 1;
@@ -106,7 +110,7 @@ public class ExcelExportService {
                 rowIdx++;
             }
 
-            autoSize(sheet, ADMIN_HEADERS.length);
+            autoSize(sheet, adminHeaders().length);
             return toBytes(wb);
         } catch (IOException e) {
             throw new RuntimeException(Messages.text("excelExportService.message18"), e);

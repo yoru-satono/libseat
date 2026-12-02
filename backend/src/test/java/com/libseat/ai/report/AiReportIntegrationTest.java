@@ -141,9 +141,32 @@ class AiReportIntegrationTest {
             var renderer=new org.apache.pdfbox.rendering.PDFRenderer(pdf);for(int i=0;i<pdf.getNumberOfPages();i++)javax.imageio.ImageIO.write(renderer.renderImageWithDPI(i,100),"png",dir.resolve("page-"+(i+1)+".png").toFile());
         }
     }
+    @Test void snapshotAndPdfKeepGenerationLocaleAcrossRequests() throws Exception {
+        var request = query();
+        var created = com.libseat.common.Messages.withLocale(Locale.US, () -> reports.create(owner, request));
+        var ready = await(created.id());
+        assertThat(ready.locale()).isEqualTo("en-US");
+        assertThat(ready.document().metrics().getFirst().label()).isEqualTo("Root reservations");
+        assertThat(reports.create(owner, request).locale()).isEqualTo("en-US");
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(new AiReportPdf().render(ready))) {
+            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+                    .contains("LibSeat Operations Weekly Report", "Root reservations");
+        }
+    }
     @Test void migrationIsRepeatableAndPreservesReports()throws Exception{
-        var ready=await(reports.create(owner,query()).id());String sql=Files.readString(Path.of("sql/migrations/20261127_ai_reports.sql"));jdbc.execute(sql);jdbc.execute(sql);assertThat(reports.get(owner,ready.id()).status()).isEqualTo("READY");
-        jdbc.execute("drop table ai_reports");jdbc.execute(sql);jdbc.execute(sql);
+        var ready = await(reports.create(owner, query()).id());
+        String sql = Files.readString(Path.of("sql/migrations/20261127_ai_reports.sql"));
+        String i18n = Files.readString(Path.of("sql/migrations/20261201_i18n.sql"));
+        jdbc.execute("alter table ai_reports drop column locale");
+        jdbc.execute("alter table users drop column preferred_locale");
+        jdbc.execute(i18n);
+        jdbc.execute(i18n);
+        assertThat(reports.get(owner, ready.id()).locale()).isEqualTo("zh-CN");
+        assertThat(reports.get(owner, ready.id()).status()).isEqualTo("READY");
+        assertThat(jdbc.queryForObject("select preferred_locale from users where user_id=?", String.class, owner)).isNull();
+        jdbc.execute("drop table ai_reports");
+        jdbc.execute(sql);
+        jdbc.execute(i18n);
         var migrated=await(reports.create(owner,query()).id());assertThat(migrated.status()).isEqualTo("READY");
         assertThat(jdbc.queryForObject("select count(*) from users",Long.class)).isEqualTo(2);
     }

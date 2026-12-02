@@ -1,10 +1,10 @@
-import { appLocale } from '@/i18n/locale'
+import { appLocale } from '@/i18n'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import relativeTime from 'dayjs/plugin/relativeTime'
 
-dayjs.locale(appLocale.toLowerCase())
 dayjs.extend(relativeTime)
+const businessDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' })
 
 export function formatDate(date: string): string {
   return dayjs(date).format('YYYY-MM-DD')
@@ -15,17 +15,17 @@ export function formatDateTime(dt: string): string {
 }
 
 export function fromNow(dt: string): string {
-  return dayjs(dt).fromNow()
+  return dayjs(dt).locale(appLocale.value === 'en-US' ? 'en' : 'zh-cn').fromNow()
 }
 
 export function today(): string {
-  return dayjs().format('YYYY-MM-DD')
+  return businessDate.format(new Date())
 }
 
 export function tomorrow(): string {
-  return dayjs().add(1, 'day').format('YYYY-MM-DD')
+  return dayjs(today()).add(1, 'day').format('YYYY-MM-DD')
 }
 
 export function isFuture(dateStr: string): boolean {
-  return dayjs(dateStr).isAfter(dayjs(), 'day')
+  return dayjs(dateStr).isAfter(dayjs(today()), 'day')
 }

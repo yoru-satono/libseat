@@ -16,6 +16,8 @@
 
 ## 响应与传输错误
 
+请求使用 `Accept-Language` 选择显示语言，支持中文和英文语言范围，分别映射到 `zh-CN` 和 `en-US`。缺失、无效或无支持语言时使用中文。HTTP 鉴权、校验、SSE 提示与 Excel 表头遵循该规则。业务错误码、reason、details、状态、时间和排序不随语言改变。
+
 ```json
 {
   "code": "00000",
@@ -211,7 +213,7 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 | `done` | `{inputTokens: integer, outputTokens: integer, usageKnown: boolean}` | 完整成功并保存历史；用量未知时计数为 0 且 usageKnown=false |
 | `error` | `{code: "C0002", message: string, reason?: string}` | 超时、生成失败或空回答；reason 分别为 AI_RESPONSE_TIMEOUT、AI_GENERATION_FAILED、AI_EMPTY_RESPONSE；不会再发送 done |
 
-`KnowledgeEvidence` 为 `{status: "available"|"empty"|"unavailable", indexVersion: string|null, sources: [{number, sourceId, sectionId, title, heading, version, excerpt, url, score}]}`。sources 最多5章，由服务端角色过滤和检索产生，不由模型提供。url 是站内阅读地址 `/ai/knowledge/{sourceId}/{sectionId}?version=...`；前端根据经过编码的来源标识重新构造站内链接，不执行任意 URL。读取过期、删除或无权访问的来源统一返回 A0410；库故障为 C0002。知识事件不消耗业务工具调用预算，但检索时间计入回答总期限。
+`KnowledgeEvidence` 为 `{status: "available"|"empty"|"unavailable", indexVersion: string|null, sources: [{number, sourceId, sectionId, title, heading, version, excerpt, url, score}]}`。sources 最多5章，由服务端按本轮语言和角色过滤后检索，不由模型提供。url 是站内阅读地址 `/ai/knowledge/{sourceId}/{sectionId}?version=...`；前端根据经过编码的来源标识重新构造站内链接，不执行任意 URL。英文来源 ID 带 `en-` 前缀，与中文保留相同的章节 ID。阅读链接使用来源自己的版本和内容，界面切换不改变旧链接；读取过期、删除或无权访问的来源统一返回 A0410；库故障为 C0002。知识事件不消耗业务工具调用预算，但检索时间计入回答总期限。
 
 `AiQueryResult` 为 `{id: UUID, type: string, query: object, queriedAt: OffsetDateTime, data: object}`，不由模型生成。type 为 listLibraries、searchAvailableSeats、getEffectiveRules、listMyReservations、getMyReservation 或 listMyWaitlists。列表 data 沿用 PageResult，座位仅保留编号、馆、楼层、区域、设施和时段可用性；预约与候补复用用户端 DTO。规则 data 含 requestedLibraryId/name、source（GLOBAL/LIBRARY）、rules（SystemRulesResponse）及业务服务统一定义的 cancelBeforeMinutes、renewBeforeMinutes。query 为实际工具入参，未填项为 null，默认页码见 data.page。
 
@@ -347,6 +349,7 @@ change 为 `{delta, percentagePoints, relativeChange, reason}`，均为后端计
 | --- | --- | --- | --- |
 | `email` | String | 否 | 长度 max=100；邮箱格式 |
 | `phone` | String | 否 | 长度 max=20 |
+| `preferredLocale` | String | 否 | 仅 `zh-CN` 或 `en-US`；省略或 null 不修改 |
 | `oldPassword` | String | 否 | — |
 | `newPassword` | String | 否 | 长度 min=8, max=100；含字母和数字 |
 
@@ -542,6 +545,7 @@ expiresIn 为 access token 有效秒数，默认 7200；refresh 有效期不作�
 | `email` | String |
 | `phone` | String |
 | `department` | String |
+| `preferredLocale` | String 或 null；null 表示账号未设置，界面跟随浏览器 |
 | `role` | UserRole |
 | `status` | UserStatus |
 | `noShowCount` | short |
@@ -856,9 +860,9 @@ IN_USE 为兼容状态；CHECKIN_REMINDER/SYSTEM 的枚举存在不代表自动�
 | DELETE | `/admin/ai/reports/{id}` | 删除本人终态报告；生成中返回 A0400 |
 | GET | `/admin/ai/reports/{id}/pdf` | READY 状态返回 application/pdf 附件、Cache-Control:no-store；未完成返回 A0400 |
 
-视图包含 query、status、document、selection、provider、model、promptVersion、templateVersion、inputTokens/outputTokens、usageKnown、durationMs、failureCode/failureMessage 和创建/完成时间。document 保存 evidence、已格式化 metrics、固定编号 facts、每日 trends 和允许建议集合；summary/highlights/suggestions 是服务端渲染文本。历史读取/导出不要求 AI 或分析连接启用。
+视图包含 query、status、locale、document、selection、provider、model、promptVersion、templateVersion、inputTokens/outputTokens、usageKnown、durationMs、failureCode/failureMessage 和创建/完成时间。document 保存 evidence、已格式化 metrics、固定编号 facts、每日 trends 和允许建议集合；summary/highlights/suggestions 是服务端渲染文本。历史读取/导出不要求 AI 或分析连接启用。locale 为首次创建时选定的生成语言，旧记录默认 zh-CN。详情和 PDF 使用快照语言。
 
-状态 `GENERATING / READY / FAILED`。同一所有者和请求 ID 的相同规范化参数复用任务，不自动再次付费；参数不一致返回 A0400。新的重试使用新请求 ID。报告查询不跨所有者，同为管理员也返回 A0410；降权返回 A0301。缺失发布不是失败，而是带明确缺口的报告，禁用差值与排名。模型、分析故障、超时或非法模型引用生成 FAILED；失败码分别包括 UNAVAILABLE、TIMEOUT、INVALID_OUTPUT、ACCESS_OR_INPUT，重启中断为 INTERRUPTED，不提供自动重试接口。
+状态 `GENERATING / READY / FAILED`。同一所有者和请求 ID 的相同规范化参数复用任务，切换语言不会重生成；另一语言使用新请求 ID；参数不一致返回 A0400。新的重试使用新请求 ID。报告查询不跨所有者，同为管理员也返回 A0410；降权返回 A0301。缺失发布不是失败，而是带明确缺口的报告，禁用差值与排名。模型、分析故障、超时或非法模型引用生成 FAILED；失败码分别包括 UNAVAILABLE、TIMEOUT、INVALID_OUTPUT、ACCESS_OR_INPUT，重启中断为 INTERRUPTED，不提供自动重试接口。
 
 ## 错误码
 

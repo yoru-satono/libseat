@@ -103,6 +103,9 @@ final class AiToolExecution {
             @Override public ToolDefinition getToolDefinition() { return definition; }
             @Override public String call(String input) { throw new IllegalStateException("Trusted context is required"); }
             @Override public String call(String input, ToolContext context) {
+                return Messages.withLocale(request.locale(), () -> execute(input, context));
+            }
+            private String execute(String input, ToolContext context) {
                 checkActive();
                 if (context == null || context.getContext().get(CONTEXT_KEY) != AiToolExecution.this)
                     throw new IllegalStateException("Untrusted tool context");

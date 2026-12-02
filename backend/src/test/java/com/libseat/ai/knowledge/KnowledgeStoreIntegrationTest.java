@@ -57,6 +57,25 @@ class KnowledgeStoreIntegrationTest {
         assertThatThrownBy(() -> store.section("admin", "private", "v1", UserRole.STUDENT)).isInstanceOf(BusinessException.class);
         assertThat(store.section("admin", "private", "v1", UserRole.ADMIN).body()).contains("仅限管理员");
     }
+    @Test void bilingualPublicationPreservesOldLinksAndFiltersBeforeSelectingResults() {
+        var published = new KnowledgeCatalog().load();
+        var olderSections = published.sections().stream().filter(s -> !s.sourceId().startsWith("en-")).toList();
+        var olderChunks = published.chunks().stream().filter(c -> !c.section().sourceId().startsWith("en-")).toList();
+        store.sync(new KnowledgeCatalog.Catalog(olderSections, olderChunks, "previous"), false);
+        var cancel = olderSections.stream().filter(s -> s.sectionId().equals("cancel-booking")).findFirst().orElseThrow();
+        assertThat(store.search("Cancel", UserRole.STUDENT, 0, Locale.US).status()).isEqualTo("empty");
+        assertThat(store.sync(published, false).get("reused")).isEqualTo(olderChunks.size());
+        assertThat(store.section(cancel.sourceId(), cancel.sectionId(), cancel.version(), UserRole.STUDENT).body())
+                .isEqualTo(cancel.body());
+        assertThat(store.search("Cancel", UserRole.STUDENT, 0, Locale.US).sources()).isNotEmpty()
+                .allSatisfy(source -> assertThat(source.sourceId()).isEqualTo("en-user-guide"));
+        assertThat(store.search("取消", UserRole.ADMIN, 0).sources()).isNotEmpty()
+                .noneSatisfy(source -> assertThat(source.sourceId()).startsWith("en-"));
+        var englishAdmin = published.sections().stream()
+                .filter(s -> s.sourceId().equals("en-admin-guide")).findFirst().orElseThrow();
+        assertThatThrownBy(() -> store.section(englishAdmin.sourceId(), englishAdmin.sectionId(),
+                englishAdmin.version(), UserRole.STUDENT)).isInstanceOf(BusinessException.class);
+    }
     @Test void unchangedSyncReusesVectorsAndChangedGenerationReplacesDeletedSources() {
         store.sync(catalog("v1", true), false); int initial = embedded.get();
         assertThat(store.sync(catalog("v1", true), false).get("status")).isEqualTo("unchanged");

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { t } from '@/i18n'
+import { formatList, t } from '@/i18n'
 import type { AiReport, ReportPoint } from '@/api/admin/reports'
 defineProps<{ report: AiReport }>()
 const areas: Record<string, string> = { QUIET: t('ai.AiReportDocument.QUIET'), DISCUSSION: t('ai.AiReportDocument.DISCUSSION'), COMPUTER: t('ai.AiReportDocument.COMPUTER') }
@@ -30,7 +30,7 @@ function segments(points: ReportPoint[], max: number) {
           <p class="font-semibold">{{ i === 0 ? t('ai.AiReportDocument.text') : t('ai.AiReportDocument.text2') }} <span class="float-right font-mono">{{ period.publishedDays }} {{ t('ai.AiReportDocument.span') }}</span></p>
           <p class="text-xs text-surface-500 mt-2">{{ period.dateFrom }} — {{ period.dateTo }}</p>
           <p class="text-xs text-surface-600 mt-2">{{ t('ai.AiReportDocument.p') }}{{ period.quality || t('ai.AiReportDocument.text3') }}</p>
-          <p v-if="period.missingDates.length" class="text-xs mt-2 leading-5 text-amber-800">{{ t('ai.AiReportDocument.p2') }}{{ period.missingDates.join('、') }}</p>
+          <p v-if="period.missingDates.length" class="text-xs mt-2 leading-5 text-amber-800">{{ t('ai.AiReportDocument.p2') }}{{ formatList(period.missingDates) }}</p>
         </div>
       </div>
       <p v-for="line in report.summary" :key="line" class="report-line">{{ line }}</p>

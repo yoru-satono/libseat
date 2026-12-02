@@ -57,7 +57,7 @@ public final class SpringAiGateway implements AiGateway {
 
     @Override
     public Flux<Chunk> stream(Request request) {
-        return Flux.create(sink -> {
+        return Flux.create(sink -> Messages.withLocale(request.locale(), () -> {
             var execution = new AiToolExecution(request, () -> !sink.isCancelled(),
                     result -> sink.next(new Chunk("", 0, 0, result)), clock, meters);
             var json = new ObjectMapper();
@@ -80,11 +80,13 @@ public final class SpringAiGateway implements AiGateway {
                 if(analytics==null) {sink.error(new IllegalStateException("Analytics tools unavailable"));return;}
                 spec.toolCallbacks(execution.analyticsCallbacks(analytics));
                 spec.system(s -> s.text(Messages.text("springAiGateway.message3"))
-                        .param("instructions",AiConfig.ANALYTICS_PROMPT).param("now",OffsetDateTime.now(clock).toString()));
+                        .param("instructions",AiText.prompt("analytics-prompt", request.locale())).param("now",OffsetDateTime.now(clock).toString()));
             } else if (tools != null) {
                 spec.toolCallbacks(execution.callbacks(tools,actions,result -> sink.next(new Chunk("",0,0,null,null,result))));
                 spec.system(s -> s.text(Messages.text("springAiGateway.message3"))
-                        .param("instructions", AiConfig.SYSTEM_PROMPT).param("now", OffsetDateTime.now(clock).toString()));
+                        .param("instructions", AiText.prompt("system-prompt", request.locale())).param("now", OffsetDateTime.now(clock).toString()));
+            } else if (java.util.Locale.US.equals(request.locale())) {
+                spec.system(AiText.prompt("system-prompt", request.locale()));
             }
             if(!request.actions().isEmpty()) spec.messages(new org.springframework.ai.chat.messages.SystemMessage(
                     Messages.text("springAiGateway.message4")+json.writeValueAsString(request.actions())));
@@ -96,7 +98,7 @@ public final class SpringAiGateway implements AiGateway {
                         usage == null ? 0 : tokens(usage.getCompletionTokens()));
             }).subscribe(sink::next, sink::error, sink::complete);
             sink.onDispose(subscription);
-        });
+        }));
     }
 
     private static int tokens(Integer value) { return value == null ? 0 : value; }

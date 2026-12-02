@@ -1,0 +1,5 @@
+[
+  {"id":"en-user-guide","title":"LibSeat user guide and rules","audience":"USER","scope":"GLOBAL","file":"en-user-guide.md"},
+  {"id":"en-admin-guide","title":"LibSeat administrator guide","audience":"ADMIN","scope":"GLOBAL","file":"en-admin-guide.md"},
+  {"id":"en-metrics-guide","title":"LibSeat operations metric definitions","audience":"ADMIN","scope":"GLOBAL","file":"en-metrics-guide.md"}
+]

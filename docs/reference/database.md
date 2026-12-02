@@ -91,6 +91,8 @@ Compose 将 `backend/sql/init` 挂载至 PostgreSQL 的 `/docker-entrypoint-init
 
 AI5 的 [20261127_ai_reports.sql](../../backend/sql/migrations/20261127_ai_reports.sql) 为已有当前业务库新增报告表及索引，可重复执行并保留已有报告；新空库的 01_schema.sql 已包含同一结构。该迁移同样只用于业务库，不修改分析发布或知识索引；先备份，再按 [AI5 升级说明](../guides/ai-reports.md#升级与启动)执行并重启应用，不会随启动自动迁移。
 
+中英文适配的 [20261201_i18n.sql](../../backend/sql/migrations/20261201_i18n.sql) 在已有业务库中增加 `users.preferred_locale` 和 `ai_reports.locale`。旧账号为 null，旧报告默认 `zh-CN`。脚本在事务内执行，可重复运行。分析库和知识库表结构沿用原有约定。
+
 以下保留历史 [20261119_api_fixes.sql](../../backend/sql/migrations/20261119_api_fixes.sql) 的用途说明，该脚本在 BEGIN/COMMIT 中执行：
 
 1. 按需添加 target_email、offered_start_time、offered_end_time。

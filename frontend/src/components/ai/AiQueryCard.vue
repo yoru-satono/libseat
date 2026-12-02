@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { appLocale } from '@/i18n/locale'
-import { t } from '@/i18n'
+import { appLocale } from '@/i18n'
+import { formatList, t } from '@/i18n'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { AiQueryResult } from '@/api/ai'
@@ -12,7 +12,7 @@ const statuses: Record<string, string> = { ACTIVE: t('ai.AiQueryCard.ACTIVE'), C
 const areas: Record<string, string> = { QUIET: t('ai.AiQueryCard.QUIET'), DISCUSSION: t('ai.AiQueryCard.DISCUSSION'), COMPUTER: t('ai.AiQueryCard.COMPUTER') }
 const reservations = computed(() => props.result.type === 'getMyReservation' ? [props.result.data] : props.result.type === 'listMyReservations' ? props.result.data.items : [])
 const time = (value: string | number | boolean | null | undefined) => String(value || '').slice(0, 5)
-const queriedAt = computed(() => new Intl.DateTimeFormat(appLocale, { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(props.result.queriedAt)))
+const queriedAt = computed(() => new Intl.DateTimeFormat(appLocale.value, { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date(props.result.queriedAt)))
 </script>
 
 <template>
@@ -56,7 +56,7 @@ const queriedAt = computed(() => new Intl.DateTimeFormat(appLocale, { timeZone: 
         <article v-for="reservation in reservations" :key="reservation.id" class="border-b border-surface-100 pb-3 last:border-0 last:pb-0">
           <p class="font-semibold break-words">{{ reservation.libraryName }} · {{ reservation.seatNo }} <span class="text-xs font-normal text-primary-700">{{ statuses[reservation.status] }}</span></p>
           <p class="text-xs mt-1 tabular-nums">{{ reservation.date }} · {{ time(reservation.startTime) }}–{{ time(reservation.endTime) }}</p>
-          <p class="text-xs text-surface-500 mt-1">{{ t('ai.AiQueryCard.p4') }}{{ [reservation.canCancel && t('ai.AiQueryCard.text11'), reservation.canCheckin && t('ai.AiQueryCard.text12'), reservation.canRenew && t('ai.AiQueryCard.text13'), reservation.canCheckout && t('ai.AiQueryCard.text14')].filter(Boolean).join('、') || t('ai.AiQueryCard.text15') }}</p>
+          <p class="text-xs text-surface-500 mt-1">{{ t('ai.AiQueryCard.p4') }}{{ formatList([reservation.canCancel && t('ai.AiQueryCard.text11'), reservation.canCheckin && t('ai.AiQueryCard.text12'), reservation.canRenew && t('ai.AiQueryCard.text13'), reservation.canCheckout && t('ai.AiQueryCard.text14')].filter((label): label is string => typeof label === 'string')) || t('ai.AiQueryCard.text15') }}</p>
           <RouterLink :to="`/reservations/${encodeURIComponent(reservation.id)}`" class="inline-block mt-2 text-xs text-primary-700 underline underline-offset-4">{{ t('ai.AiQueryCard.RouterLink2') }}</RouterLink>
           <button v-if="allowActions && reservation.canCancel" class="ml-4 mt-2 text-xs text-primary-700 underline underline-offset-4" @click="$emit('prepare', 'CANCEL', result.id, reservation.id)">{{ t('ai.AiQueryCard.button2') }}</button>
         </article>

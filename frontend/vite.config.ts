@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import site from './src/i18n/zh-CN/site.json'
-import { appLocale } from './src/i18n/locale'
+import { defaultLocale } from './src/i18n/locale'
 import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
@@ -14,7 +14,7 @@ export default defineConfig({
     {
       name: 'libseat-html-locale',
       transformIndexHtml(html: string) {
-        return html.replace('%APP_LOCALE%', appLocale)
+        return html.replace('%APP_LOCALE%', defaultLocale)
           .replace('%APP_TITLE%', site.title)
           .replace('%APP_DESCRIPTION%', site.description)
       },

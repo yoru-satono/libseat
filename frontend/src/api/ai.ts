@@ -1,5 +1,4 @@
-import { t } from '@/i18n'
-import { appLocale } from '@/i18n/locale'
+import { appLocale, t } from '@/i18n'
 import type { ErrorMetadata } from './http'
 import http, { ApiError, clearAuthAndRedirect, refreshAccessToken } from './http'
 import type { Library, Seat, Reservation, Waitlist, SystemRules } from '@/types/api'
@@ -91,7 +90,7 @@ export async function streamAiMessage(id: string, message: string, signal: Abort
     for (let attempt = 0; attempt < 2; attempt++) {
       const response = await fetch(`${http.defaults.baseURL}${path}/conversations/${id}/messages`, {
         method: 'POST', signal: controller.signal,
-        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json', 'Accept-Language': appLocale,
+        headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream, application/json', 'Accept-Language': appLocale.value,
           Authorization: `Bearer ${localStorage.getItem('accessToken') || ''}` },
         body: JSON.stringify({ message }),
       }).catch((error: unknown) => {

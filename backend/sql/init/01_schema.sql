@@ -54,6 +54,7 @@ CREATE TABLE users (
     email              VARCHAR(100) NOT NULL UNIQUE,
     pending_email      VARCHAR(100),                  -- 待验证的新邮箱
     phone              VARCHAR(20),
+    preferred_locale   VARCHAR(5) CHECK (preferred_locale IN ('zh-CN', 'en-US')),
     department         VARCHAR(100),                  -- 所属院系/部门
     role               user_role    NOT NULL DEFAULT 'STUDENT',
     status             user_status  NOT NULL DEFAULT 'INACTIVE',
@@ -303,6 +304,7 @@ CREATE TABLE IF NOT EXISTS ai_reports (
     query JSONB NOT NULL,
     filter_hash VARCHAR(64) NOT NULL,
     status VARCHAR(16) NOT NULL CHECK (status IN ('GENERATING','READY','FAILED')),
+    locale VARCHAR(5) NOT NULL DEFAULT 'zh-CN' CHECK (locale IN ('zh-CN','en-US')),
     document JSONB,
     selection JSONB,
     provider VARCHAR(24) NOT NULL,

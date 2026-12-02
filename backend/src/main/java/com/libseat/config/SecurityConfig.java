@@ -3,6 +3,12 @@ package com.libseat.config;
 import tools.jackson.databind.ObjectMapper;
 import com.libseat.common.ErrorCode;
 import com.libseat.common.Result;
+import com.libseat.common.Messages;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.web.servlet.LocaleResolver;
+import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Locale;
 import com.libseat.security.JwtAuthenticationFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -79,9 +85,20 @@ public class SecurityConfig {
                     writeJson(response, Result.fail(ErrorCode.FORBIDDEN))
                 )
             )
+            .addFilterBefore(new RequestLocaleFilter(), SecurityContextHolderFilter.class)
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    @Bean
+    public LocaleResolver localeResolver() {
+        return new AcceptHeaderLocaleResolver() {
+            @Override
+            public Locale resolveLocale(HttpServletRequest request) {
+                return Messages.acceptLanguage(request.getHeader("Accept-Language"));
+            }
+        };
     }
 
     @Bean

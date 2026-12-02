@@ -88,6 +88,7 @@ public class AiService {
         requireEnabled();
         var gateway = gateways.getIfAvailable();
         if (gateway == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE);
+        var locale = Messages.currentLocale();
         var lease = conversations.begin(owner, id, message);
         boolean analytics=lease.purpose()==AiConversations.Purpose.ANALYTICS;
         var emitter = new SseEmitter(properties.getTimeout().plusSeconds(5).toMillis());
@@ -111,7 +112,7 @@ public class AiService {
         long deadlineNanos = started + properties.getTimeout().toNanos();
         var subscription = Flux.defer(() -> lease.isClosed() ? Flux.<AiGateway.Chunk>empty() : gateway.stream(
                         new AiGateway.Request(owner, lease.prompt(), () -> !lease.isClosed() && System.nanoTime() < deadlineNanos, role,
-                                id,lease.requestId(),analytics || actions.getIfAvailable()==null?java.util.List.of():actions.getObject().history(owner,role,id),lease.purpose())))
+                                id,lease.requestId(),analytics || actions.getIfAvailable()==null?java.util.List.of():actions.getObject().history(owner,role,id),lease.purpose(),locale)))
                 .subscribeOn(Schedulers.boundedElastic())
                 .doOnSubscribe(ignored -> send(emitter, "start", Map.of("requestId", requestId, "conversationId", id)))
                 .timeout(Mono.delay(properties.getTimeout()), ignored -> Mono.delay(
@@ -156,7 +157,7 @@ public class AiService {
                     outcome.set(error instanceof TimeoutException ? "timeout" : "failed");
                     if (!lease.isClosed()) {
                         try { send(emitter, "error", Map.of("code", "C0002", "message",
-                                error instanceof TimeoutException ? Messages.text("aiService.message2") : Messages.text("aiService.message3"),
+                                error instanceof TimeoutException ? Messages.text(locale, "aiService.message2") : Messages.text(locale, "aiService.message3"),
                                 "reason", error instanceof TimeoutException ? "AI_RESPONSE_TIMEOUT" : "AI_GENERATION_FAILED")); }
                         catch (RuntimeException ignored) { /* disconnected client */ }
                     }
@@ -164,13 +165,13 @@ public class AiService {
                 }, () -> {
                     if(analytics){try{authorizeAnalytics(owner);}catch(BusinessException denied){lease.cancel();return;}}
                     if(analytics){
-                        var verified=com.libseat.ai.analytics.AiAnalyticsAnswer.render(results);
+                        var verified=Messages.withLocale(locale, () -> com.libseat.ai.analytics.AiAnalyticsAnswer.render(results));
                         if(verified!=null){answer.setLength(0);answer.append(verified);}
                         if(!answer.isEmpty())send(emitter,"delta",Map.of("text",answer.toString()));
                     }
                     if (answer.isEmpty()) {
                         outcome.set("failed");
-                        try { send(emitter, "error", Map.of("code", "C0002", "message", Messages.text("aiService.message4"),
+                        try { send(emitter, "error", Map.of("code", "C0002", "message", Messages.text(locale, "aiService.message4"),
                                 "reason", "AI_EMPTY_RESPONSE")); }
                         finally { lease.cancel(); }
                     } else if (lease.complete(answer.toString(), results, knowledge.get())) {

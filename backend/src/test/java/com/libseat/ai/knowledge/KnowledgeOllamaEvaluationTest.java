@@ -12,6 +12,26 @@ import static org.assertj.core.api.Assertions.*;
 /** Local Ollama only. Run after scripts/ai-knowledge.ps1 up; no chat model costs. */
 @EnabledIfEnvironmentVariable(named="LIBSEAT_LOCAL_KNOWLEDGE_TEST", matches="true")
 class KnowledgeOllamaEvaluationTest {
+    @Test void retrievesMatchingEnglishAndChineseSourcesWithRealEmbeddings() {
+        var p = new KnowledgeProperties();
+        if (System.getenv("AI_KNOWLEDGE_DB_PASSWORD") != null) p.setPassword(System.getenv("AI_KNOWLEDGE_DB_PASSWORD"));
+        try (var infrastructure = new KnowledgeInfrastructure(p, false)) {
+            var store = infrastructure.store();
+            var english = store.search("When is the cancellation deadline for my reservation?",
+                    UserRole.STUDENT, p.getThreshold(), Locale.US);
+            assertThat(english.sources()).isNotEmpty()
+                    .allMatch(source -> source.sourceId().equals("en-user-guide"));
+            var cancellation = english.sources().stream()
+                    .filter(source -> source.sectionId().equals("cancel-booking")).findFirst().orElseThrow();
+            assertThat(store.section(cancellation.sourceId(), cancellation.sectionId(), cancellation.version(), UserRole.STUDENT).body())
+                    .contains("30 minutes");
+            assertThat(store.search("普通用户取消预约的截止时间是什么？", UserRole.STUDENT, p.getThreshold()).sources())
+                    .anyMatch(source -> source.sourceId().equals("user-guide") && source.sectionId().equals("cancel-booking"));
+            assertThat(store.search("How do I review profile change requests?", UserRole.ADMIN, p.getThreshold(), Locale.US).sources())
+                    .anyMatch(source -> source.sourceId().equals("en-admin-guide") && source.sectionId().equals("review-profile"));
+        }
+    }
+
     @Test void fortyFrozenQuestionsRecallAtFiveAndTenPermissionAndNoAnswerProbes() throws Exception {
         var p = new KnowledgeProperties();
         if (System.getenv("AI_KNOWLEDGE_DB_PASSWORD") != null) p.setPassword(System.getenv("AI_KNOWLEDGE_DB_PASSWORD"));

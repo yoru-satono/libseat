@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import UserLayout from '@/layouts/UserLayout.vue'
 import { aiApi, type KnowledgeSection } from '@/api/ai'
 
 const route = useRoute()
 const loading = ref(true), error = ref(''), source = ref<KnowledgeSection>()
+const sourceLocale = computed(() => {
+  const sourceId = source.value?.sourceId ?? String(route.params.source ?? '')
+  return sourceId.startsWith('en-') ? 'en-US' : 'zh-CN'
+})
 let sequence = 0
 async function load() {
   const current = ++sequence
@@ -30,10 +34,10 @@ watch(() => route.fullPath, load)
       <p v-if="loading" role="status" class="text-sm text-surface-500 py-8">{{ t('user.KnowledgeSourcePage.p2') }}</p>
       <div v-else-if="error" role="alert" class="mt-4 border border-warning-200 bg-warning-50 rounded-xl p-5 text-sm leading-7 text-warning-800">{{ error }}</div>
       <article v-else-if="source" class="bg-white rounded-card border border-surface-200 p-5 sm:p-8 shadow-sm">
-        <p class="text-xs text-surface-500 mb-2">{{ source.title }}</p>
-        <h1 class="text-xl sm:text-2xl font-display font-semibold leading-snug text-surface-900 break-words">{{ source.heading }}</h1>
+        <p class="text-xs text-surface-500 mb-2"><span :lang="sourceLocale">{{ source.title }}</span></p>
+        <h1 class="text-xl sm:text-2xl font-display font-semibold leading-snug text-surface-900 break-words"><span :lang="sourceLocale">{{ source.heading }}</span></h1>
         <p class="mt-3 text-[11px] text-surface-400">{{ t('user.KnowledgeSourcePage.p3') }} {{ source.version.slice(0, 12) }}</p>
-        <div class="mt-6 pt-5 border-t border-surface-100 text-sm leading-8 text-surface-700 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{{ source.body }}</div>
+        <div :lang="sourceLocale" class="mt-6 pt-5 border-t border-surface-100 text-sm leading-8 text-surface-700 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{{ source.body }}</div>
         <p class="mt-7 text-xs leading-6 text-surface-400">{{ t('user.KnowledgeSourcePage.p4') }}</p>
       </article>
     </main>

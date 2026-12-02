@@ -17,6 +17,9 @@ public class UpdateProfileRequest {
     @Size(max = 20)
     private String phone;
 
+    @Pattern(regexp = "zh-CN|en-US", message = "{validation.preferredLocale}")
+    private String preferredLocale;
+
     private String oldPassword;
 
     @Size(min = 8, max = 100)

@@ -61,6 +61,28 @@ class UserControllerTest extends ControllerTestBase {
     }
 
     @Test
+    void resolvesRequestLanguageBeforeSecurityAndFallsBackToChinese() throws Exception {
+        mockMvc.perform(get("/v1/users/me").header("Accept-Language", "fr-FR, en-GB;q=0.8"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("A0100"))
+                .andExpect(jsonPath("$.message").value("Sign in required"));
+        mockMvc.perform(get("/v1/users/me").header("Accept-Language", "fr-FR"))
+                .andExpect(jsonPath("$.message").value("未登录"));
+    }
+
+    @Test
+    void rejectsUnsupportedPreferenceWithLocalizedFieldError() throws Exception {
+        mockMvc.perform(patch("/v1/users/me")
+                        .with(authentication(userAuth()))
+                        .header("Accept-Language", "en-US")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"preferredLocale\":\"fr-FR\"}"))
+                .andExpect(jsonPath("$.code").value("A0400"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("preferredLocale"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("Choose zh-CN or en-US."));
+    }
+
+    @Test
     void listChangeRequests_authenticated_returnsPage() throws Exception {
         when(userService.listMyChangeRequests(TEST_USER_ID, 1, 20))
                 .thenReturn(new com.libseat.dto.PageResult<>(java.util.List.of(), 0, 1, 20, 0));

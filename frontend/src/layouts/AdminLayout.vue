@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LanguageSelector from '@/components/common/LanguageSelector.vue'
 import { t } from '@/i18n'
 import { ref } from 'vue'
 import { RouterLink, useRouter, useRoute } from 'vue-router'
@@ -167,6 +168,7 @@ function isActive(to: string): boolean {
         <div class="flex-1 min-w-0">
           <span class="text-sm font-medium text-surface-700">{{ typeof route.meta.title === 'string' ? t(route.meta.title) : '' }}</span>
         </div>
+        <LanguageSelector class="ml-auto" />
       </header>
 
       <!-- 页面内容 -->

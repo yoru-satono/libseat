@@ -28,14 +28,15 @@ public final class KnowledgeAdvisor implements StreamAdvisor {
         var questions = request.turns().stream().filter(t -> t.role().equals("user")).map(AiGateway.Turn::content).toList();
         String combined = String.join("\n", questions.subList(Math.max(0, questions.size()-2), questions.size()));
         String query = combined.substring(Math.max(0, combined.length()-1500));
-        return Mono.fromCallable(() -> service.search(query, request.userRole())).subscribeOn(Schedulers.boundedElastic())
+        return Mono.fromCallable(() -> java.util.Locale.US.equals(request.locale())
+                ? service.search(query, request.userRole(), request.locale()) : service.search(query, request.userRole())).subscribeOn(Schedulers.boundedElastic())
                 .timeout(service.timeout()).doOnError(service::failed).onErrorReturn(KnowledgeEvidence.unavailable()).flatMapMany(result -> {
                     if (!request.active().getAsBoolean()) return Flux.empty();
                     evidence.accept(result);
                     var messages = new ArrayList<>(input.prompt().getInstructions());
                     String context = new ObjectMapper().writeValueAsString(result);
-                    messages.add(new SystemMessage(com.libseat.ai.AiText.prompt("knowledgeadvisor-prompt") + (request.purpose()==com.libseat.ai.AiConversations.Purpose.ANALYTICS
-                            ? Messages.text("knowledgeAdvisor.message") : "")
+                    messages.add(new SystemMessage(com.libseat.ai.AiText.prompt("knowledgeadvisor-prompt", request.locale()) + (request.purpose()==com.libseat.ai.AiConversations.Purpose.ANALYTICS
+                            ? Messages.text(request.locale(), "knowledgeAdvisor.message") : "")
                             + "\n<knowledge_evidence>" + context + "</knowledge_evidence>"));
                     return chain.nextStream(new ChatClientRequest(new Prompt(messages, input.prompt().getOptions()), input.context()));
                 });

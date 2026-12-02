@@ -16,7 +16,11 @@ public interface AiGateway {
         public Turn { results = results == null ? List.of() : List.copyOf(results); }
     }
     record Request(UUID owner, List<Turn> turns, BooleanSupplier active, UserRole userRole,
-            UUID conversationId, UUID requestId, List<AiActionView> actions,AiConversations.Purpose purpose) {
+            UUID conversationId, UUID requestId, List<AiActionView> actions,AiConversations.Purpose purpose,java.util.Locale locale) {
+        public Request(UUID owner,List<Turn> turns,BooleanSupplier active,UserRole role,UUID conversation,UUID request,
+                List<AiActionView> actions,AiConversations.Purpose purpose) {
+            this(owner,turns,active,role,conversation,request,actions,purpose,com.libseat.common.Messages.DEFAULT_LOCALE);
+        }
         public Request(UUID owner,List<Turn> turns,BooleanSupplier active,UserRole role,UUID conversation,UUID request,List<AiActionView> actions){this(owner,turns,active,role,conversation,request,actions,AiConversations.Purpose.PERSONAL);}
         public Request(UUID owner, List<Turn> turns, BooleanSupplier active, UserRole role) { this(owner, turns, active, role, null, null, List.of()); }
         public Request(UUID owner, List<Turn> turns, BooleanSupplier active) { this(owner, turns, active, UserRole.STUDENT); }

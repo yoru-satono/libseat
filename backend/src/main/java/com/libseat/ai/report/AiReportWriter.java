@@ -18,7 +18,7 @@ public class AiReportWriter {
     public AiReportWriter(ObjectProvider<ChatModel> models){this.models=models;}
     public Result write(ReportContent.Document document,Duration timeout) {
         var converter=new org.springframework.ai.converter.BeanOutputConverter<>(ReportContent.Selection.class);
-        String instructions=com.libseat.ai.AiText.prompt("instructions")+converter.getFormat();
+        String instructions=com.libseat.ai.AiText.prompt("instructions", com.libseat.common.Messages.currentLocale())+converter.getFormat();
         var payload=Map.of("facts",document.facts(),"allowedSuggestions",document.allowedSuggestions());
         var text=new StringBuilder();int[] tokens={0,0};String[] actual={models.getObject().getOptions().getModel()};
         ChatClient.builder(models.getObject()).build().prompt().system(instructions).user(json.writeValueAsString(payload))

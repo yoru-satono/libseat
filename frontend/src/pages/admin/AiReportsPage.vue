@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { appLocale } from '@/i18n/locale'
+import { appLocale } from '@/i18n'
 import { t } from '@/i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

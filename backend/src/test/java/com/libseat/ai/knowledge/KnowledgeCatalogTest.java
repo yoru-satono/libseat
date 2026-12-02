@@ -6,13 +6,23 @@ import static org.assertj.core.api.Assertions.*;
 class KnowledgeCatalogTest {
     @Test void reviewedCatalogHasStableUniqueVersionsAndExplicitAudiences() {
         var catalog = new KnowledgeCatalog().load();
-        assertThat(catalog.sections()).hasSize(32);
+        assertThat(catalog.sections()).hasSize(64);
         assertThat(catalog.hash()).isEqualTo(new KnowledgeCatalog().load().hash());
         assertThat(catalog.sections()).allSatisfy(s -> {
             assertThat(s.scope()).isEqualTo("GLOBAL"); assertThat(s.version()).hasSize(64);
             assertThat(s.audience()).isIn("USER", "ADMIN");
         });
-        assertThat(catalog.sections()).filteredOn(s -> s.audience().equals("USER")).hasSize(19);
+        assertThat(catalog.sections()).filteredOn(s -> s.audience().equals("USER")).hasSize(38);
+    }
+    @Test void eachEnglishSectionHasTheSameIdAndAudienceAsItsChineseSource() {
+        var catalog = new KnowledgeCatalog().load();
+        var chinese = catalog.sections().stream().filter(s -> !s.sourceId().startsWith("en-")).toList();
+        var english = catalog.sections().stream().filter(s -> s.sourceId().startsWith("en-")).toList();
+        assertThat(english).hasSameSizeAs(chinese);
+        assertThat(chinese).allSatisfy(section -> assertThat(english).anyMatch(translated ->
+                translated.sourceId().equals("en-" + section.sourceId())
+                        && translated.sectionId().equals(section.sectionId())
+                        && translated.audience().equals(section.audience())));
     }
     @Test void longParagraphsAreBoundedAndOverlapWhileVersionsChangeWithContent() {
         var source = new KnowledgeCatalog.Source("test", "测试", "USER", "GLOBAL", "test.md");

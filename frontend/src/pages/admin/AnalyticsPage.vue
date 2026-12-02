@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { appLocale } from '@/i18n/locale'
-import { t } from '@/i18n'
+import { appLocale } from '@/i18n'
+import { formatList, t } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import { analyticsApi, type AnalyticsDashboard, type AnalyticsFilters, type Metrics } from '@/api/admin/analytics'
 
@@ -51,10 +51,10 @@ const chart = computed(() => data.value?.daily.map((d, i, all) => ({
   width: Math.max(1, Math.min(26, 650 / all.length)),
 })) ?? [])
 function time(value?: string) {
-  return value ? new Intl.DateTimeFormat(appLocale, { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '—'
+  return value ? new Intl.DateTimeFormat(appLocale.value, { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) : '—'
 }
 function format(value: number | null | undefined, rate = false, minutes = false) {
-  return value == null ? '—' : (rate ? value * 100 : value).toLocaleString(appLocale, { minimumFractionDigits: minutes ? 2 : 0, maximumFractionDigits: 2 })
+  return value == null ? '—' : (rate ? value * 100 : value).toLocaleString(appLocale.value, { minimumFractionDigits: minutes ? 2 : 0, maximumFractionDigits: 2 })
 }
 function note(key: MetricKey, m: Metrics) {
   if (key === 'checkinRate') return t('admin.AnalyticsPage.message6', { value1: m.checkinNumerator, value2: m.checkinDenominator })
@@ -105,7 +105,7 @@ onMounted(async () => {
     <p v-else-if="latest?.status === 'RUNNING'" class="notice" role="status">{{ t('admin.AnalyticsPage.p5') }}</p>
     <template v-if="data">
       <div class="publication-line"><span>{{ applied }}</span><span>{{ t('admin.AnalyticsPage.span2') }} {{ time(updated) }}</span></div>
-      <p v-if="data.coverage !== 'COMPLETE'" class="notice warn">{{ data.coverage === 'NONE' ? t('admin.AnalyticsPage.text6') : t('admin.AnalyticsPage.text7', { value1: data.missingDates.join('、') }) }} {{ t('admin.AnalyticsPage.p6') }}</p>
+      <p v-if="data.coverage !== 'COMPLETE'" class="notice warn">{{ data.coverage === 'NONE' ? t('admin.AnalyticsPage.text6') : t('admin.AnalyticsPage.text7', { value1: formatList(data.missingDates) }) }} {{ t('admin.AnalyticsPage.p6') }}</p>
       <section class="metric-strip" :aria-label="t('admin.AnalyticsPage.arialabel')">
         <article v-for="m in metricChoices" :key="m.key" class="metric-item">
           <h2>{{ m.label }}</h2><p class="metric-value" :class="{ 'long-value': format(data.summary?.[m.key], m.rate, m.key === 'usageMinutes').length > 9 }">{{ format(data.summary?.[m.key], m.rate, m.key === 'usageMinutes') }}<span v-if="data.summary?.[m.key] != null">{{ m.unit }}</span></p>

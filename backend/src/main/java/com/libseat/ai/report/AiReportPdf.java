@@ -19,6 +19,10 @@ public class AiReportPdf {
     public byte[] render(AiReportView report) {
         if(!report.status().equals("READY") || !ReportContent.VERSION.equals(report.templateVersion()))
             throw new com.libseat.exception.BusinessException(com.libseat.common.ErrorCode.PARAM_INVALID,Messages.text("aiReportPdf.message"));
+        return Messages.withLocale(Messages.language(report.locale()), () -> renderSnapshot(report));
+    }
+
+    private byte[] renderSnapshot(AiReportView report) {
         try(var doc=new PDDocument();var fontStream=getClass().getResourceAsStream("/fonts/LibSeatReportSC-Regular.ttf")) {
             if(fontStream==null)throw new IOException("Missing report font");
             var font=PDType0Font.load(doc,fontStream,true);var layout=new Layout(doc,font);
@@ -38,7 +42,7 @@ public class AiReportPdf {
                 if(!row.numeratorDenominator().isEmpty())layout.text(Messages.text("aiReportPdf.text4")+row.numeratorDenominator()+Messages.text("aiReportPdf.message11")+row.previousNumeratorDenominator(),9,Color.GRAY);
             }
             layout.heading(Messages.text("aiReportPdf.message12"));
-            for(var row:d.metrics())layout.text(row.label()+"："+row.change());
+            for(var row:d.metrics())layout.text(row.label()+Messages.text("punctuation.colon")+row.change());
             for(var trend:d.trends())layout.chart(trend);
             layout.heading(Messages.text("aiReportPdf.message13"));
             if(report.highlights().isEmpty())layout.text(e.path("comparable").asBoolean()?Messages.text("aiReportPdf.message14"):Messages.text("aiReportPdf.message15"));
@@ -94,7 +98,7 @@ public class AiReportPdf {
         }
         void draw(String text,float size,Color color)throws IOException{ensure(size+5);stream.beginText();stream.setFont(font,size);stream.setNonStrokingColor(color);stream.newLineAtOffset(46,y);stream.showText(text);stream.endText();y-=size+5;}
         void chart(ReportContent.Trend trend)throws IOException{
-            ensure(212);y-=12;text(trend.title()+"（"+trend.unit()+"）",12,ink);
+            ensure(212);y-=12;text(trend.title()+Messages.text("punctuation.openParenthesis")+trend.unit()+Messages.text("punctuation.closeParenthesis"),12,ink);
             float top=y-8,left=76,bottom=top-112,chartWidth=449;
             double max=java.util.stream.Stream.concat(trend.current().stream(),trend.previous().stream()).map(ReportContent.Point::value).filter(Objects::nonNull).mapToDouble(Double::doubleValue).max().orElse(1);max=Math.max(max,1);
             stream.setStrokingColor(new Color(221,229,230));stream.setLineWidth(.6f);
@@ -105,7 +109,12 @@ public class AiReportPdf {
                 if(connected)stream.stroke();
             }
             stream.setLineDashPattern(new float[]{},0);
-            for(int i=0;i<7;i++)label(Messages.text("aiReportPdf.message36")+Messages.text("aiReportPdf.message37").charAt(i),left+i*chartWidth/6-8,bottom-16,8,Color.GRAY);
+            for (int i = 0; i < 7; i++) {
+                String day = Locale.US.equals(Messages.currentLocale())
+                        ? java.time.DayOfWeek.of(i + 1).getDisplayName(java.time.format.TextStyle.SHORT, Locale.US)
+                        : Messages.text("aiReportPdf.message36") + Messages.text("aiReportPdf.message37").charAt(i);
+                label(day, left + i * chartWidth / 6 - 8, bottom - 16, 8, Color.GRAY);
+            }
             label(Messages.text("aiReportPdf.message38"),left,bottom-35,8,Color.GRAY);y=bottom-50;
         }
         void label(String text,float x,float yy,float size,Color color)throws IOException{stream.beginText();stream.setFont(font,size);stream.setNonStrokingColor(color);stream.newLineAtOffset(x,yy);stream.showText(text);stream.endText();}

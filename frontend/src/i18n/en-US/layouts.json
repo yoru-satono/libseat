@@ -1,0 +1,33 @@
+{
+  "AdminLayout": {
+    "label": "Dashboard",
+    "label2": "Analytics",
+    "label3": "AI Analytics",
+    "label4": "Weekly Reports",
+    "label5": "Users",
+    "label6": "Reservations",
+    "label7": "Profile Requests",
+    "label8": "Libraries",
+    "label9": "Seats",
+    "label10": "System Rules",
+    "label11": "Audit Log",
+    "span": "LibSeat Administration",
+    "button": "Sign out",
+    "span2": "Administration"
+  },
+  "AuthLayout": {
+    "p": "Reserve and manage library seats"
+  },
+  "UserLayout": {
+    "label": "Home",
+    "label2": "Find Seats",
+    "label3": "My Reservations",
+    "label4": "Waitlist",
+    "label5": "AI Assistant",
+    "label6": "Profile",
+    "RouterLink": "Administration",
+    "title": "Sign out",
+    "RouterLink2": "Sign in",
+    "RouterLink3": "Register"
+  }
+}

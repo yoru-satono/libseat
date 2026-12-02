@@ -11,7 +11,7 @@ import tools.jackson.databind.*;
 public final class AiAnalyticsAnswer {
     private AiAnalyticsAnswer() {}
     private static final ObjectMapper JSON=new ObjectMapper();
-    private static final Map<String,String> LABELS=Map.of("rootReservationCount",Messages.text("aiAnalyticsAnswer.message"),"checkinRate",Messages.text("aiAnalyticsAnswer.message2"),"noShowRate",Messages.text("aiAnalyticsAnswer.message3"),"usageMinutes",Messages.text("aiAnalyticsAnswer.message4"),"waitlistConversionRate",Messages.text("aiAnalyticsAnswer.message5"));
+    private static final Map<String,String> LABELS=Map.of("rootReservationCount","aiAnalyticsAnswer.message","checkinRate","aiAnalyticsAnswer.message2","noShowRate","aiAnalyticsAnswer.message3","usageMinutes","aiAnalyticsAnswer.message4","waitlistConversionRate","aiAnalyticsAnswer.message5");
     public static String render(List<AiQueryResult> results) {
         AiQueryResult chosen=null;
         for(var result:results)if(Set.of("queryMetrics","comparePeriods").contains(result.type()))chosen=result;
@@ -27,17 +27,17 @@ public final class AiAnalyticsAnswer {
         if(current.hasNonNull("summary")){
             var summary=current.path("summary");
             for(String key:List.of("rootReservationCount","checkinRate","noShowRate","usageMinutes","waitlistConversionRate"))
-                out.append(LABELS.get(key)).append("：").append(value(summary.path(key),key.endsWith("Rate"))).append(key.equals("usageMinutes")?Messages.text("aiAnalyticsAnswer.message12"):"").append("；");
+                out.append(Messages.text(LABELS.get(key))).append(Messages.text("punctuation.colon")).append(value(summary.path(key),key.endsWith("Rate"))).append(key.equals("usageMinutes")?Messages.text("aiAnalyticsAnswer.message12"):"").append(Messages.text("punctuation.semicolon"));
             out.append('\n');
         }
         var metric=AiAnalyticsTools.Metric.valueOf(data.path("metric").asString("ROOT_RESERVATIONS"));boolean rate=metric.numerator!=null;
         if(data.path("ranking").isArray() && !data.path("ranking").isEmpty()){
             var first=data.path("ranking").get(0);
-            out.append(Messages.text("aiAnalyticsAnswer.message13")).append(LABELS.get(metric.key)).append(data.path("direction").asString().equals("ASC")?Messages.text("aiAnalyticsAnswer.message14"):Messages.text("aiAnalyticsAnswer.message15")).append(Messages.text("aiAnalyticsAnswer.message16"))
-                    .append(first.path("libraryName").asString()).append(Messages.text("aiAnalyticsAnswer.message17")).append(value(first.path("value"),rate)).append("。");
+            out.append(Messages.text("aiAnalyticsAnswer.message13")).append(Messages.text(LABELS.get(metric.key))).append(data.path("direction").asString().equals("ASC")?Messages.text("aiAnalyticsAnswer.message14"):Messages.text("aiAnalyticsAnswer.message15")).append(Messages.text("aiAnalyticsAnswer.message16"))
+                    .append(first.path("libraryName").asString()).append(Messages.text("aiAnalyticsAnswer.message17")).append(value(first.path("value"),rate)).append(Messages.text("punctuation.period"));
             if(first.hasNonNull("change"))out.append(change(first.path("change"),rate));
             out.append(Messages.text("aiAnalyticsAnswer.message18")).append(data.path("excludedLibraries").asInt()).append(Messages.text("aiAnalyticsAnswer.message19"));
-        }else if(data.hasNonNull("change"))out.append(LABELS.get(metric.key)).append(change(data.path("change"),rate)).append('\n');
+        }else if(data.hasNonNull("change"))out.append(Messages.text(LABELS.get(metric.key))).append(change(data.path("change"),rate)).append('\n');
         if(current.hasNonNull("asOfFrom"))out.append(Messages.text("aiAnalyticsAnswer.message20")).append(current.path("asOfFrom").asString())
                 .append(current.path("asOfFrom").equals(current.path("asOfTo"))?"":Messages.text("aiAnalyticsAnswer.message21")+current.path("asOfTo").asString()).append(Messages.text("aiAnalyticsAnswer.message22"));
         if(current.path("quality").asString().equals("WARN") || previous.path("quality").asString().equals("WARN"))out.append(Messages.text("aiAnalyticsAnswer.message23"));
@@ -46,7 +46,7 @@ public final class AiAnalyticsAnswer {
     private static String range(JsonNode period){return period.path("dateFrom").asString()+Messages.text("aiAnalyticsAnswer.message21")+period.path("dateTo").asString();}
     private static String change(JsonNode change,boolean rate){
         String delta=value(change.path(rate?"percentagePoints":"delta"),false);
-        return Messages.text("aiAnalyticsAnswer.message25")+delta+(rate?Messages.text("aiAnalyticsAnswer.message26"):"")+Messages.text("aiAnalyticsAnswer.message27")+value(change.path("relativeChange"),true)+"。"+(change.hasNonNull("reason")?change.path("reason").asString()+"。":"");
+        return Messages.text("aiAnalyticsAnswer.message25")+delta+(rate?Messages.text("aiAnalyticsAnswer.message26"):"")+Messages.text("aiAnalyticsAnswer.message27")+value(change.path("relativeChange"),true)+Messages.text("punctuation.period")+(change.hasNonNull("reason")?change.path("reason").asString()+Messages.text("punctuation.period"):"");
     }
     private static String value(JsonNode value,boolean rate){
         if(value.isMissingNode() || value.isNull())return Messages.text("aiAnalyticsAnswer.message28");

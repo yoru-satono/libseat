@@ -4,6 +4,18 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年12月2日 中英文适配验收
+
+| 检查 | 环境与范围 | 结果 |
+| --- | --- | --- |
+| 后端常规回归 | Java 25、PostgreSQL 17、pgvector，`mvn -o -B -q test -Dspring.profiles.active=prod` | 483 项通过，9 项按默认配置跳过。覆盖双语鉴权和校验、异步 SSE、英文 Gemini 请求替身、迁移和双语周报 PDF |
+| 前端 | `pnpm run build`、`pnpm exec vitest run --no-file-parallelism` | 构建和类型检查通过，157 项单测通过。中英文资源键和插值参数自动校验 |
+| 浏览器 | 生产构建、独立 PostgreSQL 与 Mailpit、Chromium 147，运行 i18n、auth、business-errors、ai0、ai3、ai4、ai5 | 27 项通过，包含访客语言、账号偏好跨浏览器恢复、保存失败、语言回退及中文业务回归。另检查英文的 11 个页面在 390px 和 1440px 下无横向溢出或页面异常 |
+| 业务与输出 | 在独立数据库通过 HTTP 验证用户偏好、双语预约错误、通知、中英文 Excel 及英文激活邮件 | 偏好保存与部分更新兼容。双语预约错误的业务码、原因和阈值一致。通知按收件人偏好，邮件有效期和链接正确 |
+| 本地知识检索 | Ollama 0.13.0、`bge-m3:567m`、`pgvector/pgvector:pg17`，`KnowledgeCli sync` 后运行 `KnowledgeOllamaEvaluationTest` | 发布 64 章、67 个向量，两项检索用例通过。中文 Recall@5 为 39/40，英文取消规则和管理员审核检索均命中 |
+
+本轮通过本地模型替身检查英文 AI 提示和工具描述。Ollama 仅生成本地嵌入，本轮未调用外部聊天模型。
+
 ## 2026年12月1日 i18n 收尾验收
 
 | 检查 | 环境与范围 | 结果 |

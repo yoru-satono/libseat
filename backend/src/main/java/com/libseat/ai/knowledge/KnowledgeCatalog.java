@@ -20,7 +20,8 @@ public final class KnowledgeCatalog {
     public Catalog load() {
         try {
             var json = new ObjectMapper();
-            var entries = json.readValue(read("catalog.json"), Source[].class);
+            var entries = new ArrayList<>(List.of(json.readValue(read("catalog.json"), Source[].class)));
+            entries.addAll(List.of(json.readValue(read("catalog-en-US.json"), Source[].class)));
             var sections = new ArrayList<Section>();
             var sourceIds = new HashSet<String>();
             var hashes = new StringBuilder(SPLITTER_VERSION);

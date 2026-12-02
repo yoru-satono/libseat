@@ -19,11 +19,15 @@ public class KnowledgeService {
     private final MeterRegistry meters;
 
     public KnowledgeEvidence search(String query, UserRole role) {
+        return search(query, role, Messages.DEFAULT_LOCALE);
+    }
+
+    public KnowledgeEvidence search(String query, UserRole role, java.util.Locale locale) {
         long started = System.nanoTime();
         KnowledgeEvidence result = KnowledgeEvidence.unavailable();
         try {
             var backend = infrastructure.getIfAvailable();
-            if (backend != null) result = backend.store().search(query, role, properties.getThreshold());
+            if (backend != null) result = backend.store().search(query, role, properties.getThreshold(), locale);
             return result;
         } catch (RuntimeException error) { meters.counter("libseat.ai.knowledge.failures", "reason", "backend").increment(); return result; }
         finally {

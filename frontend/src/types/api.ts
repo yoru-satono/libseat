@@ -1,3 +1,5 @@
+import type { AppLocale } from '@/i18n/locale'
+
 export interface ApiResponse<T = null> {
   code: string
   message: string
@@ -22,6 +24,7 @@ export interface TokenResponse {
 
 // User
 export interface UserProfile {
+  preferredLocale?: AppLocale | null
   id: string
   userNo: string
   realName: string

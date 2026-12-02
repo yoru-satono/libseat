@@ -1,5 +1,4 @@
-import { t } from '@/i18n'
-import { appLocale } from '@/i18n/locale'
+import { appLocale, t } from '@/i18n'
 import axios from 'axios'
 import type { AxiosInstance, InternalAxiosRequestConfig, AxiosResponse } from 'axios'
 export interface ErrorMetadata {
@@ -21,9 +20,10 @@ export class ApiError extends Error implements ErrorMetadata {
 }
 const http: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
-  headers: { 'Content-Type': 'application/json', 'Accept-Language': appLocale }, timeout: 15000,
+  headers: { 'Content-Type': 'application/json' }, timeout: 15000,
 })
 http.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  config.headers.set('Accept-Language', appLocale.value)
   const token = localStorage.getItem('accessToken')
   if (token) config.headers.Authorization = `Bearer ${token}`
   else delete config.headers.Authorization
@@ -45,7 +45,7 @@ export function clearAuthAndRedirect() {
 async function refresh(): Promise<string> {
   const token = localStorage.getItem('refreshToken')
   if (!token) throw new ApiError('A0202', t('api.http.message'))
-  const res = await axios.post(`${http.defaults.baseURL}/auth/refresh`, { refreshToken: token }, { timeout: 15000, headers: { 'Accept-Language': appLocale } }).catch(rethrowTransportError)
+  const res = await axios.post(`${http.defaults.baseURL}/auth/refresh`, { refreshToken: token }, { timeout: 15000, headers: { 'Accept-Language': appLocale.value } }).catch(rethrowTransportError)
   if (res.data.code !== '00000') throw new ApiError(res.data.code, res.data.message, res.data)
   const { accessToken, refreshToken } = res.data.data
   localStorage.setItem('accessToken', accessToken); localStorage.setItem('refreshToken', refreshToken)

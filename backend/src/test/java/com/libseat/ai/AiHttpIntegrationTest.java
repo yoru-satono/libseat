@@ -169,6 +169,20 @@ class AiHttpIntegrationTest {
         assertEquals(2, body(send("GET", "/conversations/" + id, null, token)).path("data").path("messages").size());
     }
 
+    @Test void asynchronousFailureUsesTheLanguageOfTheStreamRequest() throws Exception {
+        UUID id = create();
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/ai/conversations/" + id + "/messages"))
+                .timeout(Duration.ofSeconds(8))
+                .header("Content-Type", "application/json")
+                .header("Accept-Language", "en-GB")
+                .header("Authorization", "Bearer " + token)
+                .POST(HttpRequest.BodyPublishers.ofString("{\"message\":\"fail\"}")).build();
+        var failure = client.send(request, HttpResponse.BodyHandlers.ofString());
+        assertTrue(failure.body().contains("event:error"));
+        assertTrue(failure.body().contains("AI_GENERATION_FAILED"));
+        assertTrue(failure.body().contains("The AI service is temporarily unavailable."));
+    }
+
     @Test void trustedOwnerAndQueryCardsTravelThroughHttpAndRestoreFromHistory() throws Exception {
         UUID id = create();
         var stream = send("POST", "/conversations/" + id + "/messages", "{\"message\":\"cards\"}", token);

@@ -97,6 +97,37 @@ class GeminiGatewayTest {
             }
         }finally{close(model);server.stop(0);}
     }
+    @Test void sendsEnglishInstructionsAndToolDescriptionsForAnEnglishTurn() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var captured = new AtomicReference<JsonNode>();
+        server.createContext("/", exchange -> {
+            captured.set(json.readTree(exchange.getRequestBody().readAllBytes()));
+            exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().write(response("[{\"text\":\"There are no reservations.\"}]", 10, 2, 0)
+                    .getBytes(StandardCharsets.UTF_8));
+            exchange.close();
+        });
+        server.start();
+        ChatModel model = model(server);
+        try {
+            var gateway = new SpringAiGateway(ChatClient.builder(model).defaultSystem(AiConfig.SYSTEM_PROMPT).build(),
+                    mock(AiQueryTools.class), Clock.systemUTC(), new SimpleMeterRegistry());
+            var request = new AiGateway.Request(UUID.randomUUID(), List.of(new AiGateway.Turn("user", "List my reservations")),
+                    () -> true, com.libseat.entity.UserRole.STUDENT, null, null, List.of(),
+                    AiConversations.Purpose.PERSONAL, Locale.US);
+            assertThat(gateway.stream(request).collectList().block(Duration.ofSeconds(10))).isNotEmpty();
+            assertThat(captured.get().path("systemInstruction").toString())
+                    .contains("Reply in English", "Only the user can execute", "Current business time")
+                    .doesNotContain("中文业务查询助手");
+            assertThat(captured.get().path("tools").toString())
+                    .contains("listMyReservations", "List the signed-in user's reservations");
+        } finally {
+            close(model);
+            server.stop(0);
+        }
+    }
+
     @Test void native429And503DoNotRetryAtEitherLayer()throws Exception{
         for(int code:new int[]{429,503}){
             var calls=new AtomicInteger();var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);

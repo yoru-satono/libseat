@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LanguageSelector from '@/components/common/LanguageSelector.vue'
 import { t } from '@/i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
@@ -97,6 +98,7 @@ const activeIndex = computed(() => {
               :class="{ '!opacity-100 w-full': router.currentRoute.value.path.startsWith(link.to) && link.to !== '/' ? true : router.currentRoute.value.path === link.to }" />
           </RouterLink>
         </nav>
+        <LanguageSelector v-if="auth.isAuthenticated" />
 
         <!-- 右侧操作区 -->
         <div class="ml-auto flex items-center gap-1">

@@ -98,7 +98,8 @@ class AuthControllerTest extends ControllerTestBase {
             mockMvc.perform(request)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.code").value("A0400"))
-                    .andExpect(jsonPath("$.message").value("密码必须包含字母和数字"))
+                    .andExpect(jsonPath("$.message").value(language.isEmpty()
+                            ? "密码必须包含字母和数字" : "Password must contain letters and numbers"))
                     .andExpect(jsonPath("$.fieldErrors[0].field").value("password"))
                     .andExpect(jsonPath("$.fieldErrors[0].reason").value("INVALID_FORMAT"));
         }

@@ -49,6 +49,8 @@ public class UserService extends com.libseat.common.BusinessTime {
         userRepository.lockById(userId);
         User user = findUser(userId);
 
+        if (req.getPreferredLocale() != null) user.setPreferredLocale(req.getPreferredLocale());
+
         if (req.getEmail() != null && !req.getEmail().equals(user.getEmail())) {
             if (userRepository.existsByEmail(req.getEmail())) {
                 throw new BusinessException(ErrorCode.EMAIL_DUPLICATE);
@@ -64,7 +66,8 @@ public class UserService extends com.libseat.common.BusinessTime {
             et.setTargetEmail(req.getEmail());
             et.setExpiresAt(timestamp().plusHours(tokenExpiryHours));
             emailTokenRepository.save(et);
-            emailService.sendEmailChange(req.getEmail(), user.getRealName(), token);
+            var locale = user.getPreferredLocale() == null ? Messages.currentLocale() : Messages.language(user.getPreferredLocale());
+            Messages.withLocale(locale, () -> emailService.sendEmailChange(req.getEmail(), user.getRealName(), token));
         }
         if (req.getPhone() != null) {
             user.setPhone(req.getPhone());
@@ -143,7 +146,7 @@ public class UserService extends com.libseat.common.BusinessTime {
         return new UserProfileResponse(
                 u.getId(), u.getUserNo(), u.getRealName(), u.getEmail(),
                 u.getPhone(), u.getDepartment(), u.getRole(), u.getStatus(),
-                u.getNoShowCount(), u.getLastLoginAt(), u.getCreatedAt());
+                u.getNoShowCount(), u.getLastLoginAt(), u.getCreatedAt(), u.getPreferredLocale());
     }
 
     static ChangeRequestResponse toChangeRequest(UserChangeRequest cr) {

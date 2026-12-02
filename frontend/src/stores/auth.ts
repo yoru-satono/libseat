@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { applyLocale } from '@/i18n'
+import type { AppLocale } from '@/i18n/locale'
 import { authApi } from '@/api/auth'
 import { usersApi } from '@/api/users'
 import type { UserProfile } from '@/types/api'
@@ -8,6 +10,7 @@ export const useAuthStore = defineStore('auth', () => {
   const accessToken = ref<string | null>(localStorage.getItem('accessToken'))
   const refreshToken = ref<string | null>(localStorage.getItem('refreshToken'))
   const currentUser = ref<UserProfile | null>(null)
+  watch(() => currentUser.value?.preferredLocale, applyLocale, { flush: 'sync' })
   window.addEventListener('auth:changed', () => {
     accessToken.value = localStorage.getItem('accessToken')
     refreshToken.value = localStorage.getItem('refreshToken')
@@ -53,6 +56,13 @@ export const useAuthStore = defineStore('auth', () => {
     currentUser.value = res.data.data
   }
 
+  async function setPreferredLocale(preferredLocale: AppLocale) {
+    const owner = currentUser.value?.id
+    if (!owner) return
+    const { data } = await usersApi.updateMe({ preferredLocale })
+    if (currentUser.value?.id === owner && accessToken.value) currentUser.value = data.data
+  }
+
   return {
     accessToken,
     refreshToken,
@@ -64,5 +74,6 @@ export const useAuthStore = defineStore('auth', () => {
     login,
     logout,
     fetchCurrentUser,
+    setPreferredLocale,
   }
 })

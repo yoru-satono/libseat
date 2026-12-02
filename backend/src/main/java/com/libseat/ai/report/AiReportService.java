@@ -44,7 +44,14 @@ public class AiReportService {
     }
     @EventListener(ApplicationReadyEvent.class)
     public void recover(){
-        try {jdbc.update(Messages.text("aiReportService.message"));}
+        try {
+            for (var locale : java.util.List.of(Messages.DEFAULT_LOCALE, java.util.Locale.US)) {
+                jdbc.update("""
+                        update ai_reports set status='FAILED',failure_code='INTERRUPTED',failure_message=?,completed_at=CURRENT_TIMESTAMP
+                        where status='GENERATING' and locale=?
+                        """, Messages.text(locale, "aiReportService.interrupted"), locale.toLanguageTag());
+            }
+        }
         catch(org.springframework.dao.DataAccessException missingSchema){org.slf4j.LoggerFactory.getLogger(getClass()).warn("AI report storage unavailable; apply the AI5 business migration before generating reports");}
     }
     @PreDestroy public void close(){executor.shutdownNow();}
@@ -68,13 +75,14 @@ public class AiReportService {
         }
         if(!analyticsEnabled)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("aiReportService.message5"));
         if(!properties.isActive() || models.getIfAvailable()==null)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("aiReportService.message6"));
+        var locale=Messages.currentLocale();
         var permit=limiter.acquire(owner);UUID id=UUID.randomUUID();long started=System.nanoTime();
         try {
             jdbc.update("""
-                    insert into ai_reports(report_id,owner_id,request_id,query,filter_hash,status,provider,model,prompt_version,template_version,created_at)
-                    values(?,?,?,?::jsonb,?,'GENERATING',?,?,?,?,?)
-                    """,id,owner,query.requestId(),encoded,hash,properties.selectedProvider(),models.getObject().getOptions().getModel(),AiReportWriter.PROMPT_VERSION,ReportContent.VERSION,Timestamp.from(clock.instant()));
-            executor.submit(() -> generate(owner,id,query,permit,started));
+                    insert into ai_reports(report_id,owner_id,request_id,query,filter_hash,status,provider,model,prompt_version,template_version,created_at,locale)
+                    values(?,?,?,?::jsonb,?,'GENERATING',?,?,?,?,?,?)
+                    """,id,owner,query.requestId(),encoded,hash,properties.selectedProvider(),models.getObject().getOptions().getModel(),AiReportWriter.PROMPT_VERSION,ReportContent.VERSION,Timestamp.from(clock.instant()),locale.toLanguageTag());
+            executor.submit(() -> Messages.withLocale(locale, () -> generate(owner,id,query,permit,started)));
         } catch(RuntimeException failure){permit.close();fail(id,"UNAVAILABLE",Messages.text("aiReportService.message7"),started);throw failure;}
         return get(owner,id);
     }
@@ -113,15 +121,16 @@ public class AiReportService {
     public PageResult<AiReportView> list(UUID owner,int page,int pageSize){
         access.requireAdmin(owner);if(page<1 || page>10000 || pageSize<1 || pageSize>50)throw invalid(Messages.text("aiReportService.message12"));
         // Large snapshots are not loaded or serialized in the list response.
-        var items=jdbc.query("select report_id,query,status,provider,model,prompt_version,template_version,input_tokens,output_tokens,usage_known,duration_ms,failure_code,failure_message,created_at,completed_at,null::jsonb as document,null::jsonb as selection from ai_reports where owner_id=? order by created_at desc,report_id limit ? offset ?",this::map,owner,pageSize,(page-1L)*pageSize);
+        var items=jdbc.query("select report_id,query,status,provider,model,prompt_version,template_version,input_tokens,output_tokens,usage_known,duration_ms,failure_code,failure_message,created_at,completed_at,locale,null::jsonb as document,null::jsonb as selection from ai_reports where owner_id=? order by created_at desc,report_id limit ? offset ?",this::map,owner,pageSize,(page-1L)*pageSize);
         long total=jdbc.queryForObject("select count(*) from ai_reports where owner_id=?",Long.class,owner);access.requireAdmin(owner);return PageResult.of(items,total,page,pageSize);
     }
     public void delete(UUID owner,UUID id){var report=get(owner,id);if(report.status().equals("GENERATING"))throw invalid(Messages.text("aiReportService.message13"));access.requireAdmin(owner);jdbc.update("delete from ai_reports where report_id=? and owner_id=? and status<>'GENERATING'",id,owner);}
     private AiReportView map(ResultSet r,int row)throws SQLException{
         var document=r.getString("document")==null?null:json.readValue(r.getString("document"),ReportContent.Document.class);
         var selection=r.getString("selection")==null?null:json.readValue(r.getString("selection"),ReportContent.Selection.class);
+        String locale = r.getString("locale");
         return new AiReportView(r.getObject("report_id",UUID.class),json.readValue(r.getString("query"),AiReportView.Request.class),r.getString("status"),document,selection,r.getString("provider"),r.getString("model"),r.getString("prompt_version"),r.getString("template_version"),r.getInt("input_tokens"),r.getInt("output_tokens"),r.getBoolean("usage_known"),r.getLong("duration_ms"),r.getString("failure_code"),r.getString("failure_message"),r.getTimestamp("created_at").toInstant(),r.getTimestamp("completed_at")==null?null:r.getTimestamp("completed_at").toInstant(),
-                document==null || selection==null?List.of():ReportContent.statements(document,selection.summaryFactIds()),document==null || selection==null?List.of():ReportContent.statements(document,selection.changeFactIds()),selection==null?List.of():ReportContent.suggestions(selection));
+                document==null || selection==null?List.of():ReportContent.statements(document,selection.summaryFactIds()),document==null || selection==null?List.of():ReportContent.statements(document,selection.changeFactIds()),selection==null?List.of():Messages.withLocale(Messages.language(locale), () -> ReportContent.suggestions(selection)),locale);
     }
     private static long elapsed(long started){return TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);}
     private static BusinessException invalid(String message){return new BusinessException(ErrorCode.PARAM_INVALID,message);}

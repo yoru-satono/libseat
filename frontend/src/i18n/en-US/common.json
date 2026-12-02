@@ -1,0 +1,52 @@
+{
+  "AppBadge": {
+    "reservation": {
+      "ACTIVE": "Awaiting check-in",
+      "CHECKED_IN": "Checked in",
+      "IN_USE": "In use",
+      "COMPLETED": "It's finished.",
+      "CANCELLED": "Cancelled",
+      "NO_SHOW": "No-show"
+    },
+    "seat": {
+      "AVAILABLE": "Available",
+      "UNAVAILABLE": "Unavailable"
+    },
+    "waitlist": {
+      "WAITING": "I'm waiting",
+      "NOTIFIED": "Notified",
+      "EXPIRED": "It's over.",
+      "CONVERTED": "Converted"
+    },
+    "request": {
+      "PENDING": "Reviewed",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected"
+    },
+    "account": {
+      "INACTIVE": "Inactive",
+      "LOCKED": "Locked",
+      "SUSPENDED": "Suspended",
+      "ACTIVE": "Active"
+    }
+  },
+  "AppEmptyState": {
+    "text": "No data yet"
+  },
+  "AppModal": {
+    "arialabel": "Close dialog"
+  },
+  "AppPagination": {
+    "span": "Total",
+    "span2": "items",
+    "button": "Go",
+    "placeholder": "Page"
+  },
+  "AppSelect": {
+    "text": "Select an option"
+  },
+  "LanguageSelector": {
+    "label": "Interface language",
+    "failure": "Could not save the language preference. Try again."
+  }
+}
