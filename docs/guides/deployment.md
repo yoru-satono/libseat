@@ -98,7 +98,7 @@ AI5 新增的 `ai_reports` 表同样需在已有业务库手动应用 [20261127_
 
 ```powershell
 docker compose cp backend/sql/migrations/20261201_i18n.sql db:/tmp/20261201_i18n.sql
-docker compose exec -T db psql -U libseat -d libseat -v ON_ERROR_STOP=1 -f /tmp/20261201_i18n.sql
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /tmp/20261201_i18n.sql'
 if ($LASTEXITCODE -ne 0) { throw '语言偏好迁移失败，检查日志后重试' }
 docker compose --profile prod up -d --build
 ```

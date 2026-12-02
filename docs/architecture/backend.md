@@ -44,6 +44,12 @@ SecurityConfig 公开七个认证入口及 GET 座位/图书馆；logout 仍需�
 
 Result 包含 code、message、data、timestamp，成功码 00000。过滤器鉴权错误与 ControllerAdvice 处理的异常通常仍为 HTTP 200；Excel 成功直接返回字节。错误、schema 和调用约定以[接口契约](../reference/api.md)为准。
 
+## 请求与生成语言
+
+安全过滤器和 MVC 共用 `Accept-Language` 解析规则，将支持的语言范围映射为 `zh-CN` 或 `en-US`，缺失或无匹配时使用中文。业务码和结构化原因稳定，消息和校验文案按请求语言解析。普通请求结束后恢复原线程语言上下文。AI 流式回调、工具执行与后台周报显式携带生成语言。
+
+通知按收件人的账号偏好生成，未设置时使用中文。账号邮件优先使用收件人偏好，缺少偏好时沿用请求语言。Excel 按请求语言生成。周报将创建时的语言随任务保存，后台生成和 PDF 下载都使用该语言。已有业务库的语言偏好及周报语言由 [i18n 迁移](../../backend/sql/migrations/20261201_i18n.sql)补齐。
+
 ## 事务和锁
 
 预约写入使用 Spring 事务，BookingLocks 先锁用户再锁座位并刷新实体；同一用户的额度写入与同一座位的冲突检查由此串行化。修改已有预约时再刷新该预约的悲观写锁，签退、续约、取消、调度共享这一入口。
@@ -106,7 +112,7 @@ SSE 支持总超时、客户端断连及显式取消。停止携带 requestId，
 
 ## AI2 权限知识检索
 
-AI2 在工具循环外增加 KnowledgeAdvisor，每条用户消息只检索一次；使用 Spring AI OllamaEmbeddingModel 与 PgVectorStore，保持2.0.3版本。KnowledgeInfrastructure 自持独立只读连接池，不注册为业务主数据源，不改变 JPA 或分析数据源选择。资料目录明确列出发布范围，检索先按活动 generation、角色和全局作用域做 SQL 过滤，再选最多5章。索引模型指纹包含标签、摘要、维度及切分版本。
+AI2 在工具循环外增加 KnowledgeAdvisor，每条用户消息只检索一次；使用 Spring AI OllamaEmbeddingModel 与 PgVectorStore，保持2.0.3版本。KnowledgeInfrastructure 自持独立只读连接池，不注册为业务主数据源，不改变 JPA 或分析数据源选择。资料目录明确列出发布范围，检索先按活动 generation、本轮语言、角色和全局作用域做 SQL 过滤，再选最多 5 章。中文和英文在同一代发布，各自使用独立来源 ID，章节编号一一对应。索引模型指纹包含标签、摘要、维度及切分版本。
 
 独立 KnowledgeCli 在业务应用之外使用写账号准备新 generation，内容哈希支持增量复用，成功后原子发布。模型变化要求 rebuild，失败保留旧版，退役版本在后续同步时按一天保留期清理。来源接口只读取活动版本并再次验证角色；用户权限变化时旧会话失效。历史知识正文不传给后续模型，防止复用旧证据。服务不可用只影响知识检索，AI1 工具仍可工作。启动、维护与边界见 [AI2 使用说明](../guides/ai-knowledge.md)。
 

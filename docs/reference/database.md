@@ -17,7 +17,7 @@ V1 演示业务源、分析库和 Airflow 元数据库是三个独立数据库�
 | 表 | 主键 | 核心字段与关系 |
 | --- | --- | --- |
 | libraries | library_id UUID | name、address、logo_url、created_at；被 seats、system_rules 引用 |
-| users | user_id UUID | user_no、real_name、password_hash、email/pending_email、phone、department、role/status、失败/爽约计数、限制截止、验证/登录/创建/更新时间 |
+| users | user_id UUID | user_no、real_name、password_hash、email/pending_email、phone、department、preferred_locale、role/status、失败/爽约计数、限制截止、验证/登录/创建/更新时间 |
 | email_tokens | token_id UUID | user_id、唯一 token CHAR(64)、type、target_email、expires_at、used_at、created_at；删除用户时级联删除 |
 | seats | seat_id UUID | library_id、seat_no、floor、area、设备布尔值、status、pos_x/y、qr_token、时间戳 |
 | reservations | reservation_id UUID | user_id、seat_id、date、start_time/end_time、status、parent_id 自关联、checkin_at、cancelled_at、cancel_reason、completed_at、时间戳 |
@@ -27,7 +27,7 @@ V1 演示业务源、分析库和 Airflow 元数据库是三个独立数据库�
 | notifications | notification_id UUID | user_id、type、title、content、related_id、is_read、read_at、created_at；删除用户时级联删除 |
 | audit_logs | log_id BIGINT identity | admin_id、action_type、target_type/id、detail JSONB、ip_address、created_at |
 | ai_actions | action_id UUID | owner_id、conversation/source 关联、action_type/status、administrator、固定 target/hash、result/error、created_at/expires_at/completed_at |
-| ai_reports | report_id UUID | owner_id、request_id、query/filter_hash、status、document/selection JSONB、provider/model、提示词/模板版本、用量/耗时、失败原因及创建/完成时间；删除用户时级联删除 |
+| ai_reports | report_id UUID | owner_id、request_id、query/filter_hash、status、locale、document/selection JSONB、provider/model、提示词/模板版本、用量/耗时、失败原因及创建/完成时间；删除用户时级联删除 |
 
 原业务表的 UUID 主键在 SQL 有 gen_random_uuid() 默认值，应用实体也通过 JPA UUID 策略生成；ai_actions 和 ai_reports 的主键由应用显式生成。时间戳为 TIMESTAMPTZ，预约日期/起止为 DATE/TIME。前端 posX/posY 对应 NUMERIC(7,2)，而非整数网格。
 

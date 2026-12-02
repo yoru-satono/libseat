@@ -4,19 +4,20 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。
 
-前端包名 `frontend`，Vue 3 Composition API、TypeScript 6、Vite 8、Pinia、Vue Router、Axios、Tailwind CSS 4。依赖由 pnpm 11.16.0 管理；精确解析版本见 pnpm-lock.yaml，不能把 package.json 的版本范围当成全部安装版本。
+前端包名 `frontend`，Vue 3 Composition API、TypeScript 6、Vite 8、Pinia、Vue Router、Axios、Tailwind CSS 4、Vue I18n 11。依赖由 pnpm 11.16.0 管理；精确解析版本见 pnpm-lock.yaml，不能把 package.json 的版本范围当成全部安装版本。
 
 ## 代码与路由
 
 | 入口 | 职责 |
 | --- | --- |
-| `frontend/src/main.ts` / `App.vue` | 注册 Pinia、Router、Toast，承载页面切换 |
+| `frontend/src/main.ts` / `App.vue` | 注册 Pinia、Vue I18n、Router 和 Toast，承载页面切换 |
 | `router/index.ts` | 懒加载页面、认证和管理员守卫、兜底跳转首页 |
 | `pages/auth` | 登录、注册、激活、忘记/重置密码、邮箱确认 |
 | `pages/user` | 首页、座位、预约列表和详情、候补、通知、个人资料 |
 | `pages/admin` | 仪表盘、运营分析、用户列表详情、预约、审核、图书馆、座位、规则、审计 |
 | `layouts` / `components` | 用户/管理/认证布局，可复用控件及预约、座位组件 |
 | `stores` / `api` / `types/api.ts` | 身份与未读数、请求封装、响应类型 |
+| `i18n` | 语言选择、双语资源、页面元数据和列表格式 |
 
 公开路由有 `/`、`/seats` 和认证邮件页面；`/reservations`、`/reservations/:id`、`/waitlists`、`/notifications`、`/profile` 需登录。`/admin` 的嵌套路由统一要求管理员，布局常驻。
 
@@ -31,6 +32,12 @@ Axios baseURL 默认为 `/api/v1`，超时 15 秒；请求时从 localStorage �
 令牌保存在 localStorage，auth store 同步 accessToken、refreshToken、currentUser；收到本页面 `auth:changed` 事件后更新状态。没有跨浏览器标签页 storage 同步或服务端 session 撤销。退出的后端接口不撤销已有 JWT，详见[业务规则](../reference/business-rules.md#账号邮件和审核)。
 
 导出使用 blob；拦截器先检查 Content-Type，JSON 错误仍解码并走统一业务错误逻辑，成功 XLSX 或 PDF 返回原响应供页面下载。请求地址、字段和服务端响应以[接口契约](../reference/api.md)为准。
+
+## 语言选择与请求
+
+初始化时按浏览器语言顺序匹配中文或英文，默认回退 `zh-CN`。认证状态恢复时读取 `/users/me` 的 `preferredLocale`，有已保存值时优先使用。顶栏的语言选择通过资料接口保存，成功后切换全局 locale 并重新挂载当前路由视图。退出或清除认证时恢复浏览器语言。
+
+Axios 普通请求、令牌刷新及 AI SSE 发起时读取当前 locale 作为 `Accept-Language`。界面使用资源键渲染，业务逻辑仍按错误码、枚举及结构化字段处理。界面日期和数值可本地化，预约业务日期仍使用上海时区。知识来源原文与周报存量快照沿用其各自语言。资源维护见[语言资源指南](../guides/i18n.md)。
 
 ## 预约与规则表单的一致性
 
