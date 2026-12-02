@@ -17,7 +17,7 @@ const weekStart = ref(previousWeek()), libraryId = ref(''), floor = ref(''), are
 const filters = ref<AnalyticsFilters>({ libraries: [], locations: [] }), enabled = ref(false)
 const page = ref(1), totalPages = ref(0), error = ref(''), loading = ref(true), busy = ref(false), downloading = ref(false)
 const detail = computed(() => typeof route.params.id === 'string' ? route.params.id : '')
-const labels = { GENERATING: t('admin.AiReportsPage.GENERATING'), READY: t('admin.AiReportsPage.READY'), FAILED: t('admin.AiReportsPage.FAILED') }
+const labels = computed(() => ({ GENERATING: t('admin.AiReportsPage.GENERATING'), READY: t('admin.AiReportsPage.READY'), FAILED: t('admin.AiReportsPage.FAILED') }))
 const storageKey = `libseat.ai.report.pending.${auth.currentUser?.id}`
 let pending: ReportRequest | undefined, disposed = false, revision = 0, timer: ReturnType<typeof setTimeout> | undefined
 try { const saved = sessionStorage.getItem(storageKey); if (saved) { pending = JSON.parse(saved); if (pending?.requestId && pending.weekStart) { weekStart.value = pending.weekStart; libraryId.value = pending.libraryId || ''; floor.value = pending.floor == null ? '' : String(pending.floor); area.value = pending.area || '' } else pending = undefined } } catch { sessionStorage.removeItem(storageKey) }

@@ -42,7 +42,7 @@ public class SeatService {
     public PageResult<SeatResponse> listSeats(UUID libraryId, Short floor, SeatArea area, Boolean computer, Boolean power, Boolean window,
         LocalDate date, LocalTime start, LocalTime end, boolean availableOnly, boolean admin, SeatStatus status, int page, int size) {
         int count = (date == null ? 0 : 1) + (start == null ? 0 : 1) + (end == null ? 0 : 1);
-        if (count != 0 && count != 3 || start != null && !start.isBefore(end)) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("seatService.message"));
+        if (count != 0 && count != 3 || start != null && !start.isBefore(end)) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("seatService.message"));
         Specification<Seat> spec = Specification.where(SeatSpecifications.withStatus(admin ? status : SeatStatus.AVAILABLE))
             .and(SeatSpecifications.withFloor(floor)).and(SeatSpecifications.withArea(area))
             .and(SeatSpecifications.hasComputer(computer)).and(SeatSpecifications.hasPower(power));
@@ -66,7 +66,7 @@ public class SeatService {
     @Transactional
     public SeatResponse createSeat(CreateSeatRequest req) {
         Library library = libraryRepository.findById(req.getLibraryId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("seatService.message2")));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("seatService.message2")));
 
         Seat seat = new Seat();
         seat.setLibrary(library);
@@ -90,7 +90,7 @@ public class SeatService {
     @Transactional
     public SeatResponse updateSeat(UUID seatId, UpdateSeatRequest req) {
         if (req.getSeatNo() != null && req.getSeatNo().isBlank()) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("seatService.message3"));
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("seatService.message3"));
         }
         seatRepository.lockById(seatId);
         Seat seat = findSeat(seatId);
@@ -113,13 +113,13 @@ public class SeatService {
     public void deleteSeat(UUID seatId) {
         Seat seat = findSeat(seatId);
         seatRepository.lockById(seatId);
-        if (reservations.existsBySeatId(seatId) || waitlists.existsBySeatId(seatId)) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("seatService.message4"));
+        if (reservations.existsBySeatId(seatId) || waitlists.existsBySeatId(seatId)) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("seatService.message4"));
         seatRepository.delete(seat);
     }
 
     private Seat findSeat(UUID seatId) {
         return seatRepository.findById(seatId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("seatService.message5")));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("seatService.message5")));
     }
 
     static SeatResponse toResponse(Seat s) {

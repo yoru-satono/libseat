@@ -38,6 +38,13 @@ public class Notification {
     @Column(nullable = false, columnDefinition = "text")
     private String content;
 
+    @Column(name = "template_id", length = 80)
+    private String templateId;
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "template_args", columnDefinition = "jsonb")
+    private java.util.Map<String, String> templateArgs;
+
     /** 关联对象 ID，如 reservation_id */
     @Column(name = "related_id")
     private UUID relatedId;

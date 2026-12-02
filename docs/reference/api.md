@@ -918,3 +918,9 @@ Invoke-RestMethod "$apiBase/seats?pageSize=1&availableOnly=false"
 ```
 
 对签退、续约、候补确认等写操作，先读取本人记录与动作权限，再以当前 ID 调用。真实业务示例数据应使用有效未来日期，不能照搬归档中的固定历史日期。
+
+## 2026-12-02 阅读时本地化增量
+
+部署前备份并执行 `backend/sql/migrations/20261202_i18n_read_time.sql`；该迁移可重复执行，新库初始化已同步。notifications 新增可空 template_id（VARCHAR(80)）和 template_args（JSONB），reservations 新增可空 cancel_reason_type（VARCHAR(32)，USER / ADMIN / CHECKOUT_UNUSED_RENEWAL）。不回填旧文本，数据平台字段白名单保持不变。
+
+通知接口沿用 title/content，按请求语言渲染可识别的新模板。用户和管理员预约响应增加可空 cancelReasonType，系统 cancelReason 按请求语言生成，用户输入保持原文。Excel 使用相同投影。AI 回执 error JSON 增量保存内部模板和参数，公开错误仍为 code/message/reason/details，读取不重写原始错误证据；旧记录、未知模板和缺参回退原文。接口业务分支不得解析 message。

@@ -139,3 +139,5 @@ AiAnalyticsAccess 用业务 JdbcTemplate 直接查询当前账号角色与登录
 Service / Controller 单元测试、RepositoryTestBase 的仓储测试，以及独立提交事务的 BookingWorkflowIntegrationTest、BusinessErrorRegressionIntegrationTest 分别覆盖规则、契约与并发流程。运行方式及隔离要求见[测试指南](../guides/testing.md)。
 
 分析控制器和服务有独立单元检查；AnalyticsIsolationTest 用真实 PostgreSQL 核对分析连接不可用时业务 JPA 仍正常，专用 M3 验证器覆盖真实编排、只读权限及前后端查询。历史通过结果与本次文档静态核对分别记录，不把打包成功当作集成测试通过。
+
+通知模板、系统取消类型和 AI 错误元数据支持读取时翻译，字段与升级步骤见 i18n 指南。原始文案继续保存，未知元数据回退原文；周报和邮件仍固定生成语言。

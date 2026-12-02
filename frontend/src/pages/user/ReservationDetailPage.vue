@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { displayLabel } from '@/i18n/display'
+import { computed } from 'vue'
 import { t } from '@/i18n'
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -73,7 +75,7 @@ async function doRenew() {
   }
 }
 
-const AREA_LABEL: Record<string, string> = { QUIET: t('user.ReservationDetailPage.QUIET'), DISCUSSION: t('user.ReservationDetailPage.DISCUSSION'), COMPUTER: t('user.ReservationDetailPage.COMPUTER') }
+const AREA_LABEL = computed<Record<string, string>>(() => ({ QUIET: t('user.ReservationDetailPage.QUIET'), DISCUSSION: t('user.ReservationDetailPage.DISCUSSION'), COMPUTER: t('user.ReservationDetailPage.COMPUTER') }))
 </script>
 
 <template>
@@ -94,7 +96,7 @@ const AREA_LABEL: Record<string, string> = { QUIET: t('user.ReservationDetailPag
           <div class="flex items-start justify-between">
             <div>
               <h2 class="font-display text-lg font-bold text-surface-900">{{ reservation.seatNo }}</h2>
-              <p class="text-sm text-surface-600">{{ reservation.libraryName }} · {{ reservation.floor }}F · {{ AREA_LABEL[reservation.area] }}</p>
+              <p class="text-sm text-surface-600">{{ reservation.libraryName }} · {{ t('common.display.floor', { value: reservation.floor }) }} · {{ AREA_LABEL[reservation.area] }}</p>
             </div>
             <AppBadge :status="reservation.status" />
           </div>
@@ -123,7 +125,7 @@ const AREA_LABEL: Record<string, string> = { QUIET: t('user.ReservationDetailPag
 
           <!-- 取消原因 -->
           <div v-if="reservation.cancelReason" class="bg-surface-50 rounded-lg px-3 py-2.5 text-sm text-surface-600 ml-11">
-            {{ t('user.ReservationDetailPage.div') }}{{ reservation.cancelReason }}
+            {{ t('user.ReservationDetailPage.div') }}{{ reservation.cancelReasonType === 'USER' ? reservation.cancelReason : displayLabel('cancel', reservation.cancelReasonType, reservation.cancelReason) }}
           </div>
 
           <div class="text-xs text-surface-400 pt-2 border-t border-surface-100">

@@ -66,8 +66,9 @@ public class NotificationService extends com.libseat.common.BusinessTime {
     }
 
     private static NotificationResponse toResponse(Notification n) {
+        var text = com.libseat.common.NotificationText.render(n);
         return new NotificationResponse(
-                n.getId(), n.getType(), n.getTitle(), n.getContent(),
+                n.getId(), n.getType(), text[0], text[1],
                 n.getRelatedId(), Boolean.TRUE.equals(n.getIsRead()), n.getReadAt(), n.getCreatedAt());
     }
 }

@@ -51,7 +51,7 @@ public class AiActionService {
         requireEnabled();
         return run(() -> {
             var user = lockUser(owner); requireLogin(user);
-            require((user.getRole()==UserRole.ADMIN)==(expectedRole==UserRole.ADMIN), Messages.text("aiActionService.message"));
+            require((user.getRole()==UserRole.ADMIN)==(expectedRole==UserRole.ADMIN), Messages.message("aiActionService.message"));
             requireActive(active);
             var target = inspect(owner, selection, true);
             String encoded = json.writeValueAsString(target), hash = com.libseat.ai.knowledge.KnowledgeCatalog.hash(encoded);
@@ -61,7 +61,7 @@ public class AiActionService {
                 var view = normalize(stored, user.getRole());
                 if (view.status().equals("PENDING") && stored.administrator()==(user.getRole()==UserRole.ADMIN)
                         && view.type().equals(selection.type()) && stored.hash().equals(hash)) return view;
-                if (view.status().equals("PENDING")) finish(view.id(), "CANCELLED", null, new AiActionView.Failure("A0400", Messages.text("aiActionService.message2")));
+                if (view.status().equals("PENDING")) finish(view.id(), "CANCELLED", null, failure("aiActionService.message2"));
             }
             UUID id = UUID.randomUUID(); Instant now = clock.instant(), expires = now.plusSeconds(300);
             jdbc.update("""
@@ -85,7 +85,7 @@ public class AiActionService {
                 locks.acquire(owner, target.seat().id());
                 var selection = new AiActionSelection(view.type(), target.seat().id(), target.reservationId(), target.date(), target.startTime(), target.endTime());
                 var current = inspect(owner, selection, false);
-                require(stored.hash().equals(com.libseat.ai.knowledge.KnowledgeCatalog.hash(json.writeValueAsString(current))), Messages.text("aiActionService.message3"));
+                require(stored.hash().equals(com.libseat.ai.knowledge.KnowledgeCatalog.hash(json.writeValueAsString(current))), Messages.message("aiActionService.message3"));
                 ReservationResponse result;
                 if (view.type().equals("CREATE")) result = reservations.createReservation(owner, createRequest(target));
                 else { reservations.cancelReservation(owner, target.reservationId(), null); result = reservations.getReservation(owner, target.reservationId()); }
@@ -99,7 +99,7 @@ public class AiActionService {
             return run(() -> {
                 var user = lockUser(owner); var view = normalize(load(owner,id), user.getRole());
                 if (view.status().equals("PENDING")) {
-                    finish(id, "FAILED", null, new AiActionView.Failure(rejected.getErrorCode().getCode(), rejected.getMessage(), rejected.getReason(), rejected.getDetails()));
+                    finish(id, "FAILED", null, new AiActionView.Failure(rejected.getErrorCode().getCode(), rejected.getMessage(), rejected.getReason(), rejected.getDetails(), rejected.getTemplateId(), rejected.getTemplateArgs()==null?null:java.util.Arrays.asList(rejected.getTemplateArgs())));
                     meters.counter("libseat.ai.actions", "operation", "confirm", "outcome", "failed").increment();
                 }
                 return load(owner,id).view();
@@ -112,7 +112,7 @@ public class AiActionService {
     public AiActionView dismiss(UUID owner, UUID id) {
         return run(() -> {
             var user=lockUser(owner); var view=normalize(load(owner,id),user.getRole());
-            if (view.status().equals("PENDING")) finish(id,"CANCELLED",null,new AiActionView.Failure("A0400",Messages.text("aiActionService.message4")));
+            if (view.status().equals("PENDING")) finish(id,"CANCELLED",null,failure("aiActionService.message4"));
             return load(owner,id).view();
         });
     }
@@ -120,7 +120,7 @@ public class AiActionService {
         run(() -> {
             lockUser(owner);
             jdbc.update("update ai_actions set status='CANCELLED',completed_at=?,error=?::jsonb where owner_id=? and conversation_id=? and status='PENDING'",
-                    java.sql.Timestamp.from(clock.instant()),json.writeValueAsString(new AiActionView.Failure("A0400",Messages.text("aiActionService.message5"))),owner,conversation);
+                    java.sql.Timestamp.from(clock.instant()),encodeFailure(failure("aiActionService.message5")),owner,conversation);
             return null;
         });
     }
@@ -136,7 +136,7 @@ public class AiActionService {
         } else {
             var reservation=reservations.getReservation(owner,selection.reservationId());
             require(reservation.seatId().equals(selection.seatId()) && reservation.date().equals(selection.date())
-                    && reservation.startTime().equals(selection.startTime()) && reservation.endTime().equals(selection.endTime()),Messages.text("aiActionService.message6"));
+                    && reservation.startTime().equals(selection.startTime()) && reservation.endTime().equals(selection.endTime()),Messages.message("aiActionService.message6"));
             if (preview && !reservation.canCancel()) throw new BusinessException(reservation.status()==ReservationStatus.ACTIVE
                     ? ErrorCode.RESERVATION_CANCEL_TOO_LATE : ErrorCode.RESERVATION_ALREADY_STARTED);
         }
@@ -159,9 +159,9 @@ public class AiActionService {
     private AiActionView projected(Stored stored, UserRole role) {
         var view=stored.view(); if(!view.status().equals("PENDING")) return view;
         String status=null, message=null;
-        if(stored.administrator()!=(role==UserRole.ADMIN)) {status="CANCELLED"; message=Messages.text("aiActionService.message");}
-        else if(!clock.instant().isBefore(view.expiresAt())) {status="EXPIRED"; message=Messages.text("aiActionService.message7");}
-        return status==null ? view : new AiActionView(view.id(),view.conversationId(),view.type(),status,view.target(),view.createdAt(),view.expiresAt(),clock.instant(),null,new AiActionView.Failure("A0400",message));
+        if(stored.administrator()!=(role==UserRole.ADMIN)) {status="CANCELLED"; message="aiActionService.message";}
+        else if(!clock.instant().isBefore(view.expiresAt())) {status="EXPIRED"; message="aiActionService.message7";}
+        return status==null ? view : new AiActionView(view.id(),view.conversationId(),view.type(),status,view.target(),view.createdAt(),view.expiresAt(),clock.instant(),null,failure(message));
     }
     private AiActionView normalize(Stored stored, UserRole role) {
         var view=projected(stored,role);
@@ -170,17 +170,37 @@ public class AiActionService {
     }
     private void finish(UUID id,String status,ReservationResponse result,AiActionView.Failure failure) {
         jdbc.update("update ai_actions set status=?,result=?::jsonb,error=?::jsonb,completed_at=? where action_id=? and status='PENDING'",
-                status,result==null?null:json.writeValueAsString(result),failure==null?null:json.writeValueAsString(failure),java.sql.Timestamp.from(clock.instant()),id);
+                status,result==null?null:json.writeValueAsString(result),failure==null?null:encodeFailure(failure),java.sql.Timestamp.from(clock.instant()),id);
     }
     private Stored map(ResultSet r,int ignored) throws SQLException {
         var view=new AiActionView(r.getObject("action_id",UUID.class),r.getObject("conversation_id",UUID.class),r.getString("action_type"),r.getString("status"),
                 json.readValue(r.getString("target"),AiActionView.Target.class),r.getTimestamp("created_at").toInstant(),r.getTimestamp("expires_at").toInstant(),
                 r.getTimestamp("completed_at")==null?null:r.getTimestamp("completed_at").toInstant(),r.getString("result")==null?null:json.readValue(r.getString("result"),ReservationResponse.class),
-                r.getString("error")==null?null:json.readValue(r.getString("error"),AiActionView.Failure.class));
+                r.getString("error")==null?null:decodeFailure(r.getString("error")));
         return new Stored(r.getObject("owner_id",UUID.class),r.getBoolean("administrator"),r.getString("target_hash"),view);
     }
+    private AiActionView.Failure failure(String key) {
+        return new AiActionView.Failure("A0400", Messages.text(key), null, null, key, List.of());
+    }
+    private record StoredFailure(String code, String message, String reason, Map<String,Object> details, String templateId, List<Object> templateArgs) {}
+    private String encodeFailure(AiActionView.Failure f) {
+        return json.writeValueAsString(new StoredFailure(f.code(),f.message(),f.reason(),f.details(),f.templateId(),f.templateArgs()));
+    }
+    private AiActionView.Failure decodeFailure(String value) {
+        var f=json.readValue(value,StoredFailure.class); String message=f.message();
+        if(f.templateId()!=null && f.templateArgs()!=null && (f.templateId().startsWith("error.") || (f.templateId().startsWith("reservationService.") || f.templateId().startsWith("reservation.")) || f.templateId().startsWith("seatService.") || f.templateId().startsWith("aiActionService."))) {
+            try {
+                String pattern=Messages.text(f.templateId());
+                var placeholders=java.util.regex.Pattern.compile("\\{(\\d+)(?:,[^}]*)?}").matcher(pattern);
+                boolean complete=f.templateArgs().stream().noneMatch(java.util.Objects::isNull);
+                while(placeholders.find()) if(Integer.parseInt(placeholders.group(1))>=f.templateArgs().size()) complete=false;
+                if(complete) message=Messages.text(f.templateId(),f.templateArgs().toArray());
+            } catch(RuntimeException invalid) { /* Preserve historical text. */ }
+        }
+        return new AiActionView.Failure(f.code(),message,f.reason(),f.details(),f.templateId(),f.templateArgs());
+    }
     private <T> T run(Supplier<T> work) { return transaction.execute(status -> work.get()); }
-    private void requireEnabled(){ if(!properties.isActive()) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("aiActionService.message8")); }
-    private static void require(boolean valid,String message){if(!valid) throw new BusinessException(ErrorCode.PARAM_INVALID,message);}
+    private void requireEnabled(){ if(!properties.isActive()) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.message("aiActionService.message8")); }
+    private static void require(boolean valid,Messages.Localized message){if(!valid) throw new BusinessException(ErrorCode.PARAM_INVALID,message);}
     private static void requireActive(BooleanSupplier active){if(!active.getAsBoolean()) throw new java.util.concurrent.CancellationException("Generation ended");}
 }

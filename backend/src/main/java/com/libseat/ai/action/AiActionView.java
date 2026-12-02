@@ -12,7 +12,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 public record AiActionView(UUID id, UUID conversationId, String type, String status, Target target,
         Instant createdAt, Instant expiresAt, Instant completedAt, ReservationResponse result, Failure error) {
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Failure(String code, String message, String reason, Map<String, Object> details) {
+    public record Failure(String code, String message, String reason, Map<String, Object> details, @com.fasterxml.jackson.annotation.JsonIgnore String templateId, @com.fasterxml.jackson.annotation.JsonIgnore java.util.List<Object> templateArgs) {
+        public Failure(String code, String message, String reason, Map<String, Object> details) { this(code, message, reason, details, null, null); }
         public Failure(String code, String message) {
             this(code, message, null, null);
         }

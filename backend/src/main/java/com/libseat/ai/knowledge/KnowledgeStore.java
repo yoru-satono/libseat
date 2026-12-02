@@ -67,7 +67,7 @@ public class KnowledgeStore {
                 where s.id=1 and k.source_id=? and k.section_id=? and k.version=? and (k.audience='USER' or ?)
                 """, (r, i) -> new SectionView(source, section, r.getString(1), r.getString(2), version, r.getString(3)),
                 source, section, version, role == UserRole.ADMIN);
-        if (rows.isEmpty()) throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("knowledgeStore.message"));
+        if (rows.isEmpty()) throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("knowledgeStore.message"));
         return rows.getFirst();
     }
     public Map<String, Object> sync(KnowledgeCatalog.Catalog catalog, boolean rebuild) {

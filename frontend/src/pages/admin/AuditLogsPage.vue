@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayLabel } from '@/i18n/display'
 import { t } from '@/i18n'
 import { ref, reactive, onMounted } from 'vue'
 import AppPagination from '@/components/common/AppPagination.vue'
@@ -72,8 +73,8 @@ onMounted(fetchItems)
           <tr v-for="log in items" :key="log.id" class="hover:bg-surface-50 transition-colors">
             <td class="px-4 py-3 text-surface-500 text-xs whitespace-nowrap">{{ log.createdAt.slice(0,16).replace('T',' ') }}</td>
             <td class="px-4 py-3 text-surface-900 font-medium">{{ log.adminName }}</td>
-            <td class="px-4 py-3 text-surface-700">{{ log.actionType }}</td>
-            <td class="px-4 py-3 text-surface-700">{{ log.targetType }}</td>
+            <td class="px-4 py-3 text-surface-700">{{ displayLabel('action', log.actionType) }}</td>
+            <td class="px-4 py-3 text-surface-700">{{ displayLabel('target', log.targetType) }}</td>
             <td class="px-4 py-3 text-surface-500 text-xs font-mono">{{ log.ipAddress || '—' }}</td>
           </tr>
         </tbody>
@@ -82,8 +83,8 @@ onMounted(fetchItems)
       <!-- 移动端 -->
       <div class="md:hidden divide-y divide-surface-100">
         <div v-for="log in items" :key="log.id" class="px-4 py-3">
-          <p class="text-sm font-semibold text-surface-900">{{ log.adminName }} · <span class="text-surface-600 font-normal">{{ log.actionType }}</span></p>
-          <p class="text-xs text-surface-500 mt-0.5">{{ log.targetType }} · {{ log.createdAt.slice(0,16).replace('T',' ') }}</p>
+          <p class="text-sm font-semibold text-surface-900">{{ log.adminName }} · <span class="text-surface-600 font-normal">{{ displayLabel('action', log.actionType) }}</span></p>
+          <p class="text-xs text-surface-500 mt-0.5">{{ displayLabel('target', log.targetType) }} · {{ log.createdAt.slice(0,16).replace('T',' ') }}</p>
         </div>
       </div>
     </div>

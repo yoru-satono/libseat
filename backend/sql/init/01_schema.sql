@@ -135,6 +135,7 @@ CREATE TABLE reservations (
     checkin_at     TIMESTAMPTZ,
     cancelled_at   TIMESTAMPTZ,
     cancel_reason  VARCHAR(255),
+    cancel_reason_type VARCHAR(32) CHECK (cancel_reason_type IN ('USER', 'ADMIN', 'CHECKOUT_UNUSED_RENEWAL')),
     completed_at   TIMESTAMPTZ,
     created_at     TIMESTAMPTZ        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at     TIMESTAMPTZ        NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -234,6 +235,8 @@ CREATE TABLE notifications (
     type            notification_type NOT NULL,
     title           VARCHAR(100)      NOT NULL,
     content         TEXT              NOT NULL,
+    template_id VARCHAR(80),
+    template_args JSONB,
     related_id      UUID,             -- 关联对象 ID（如 reservation_id）
     is_read         BOOLEAN           NOT NULL DEFAULT FALSE,
     read_at         TIMESTAMPTZ,

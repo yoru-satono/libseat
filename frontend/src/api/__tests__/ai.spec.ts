@@ -44,8 +44,8 @@ describe('AI 流传输', () => {
   })
 
   it('流内错误保留业务错误码，且取消读取', async () => {
-    await expect(readAiEvents(stream('event:error\ndata:{"code":"C0002","message":"超时"}\n\n'), () => {}))
-      .rejects.toMatchObject({ code: 'C0002', message: '超时' })
+    await expect(readAiEvents(stream('event:error\ndata:{"code":"C0002","message":"超时","reason":"AI_RESPONSE_TIMEOUT","details":{"timeoutSeconds":60},"fieldErrors":[{"field":"message","reason":"INVALID_VALUE","message":"invalid"}]}\n\n'), () => {}))
+      .rejects.toMatchObject({ code: 'C0002', message: '超时', reason: 'AI_RESPONSE_TIMEOUT', details: { timeoutSeconds: 60 }, fieldErrors: [{ field: 'message', reason: 'INVALID_VALUE', message: 'invalid' }] })
   })
 
   it('HTTP 200 JSON 错误不能当作流处理', async () => {

@@ -24,9 +24,9 @@ public class AiActionController {
     @PostMapping("/conversations/{conversation}/actions")
     public Result<AiActionView> prepare(@AuthenticationPrincipal User user, @PathVariable UUID conversation, @Valid @RequestBody Prepare request) {
         var view=chat.get(user,conversation);
-        if(view.generating()) throw new BusinessException(ErrorCode.PARAM_INVALID,Messages.text("aiActionController.message"));
+        if(view.generating()) throw new BusinessException(ErrorCode.PARAM_INVALID,Messages.message("aiActionController.message"));
         var source=view.messages().stream().flatMap(t -> t.results().stream()).filter(r -> r.id().equals(request.sourceResultId())).findFirst()
-                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID,Messages.text("aiActionController.message2")));
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID,Messages.message("aiActionController.message2")));
         return Result.success(actions.prepare(user.getId(),user.getRole(),conversation,UUID.randomUUID(),source.id(),
                 AiActionSelection.resolve(request.type(),source,request.targetId()),() -> {
                     conversations.checkAudience(user.getId(),conversation,user.getRole()); return true;
@@ -36,7 +36,7 @@ public class AiActionController {
     public Result<AiActionView> get(@AuthenticationPrincipal User user,@PathVariable UUID id){return Result.success(actions.get(user.getId(),id));}
     @PostMapping("/actions/{id}/confirm")
     public Result<AiActionView> confirm(@AuthenticationPrincipal User user,@PathVariable UUID id,@RequestBody(required=false) JsonNode body){
-        if(body!=null && (!body.isObject() || !body.isEmpty())) throw new BusinessException(ErrorCode.PARAM_INVALID,Messages.text("aiActionController.message3"));
+        if(body!=null && (!body.isObject() || !body.isEmpty())) throw new BusinessException(ErrorCode.PARAM_INVALID,Messages.message("aiActionController.message3"));
         return Result.success(actions.confirm(user.getId(),id));
     }
     @DeleteMapping("/actions/{id}")

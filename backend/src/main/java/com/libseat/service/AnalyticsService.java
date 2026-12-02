@@ -34,7 +34,7 @@ public class AnalyticsService {
     public Map<String,Object> readSnapshot(Function<JdbcTemplate,Map<String,Object>> action) {
         DataSource data = source.getIfAvailable();
         PlatformTransactionManager tx = manager.getIfAvailable();
-        if (data == null || tx == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.text("analyticsService.message"));
+        if (data == null || tx == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.message("analyticsService.message"));
         try {
             TransactionTemplate template = new TransactionTemplate(tx);
             template.setReadOnly(true);
@@ -46,7 +46,7 @@ public class AnalyticsService {
                 return result;
             });
         } catch (BusinessException ex) { throw ex; }
-        catch (RuntimeException ex) { throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.text("analyticsService.message2")); }
+        catch (RuntimeException ex) { throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.message("analyticsService.message2")); }
     }
 
     private static Object jsonValue(Object value) {
@@ -74,14 +74,14 @@ public class AnalyticsService {
         if (from == null || to == null || ChronoUnit.DAYS.between(from,to) < 0 || ChronoUnit.DAYS.between(from,to) >= 366
                 || (floor != null && (floor < Short.MIN_VALUE || floor > Short.MAX_VALUE))
                 || (area != null && !Set.of("QUIET","DISCUSSION","COMPUTER").contains(area)))
-            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("analyticsService.message3"));
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("analyticsService.message3"));
     }
 
     public Map<String,Object> dashboard(LocalDate from, LocalDate to, UUID library, Integer floor, String area) {
         validate(from,to,floor,area);
         return readSnapshot(jdbc -> {
             if (library != null && jdbc.queryForObject("select count(*) from dim.library where library_id=?",Long.class,library) == 0)
-                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.text("analyticsService.message4"));
+                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.message("analyticsService.message4"));
             List<Object> args = new ArrayList<>(List.of(from,to));
             StringBuilder where = new StringBuilder(" where business_date between ? and ?");
             if (library != null) { where.append(" and library_id=?"); args.add(library); }

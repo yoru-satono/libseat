@@ -72,3 +72,28 @@ test('stream failures display the localized server message and retain the input'
   await expect(page.getByText('回答超时，请重试', { exact: true })).toBeVisible()
   await expect(input).toHaveValue('查看可用座位')
 })
+
+test('switching language keeps the AI draft and active stream', async ({ page }) => {
+  await prepare(page)
+  let preference = 'zh-CN', cancellations = 0, release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/v1/users/me', route => {
+    if (route.request().method() === 'PATCH') preference = route.request().postDataJSON().preferredLocale
+    return route.fulfill({ json: { code: '00000', data: { id: 'ui-user', userNo: 'S001', realName: 'Reader', role: 'STUDENT', status: 'ACTIVE', preferredLocale: preference } } })
+  })
+  await page.route('**/api/v1/ai/conversations/*/cancel', route => { cancellations++; return route.fulfill({ json: { code: '00000', data: null } }) })
+  await page.route('**/api/v1/ai/conversations/*/messages', async route => {
+    await gate
+    await route.fulfill({ contentType: 'text/event-stream', body: 'event:start\ndata:{"requestId":"active"}\n\nevent:delta\ndata:{"text":"Completed original request"}\n\nevent:done\ndata:{}\n\n' })
+  })
+  await page.goto('/ai')
+  await page.locator('#ai-message').fill('unsaved draft')
+  await page.getByLabel('界面语言').selectOption('en-US')
+  await expect(page.locator('#ai-message')).toHaveValue('unsaved draft')
+  await page.getByRole('button', { name: 'Send', exact: true }).click()
+  await page.getByLabel('Interface language').selectOption('zh-CN')
+  await expect(page.getByRole('button', { name: '停止生成', exact: true })).toBeVisible()
+  release()
+  await expect(page.getByText('Completed original request')).toBeVisible()
+  expect(cancellations).toBe(0)
+})

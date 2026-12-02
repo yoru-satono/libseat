@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayLabel } from '@/i18n/display'
 import { t } from '@/i18n'
 import { ref, onMounted } from 'vue'
 import AppModal from '@/components/common/AppModal.vue'
@@ -44,7 +45,7 @@ async function copyToken() { try { await navigator.clipboard.writeText(token.val
   <p v-if="loading" class="text-surface-500">{{ t('admin.SeatsPage.p') }}</p>
   <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
     <div v-for="seat in seats" :key="seat.id" class="card p-4">
-      <div class="flex justify-between"><div><strong>{{ seat.seatNo }}</strong><p class="text-sm text-surface-500">{{ seat.libraryName }} · {{ seat.floor }}F · {{ seat.area }}</p></div><AppBadge :status="seat.status" /></div>
+      <div class="flex justify-between"><div><strong>{{ seat.seatNo }}</strong><p class="text-sm text-surface-500">{{ seat.libraryName }} · {{ t('common.display.floor', { value: seat.floor }) }} · {{ displayLabel('area', seat.area) }}</p></div><AppBadge :status="seat.status" /></div>
       <div class="flex flex-wrap gap-2 mt-4"><AppButton size="sm" @click="open(seat)">{{ t('admin.SeatsPage.AppButton2') }}</AppButton><AppButton size="sm" variant="secondary" @click="toggle(seat)">{{ seat.status === 'AVAILABLE' ? t('admin.SeatsPage.option4') : t('admin.SeatsPage.option3') }}</AppButton><AppButton size="sm" variant="secondary" @click="showToken(seat)">{{ t('admin.SeatsPage.AppButton3') }}</AppButton><AppButton size="sm" variant="danger" @click="remove(seat)">{{ t('admin.SeatsPage.AppButton4') }}</AppButton></div>
     </div>
   </div>

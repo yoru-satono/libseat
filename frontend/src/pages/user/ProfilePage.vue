@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { t } from '@/i18n'
 import { ref, onMounted } from 'vue'
 import UserLayout from '@/layouts/UserLayout.vue'
@@ -51,7 +52,7 @@ async function saveProfile() {
 const crModal = ref(false)
 const crField = ref<'realName' | 'userNo' | 'department'>('realName')
 const crValue = ref('')
-const CR_LABEL: Record<string, string> = { realName: t('user.ProfilePage.realName'), userNo: t('user.ProfilePage.userNo'), department: t('user.ProfilePage.department') }
+const CR_LABEL = computed<Record<string, string>>(() => ({ realName: t('user.ProfilePage.realName'), userNo: t('user.ProfilePage.userNo'), department: t('user.ProfilePage.department') }))
 
 async function submitCR() {
   try {

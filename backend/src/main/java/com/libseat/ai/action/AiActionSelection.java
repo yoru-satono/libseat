@@ -29,6 +29,6 @@ public record AiActionSelection(String type, UUID seatId, UUID reservationId, Lo
                             LocalTime.parse(row.path("endTime").asString()));
             }
         } catch (RuntimeException invalid) { /* uniformly reject untrusted or incomplete references */ }
-        throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("aiActionSelection.message"));
+        throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("aiActionSelection.message"));
     }
 }

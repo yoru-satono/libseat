@@ -18,11 +18,11 @@ const loading = ref(false)
 const error = ref('')
 const invalidFields = ref<string[]>([])
 
-const ERROR_MSG: Record<string, string> = {
+const ERROR_MSG = computed<Record<string, string>>(() => ({
   A0500: t('auth.RegisterPage.A0500'),
   A0501: t('auth.RegisterPage.A0501'),
   A0400: t('auth.RegisterPage.A0400'),
-}
+}))
 
 // 密码强度指示器
 const passwordStrength = computed(() => {
@@ -56,7 +56,7 @@ async function submit() {
     router.push('/login')
   } catch (e: any) {
     invalidFields.value = e instanceof ApiError ? (e.fieldErrors ?? []).map(issue => issue.field) : []
-    error.value = ERROR_MSG[e?.code] || e?.message || t('auth.RegisterPage.message2')
+    error.value = ERROR_MSG.value[e?.code] || e?.message || t('auth.RegisterPage.message2')
   } finally {
     loading.value = false
   }

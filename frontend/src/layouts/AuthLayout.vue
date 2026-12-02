@@ -35,7 +35,7 @@ import { t } from '@/i18n'
 
       <!-- 底部版权 -->
       <p class="text-center text-xs text-surface-400 mt-8">
-        &copy; {{ new Date().getFullYear() }} LibSeat. All rights reserved.
+        &copy; {{ new Date().getFullYear() }} LibSeat. {{ t('common.display.copyright') }}
       </p>
     </div>
   </div>

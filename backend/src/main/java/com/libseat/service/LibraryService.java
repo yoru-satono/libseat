@@ -50,7 +50,7 @@ public class LibraryService {
     @Transactional
     public LibraryResponse updateLibrary(UUID id, UpdateLibraryRequest req) {
         if (req.getName() != null && req.getName().isBlank()) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("libraryService.message"));
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("libraryService.message"));
         }
         Library lib = findLibrary(id);
         if (req.getName() != null && !req.getName().equals(lib.getName())) {
@@ -68,15 +68,15 @@ public class LibraryService {
     public void deleteLibrary(UUID id) {
         Library lib = findLibrary(id);
         if (seatRepository.existsByLibraryId(id)) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("libraryService.message2"));
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("libraryService.message2"));
         }
-        if (rules.findByLibraryId(id).isPresent()) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("libraryService.message3"));
+        if (rules.findByLibraryId(id).isPresent()) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("libraryService.message3"));
         libraryRepository.delete(lib);
     }
 
     private Library findLibrary(UUID id) {
         return libraryRepository.findById(id)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("libraryService.message4")));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("libraryService.message4")));
     }
 
     static LibraryResponse toResponse(Library lib) {

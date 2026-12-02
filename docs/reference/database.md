@@ -109,3 +109,9 @@ AI5 的 [20261127_ai_reports.sql](../../backend/sql/migrations/20261127_ai_repor
 开发种子基准日期为 2026-05-08，注释中的“今天/明天”不是动态日期。调度开启后旧 ACTIVE 记录可能变为 NO_SHOW，固定激活令牌也可能过期或被清理。不要将开发通知中的旧时限当作当前规则。
 
 Testcontainers 只导入 schema，各测试自行建数据；真实 API 和浏览器测试依赖开发种子账号且可能持续改变目标库。隔离与清理见[测试指南](../guides/testing.md)。
+
+## 2026-12-02 阅读时本地化增量
+
+部署前备份并执行 `backend/sql/migrations/20261202_i18n_read_time.sql`；该迁移可重复执行，新库初始化已同步。notifications 新增可空 template_id（VARCHAR(80)）和 template_args（JSONB），reservations 新增可空 cancel_reason_type（VARCHAR(32)，USER / ADMIN / CHECKOUT_UNUSED_RENEWAL）。不回填旧文本，数据平台字段白名单保持不变。
+
+通知接口沿用 title/content，按请求语言渲染可识别的新模板。用户和管理员预约响应增加可空 cancelReasonType，系统 cancelReason 按请求语言生成，用户输入保持原文。Excel 使用相同投影。AI 回执 error JSON 增量保存内部模板和参数，公开错误仍为 code/message/reason/details，读取不重写原始错误证据；旧记录、未知模板和缺参回退原文。接口业务分支不得解析 message。

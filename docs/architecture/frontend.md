@@ -94,3 +94,5 @@ AiReportDocument 渲染后端提供的六部分正文、已格式化指标与文
 Vite 的 `@` 指向 src，开发代理 `/api` 到 VITE_API_PROXY_TARGET，默认 localhost:8080；M3 演示设为 localhost:18081，并以 VITE_DISABLE_DEVTOOLS=true 关闭调试浮层。生产镜像构建后由 Nginx 提供 dist，history 路由回退 index.html，API 由同域 `/api/` 代理到 backend 服务。这两个 Vite 配置不改变生产 Nginx；VITE_API_BASE_URL 是构建期变量。
 
 `pnpm run build` 执行 vue-tsc 与 Vite；Dockerfile 调用 build-only，因此镜像构建成功不代替类型检查。Vitest 使用 jsdom 与 API mock；Playwright 使用 Chromium，AI0–AI5 场景以 API 替身验证交互和布局，真实数据库及模型在独立集成验收中验证。实际命令、数据影响及报告位置见[测试指南](../guides/testing.md)。
+
+语言切换使用响应式文案，不再把语言加入根路由组件 key；不通过页面重建刷新标签。通知和 AI 回执按当前语言刷新，并拒绝过期请求覆盖当前交互状态。

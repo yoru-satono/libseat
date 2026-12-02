@@ -11,8 +11,8 @@ const timer = setInterval(() => { now.value = Date.now() }, 1000)
 onUnmounted(() => clearInterval(timer))
 const expired = computed(() => props.action.status === 'PENDING' && now.value >= Date.parse(props.action.expiresAt))
 const remaining = computed(() => { const seconds = Math.max(0, Math.ceil((Date.parse(props.action.expiresAt) - now.value) / 1000)); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` })
-const statuses = { PENDING: t('ai.AiActionCard.PENDING'), SUCCEEDED: t('ai.AiActionCard.SUCCEEDED'), FAILED: t('ai.AiActionCard.FAILED'), EXPIRED: t('ai.AiActionCard.EXPIRED'), CANCELLED: t('ai.AiActionCard.CANCELLED') }
-const areas: Record<string, string> = { QUIET: t('ai.AiActionCard.QUIET'), DISCUSSION: t('ai.AiActionCard.DISCUSSION'), COMPUTER: t('ai.AiActionCard.COMPUTER') }
+const statuses = computed(() => ({ PENDING: t('ai.AiActionCard.PENDING'), SUCCEEDED: t('ai.AiActionCard.SUCCEEDED'), FAILED: t('ai.AiActionCard.FAILED'), EXPIRED: t('ai.AiActionCard.EXPIRED'), CANCELLED: t('ai.AiActionCard.CANCELLED') }))
+const areas = computed<Record<string, string>>(() => ({ QUIET: t('ai.AiActionCard.QUIET'), DISCUSSION: t('ai.AiActionCard.DISCUSSION'), COMPUTER: t('ai.AiActionCard.COMPUTER') }))
 const frame = computed(() => props.action.status === 'SUCCEEDED' ? 'border-success-200' : props.action.status === 'FAILED' ? 'border-danger-200' : props.action.status !== 'PENDING' || expired.value ? 'border-surface-200' : props.action.type === 'CANCEL' ? 'border-warning-200' : 'border-primary-200')
 const header = computed(() => props.action.status === 'SUCCEEDED' ? 'bg-success-50 border-success-100' : props.action.status === 'FAILED' ? 'bg-danger-50 border-danger-100' : props.action.status !== 'PENDING' || expired.value ? 'bg-surface-50 border-surface-100' : props.action.type === 'CANCEL' ? 'bg-warning-50 border-warning-100' : 'bg-primary-50 border-primary-100')
 </script>

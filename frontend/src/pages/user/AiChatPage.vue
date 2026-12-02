@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { t } from '@/i18n'
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { appLocale, t } from '@/i18n'
+import { watch, computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { ChatBubbleLeftRightIcon, PaperAirplaneIcon, PlusIcon, StopIcon } from '@heroicons/vue/24/outline'
 import UserLayout from '@/layouts/UserLayout.vue'
 import AppButton from '@/components/common/AppButton.vue'
@@ -156,6 +156,20 @@ async function newConversation() {
   } catch (failure: any) { error.value = failure?.message || t('user.AiChatPage.message11') }
   finally { loading.value = false }
 }
+
+let localeRevision = 0
+watch([appLocale, actionBusy], async () => {
+  const version = ++localeRevision
+  if (actionBusy.value) return
+  const snapshot = actions.value
+  const refreshed = await Promise.all(snapshot.map(async action => {
+    try { return (await aiApi.getAction(action.id)).data.data } catch { return action }
+  }))
+  if (disposed || version !== localeRevision || actionBusy.value) return
+  refreshed.forEach((action, i) => {
+    if (actions.value.find(a => a.id === action.id) === snapshot[i]) rememberAction(action)
+  })
+})
 
 onMounted(initialize)
 onUnmounted(() => { disposed = true; void stop() })

@@ -14,9 +14,9 @@ const canCheckin = computed(() => props.reservation.canCheckin ?? props.reservat
 const canRenew = computed(() => props.reservation.canRenew ?? false)
 const canCheckout = computed(() => props.reservation.canCheckout ?? ['CHECKED_IN', 'IN_USE'].includes(props.reservation.status))
 
-const AREA_LABEL: Record<string, string> = {
+const AREA_LABEL = computed<Record<string, string>>(() => ({
   QUIET: t('reservations.ReservationCard.QUIET'), DISCUSSION: t('reservations.ReservationCard.DISCUSSION'), COMPUTER: t('reservations.ReservationCard.COMPUTER'),
-}
+}))
 
 // 状态左侧颜色条
 const statusColor = computed(() => {
@@ -41,7 +41,7 @@ const statusColor = computed(() => {
       <div class="flex items-start justify-between gap-2 mb-3">
         <div>
           <p class="font-semibold text-surface-900">{{ reservation.seatNo }}</p>
-          <p class="text-xs text-surface-500">{{ reservation.libraryName }} · {{ reservation.floor }}F · {{ AREA_LABEL[reservation.area] }}</p>
+          <p class="text-xs text-surface-500">{{ reservation.libraryName }} · {{ t('common.display.floor', { value: reservation.floor }) }} · {{ AREA_LABEL[reservation.area] }}</p>
         </div>
         <AppBadge :status="reservation.status" />
       </div>

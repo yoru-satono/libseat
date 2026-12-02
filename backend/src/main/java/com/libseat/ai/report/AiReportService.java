@@ -73,8 +73,8 @@ public class AiReportService {
             if(!old.getFirst().query().equals(query))throw invalid(Messages.text("aiReportService.message4"));
             access.requireAdmin(owner);return old.getFirst();
         }
-        if(!analyticsEnabled)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("aiReportService.message5"));
-        if(!properties.isActive() || models.getIfAvailable()==null)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("aiReportService.message6"));
+        if(!analyticsEnabled)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.message("aiReportService.message5"));
+        if(!properties.isActive() || models.getIfAvailable()==null)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.message("aiReportService.message6"));
         var locale=Messages.currentLocale();
         var permit=limiter.acquire(owner);UUID id=UUID.randomUUID();long started=System.nanoTime();
         try {

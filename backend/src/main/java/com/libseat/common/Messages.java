@@ -16,6 +16,10 @@ public final class Messages {
         SOURCE.setFallbackToSystemLocale(false);
     }
 
+    public record Localized(String key, Object[] arguments) {
+        public String render() { return text(key, arguments); }
+    }
+    public static Localized message(String key, Object... arguments) { return new Localized(key, arguments); }
     private Messages() {}
 
     public static Locale language(String tag) {

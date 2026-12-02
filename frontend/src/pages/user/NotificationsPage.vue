@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { t } from '@/i18n'
-import { ref, onMounted } from 'vue'
+import { appLocale, t } from '@/i18n'
+import { ref, onMounted, watch, onUnmounted } from 'vue'
 import UserLayout from '@/layouts/UserLayout.vue'
 import NotificationItem from '@/components/notifications/NotificationItem.vue'
 import AppEmptyState from '@/components/common/AppEmptyState.vue'
@@ -20,32 +20,41 @@ const loading = ref(false)
 const page = ref(1)
 const pageSize = 20
 
+let revision = 0
+onUnmounted(() => { revision++ })
 async function fetchNotifications() {
+  const version = ++revision
   loading.value = true
   try {
     const res = await notificationsApi.list(undefined, page.value, pageSize)
+    if (version !== revision) return
     notifications.value = res.data.data.items
     total.value = res.data.data.total
     totalPages.value = res.data.data.totalPages
   } catch {}
-  loading.value = false
+  if (version === revision) loading.value = false
 }
 
 onMounted(fetchNotifications)
+watch(appLocale, fetchNotifications)
 
 async function markRead(id: string) {
+  revision++; loading.value = false
   await notificationsApi.markRead(id)
   const n = notifications.value.find(x => x.id === id)
   if (n) n.isRead = true
   notifStore.fetchUnreadCount()
+  void fetchNotifications()
 }
 
 async function remove(id: string) {
   try {
+    revision++; loading.value = false
     await notificationsApi.remove(id)
     notifications.value = notifications.value.filter(x => x.id !== id)
     total.value--
     notifStore.fetchUnreadCount()
+    void fetchNotifications()
   } catch (e: any) {
     toast.error(e?.message || t('user.NotificationsPage.message'))
   }
@@ -53,9 +62,11 @@ async function remove(id: string) {
 
 async function markAllRead() {
   try {
+    revision++; loading.value = false
     await notificationsApi.markAllRead()
     notifications.value.forEach(n => (n.isRead = true))
     notifStore.fetchUnreadCount()
+    void fetchNotifications()
     toast.success(t('user.NotificationsPage.message2'))
   } catch (e: any) {
     toast.error(e?.message || t('user.NotificationsPage.message3'))

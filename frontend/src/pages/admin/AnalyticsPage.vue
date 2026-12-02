@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { displayLabel } from '@/i18n/display'
 import { appLocale } from '@/i18n'
 import { formatList, t } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
@@ -12,9 +13,10 @@ const dateFrom = ref(shanghaiDate(-7)), dateTo = ref(shanghaiDate(-1))
 const libraryId = ref(''), floor = ref(''), area = ref('')
 const filters = ref<AnalyticsFilters>({ libraries: [], locations: [] })
 const data = ref<AnalyticsDashboard | null>(null), loading = ref(false), error = ref('')
-const applied = ref('')
+const appliedQuery = ref<{ dateFrom: string; dateTo: string; libraryId?: string; floor?: number; area?: string } | null>(null)
+const applied = computed(() => { const query = appliedQuery.value; return query ? `${query.dateFrom} — ${query.dateTo} · ${filters.value.libraries.find(l => l.id === query.libraryId)?.name ?? t('admin.AnalyticsPage.message11')}${query.floor != null ? ' · ' + t('common.display.floor', { value: query.floor }) : ''}${query.area ? ' · ' + areaNames.value[query.area] : ''}` : '' })
 let queryVersion = 0
-const areaNames: Record<string, string> = { QUIET: t('admin.AnalyticsPage.QUIET'), DISCUSSION: t('admin.AnalyticsPage.DISCUSSION'), COMPUTER: t('admin.AnalyticsPage.COMPUTER') }
+const areaNames = computed<Record<string, string>>(() => ({ QUIET: t('admin.AnalyticsPage.QUIET'), DISCUSSION: t('admin.AnalyticsPage.DISCUSSION'), COMPUTER: t('admin.AnalyticsPage.COMPUTER') }))
 function phaseName(value: string | null) {
   return value ? ({ extract: t('admin.AnalyticsPage.extract'), reconcile: t('admin.AnalyticsPage.reconcile'), model: t('admin.AnalyticsPage.model'), finish: t('admin.AnalyticsPage.finish'), recovery: t('admin.AnalyticsPage.recovery') } as Record<string, string>)[value] ?? t('admin.AnalyticsPage.message') : '—'
 }
@@ -23,16 +25,16 @@ function runRange(run: AnalyticsDashboard['recentRuns'][number]) {
   if (run.mode === 'daily') return t('admin.AnalyticsPage.message3', { value1: run.dateFrom ?? '—' })
   return `${run.dateFrom ?? '—'} — ${run.dateTo ?? '—'}`
 }
-const metricChoices = [
+const metricChoices = computed(() => ([
   { key: 'rootReservationCount', label: t('admin.AnalyticsPage.label'), unit: t('admin.AnalyticsPage.unit'), rate: false },
   { key: 'checkinRate', label: t('admin.AnalyticsPage.label2'), unit: '%', rate: true },
   { key: 'noShowRate', label: t('admin.AnalyticsPage.label3'), unit: '%', rate: true },
   { key: 'usageMinutes', label: t('admin.AnalyticsPage.label4'), unit: t('admin.AnalyticsPage.unit2'), rate: false },
   { key: 'waitlistConversionRate', label: t('admin.AnalyticsPage.label5'), unit: '%', rate: true },
-] as const
-type MetricKey = typeof metricChoices[number]['key']
+] as const))
+type MetricKey = (typeof metricChoices.value)[number]['key']
 const selected = ref<MetricKey>('rootReservationCount')
-const choice = computed(() => metricChoices.find(m => m.key === selected.value)!)
+const choice = computed(() => metricChoices.value.find(m => m.key === selected.value)!)
 const locations = computed(() => filters.value.locations.filter(l => !libraryId.value || l.libraryId === libraryId.value))
 const floors = computed(() => [...new Set(locations.value.map(l => l.floor))].sort((a, b) => a - b))
 const areas = computed(() => [...new Set(locations.value.filter(l => !floor.value || l.floor === Number(floor.value)).map(l => l.area))])
@@ -60,7 +62,7 @@ function note(key: MetricKey, m: Metrics) {
   if (key === 'checkinRate') return t('admin.AnalyticsPage.message6', { value1: m.checkinNumerator, value2: m.checkinDenominator })
   if (key === 'noShowRate') return t('admin.AnalyticsPage.message6', { value1: m.noShowNumerator, value2: m.noShowDenominator })
   if (key === 'waitlistConversionRate') return t('admin.AnalyticsPage.message7', { value1: m.waitlistNumerator, value2: m.waitlistDenominator })
-  if (key === 'usageMinutes') return t('admin.AnalyticsPage.message8', { value1: m.usageSeconds.toLocaleString() })
+  if (key === 'usageMinutes') return t('admin.AnalyticsPage.message8', { value1: m.usageSeconds.toLocaleString(appLocale.value) })
   return t('admin.AnalyticsPage.message9', { value1: m.cancelledRootCount })
 }
 async function load() {
@@ -71,12 +73,11 @@ async function load() {
   const version = ++queryVersion
   const query = { dateFrom: dateFrom.value, dateTo: dateTo.value,
     libraryId: libraryId.value || undefined, floor: floor.value ? Number(floor.value) : undefined, area: area.value || undefined }
-  const label = `${query.dateFrom} — ${query.dateTo} · ${filters.value.libraries.find(l => l.id === query.libraryId)?.name ?? t('admin.AnalyticsPage.message11')}${query.floor != null ? ' · ' + query.floor + t('admin.AnalyticsPage.message12') : ''}${query.area ? ' · ' + areaNames[query.area] : ''}`
   try {
     const response = await analyticsApi.dashboard(query)
     if (version !== queryVersion) return
     data.value = response.data.data
-    applied.value = label
+    appliedQuery.value = query
   } catch (e) { if (version === queryVersion) error.value = e instanceof Error ? e.message : t('admin.AnalyticsPage.message13') }
   finally { if (version === queryVersion) loading.value = false }
 }
@@ -136,7 +137,7 @@ onMounted(async () => {
       <section class="analysis-panel"><div class="panel-heading"><div><h2>{{ t('admin.AnalyticsPage.h23') }}</h2><p>{{ t('admin.AnalyticsPage.p12') }}</p></div></div>
         <p class="text-xs text-surface-600 mb-4">{{ t('admin.AnalyticsPage.p13') }}{{ cutoff }}</p>
         <div class="records-scroll"><table><thead><tr><th>{{ t('admin.AnalyticsPage.th2') }}</th><th>{{ t('admin.AnalyticsPage.th3') }}</th><th>{{ t('admin.AnalyticsPage.th') }}</th><th>{{ t('admin.AnalyticsPage.th4') }}</th><th>{{ t('admin.AnalyticsPage.th5') }}</th></tr></thead><tbody><tr v-for="r in data.recentRuns" :key="r.workflowId"><td>{{ time(r.startedAt) }}</td><td>{{ ({ daily: t('admin.AnalyticsPage.daily'), range: t('admin.AnalyticsPage.range'), all: t('admin.AnalyticsPage.all') } as Record<string, string>)[r.mode] ?? r.mode }}</td><td>{{ runRange(r) }}</td><td>{{ ({ SUCCEEDED: t('admin.AnalyticsPage.SUCCEEDED'), FAILED: t('admin.AnalyticsPage.FAILED'), RUNNING: t('admin.AnalyticsPage.RUNNING'), ABORTED: t('admin.AnalyticsPage.ABORTED') } as Record<string, string>)[r.status] ?? r.status }}</td><td>{{ phaseName(r.errorPhase) }}</td></tr><tr v-if="!data.recentRuns.length"><td colspan="5">{{ t('admin.AnalyticsPage.td') }}</td></tr></tbody></table></div>
-        <details class="trend-details"><summary>{{ t('admin.AnalyticsPage.summary2') }}</summary><div class="records-scroll"><table><thead><tr><th>{{ t('admin.AnalyticsPage.th6') }}</th><th>{{ t('admin.AnalyticsPage.th7') }}</th><th>{{ t('admin.AnalyticsPage.th8') }}</th><th>{{ t('admin.AnalyticsPage.th9') }}</th></tr></thead><tbody><tr v-for="p in data.partitions" :key="p.businessDate"><td>{{ p.businessDate }}</td><td>{{ p.quality }}</td><td>{{ time(p.asOf) }}</td><td class="font-mono text-xs">{{ p.modelRunId }}</td></tr></tbody></table></div></details>
+        <details class="trend-details"><summary>{{ t('admin.AnalyticsPage.summary2') }}</summary><div class="records-scroll"><table><thead><tr><th>{{ t('admin.AnalyticsPage.th6') }}</th><th>{{ t('admin.AnalyticsPage.th7') }}</th><th>{{ t('admin.AnalyticsPage.th8') }}</th><th>{{ t('admin.AnalyticsPage.th9') }}</th></tr></thead><tbody><tr v-for="p in data.partitions" :key="p.businessDate"><td>{{ p.businessDate }}</td><td>{{ displayLabel('quality', p.quality) }}</td><td>{{ time(p.asOf) }}</td><td class="font-mono text-xs">{{ p.modelRunId }}</td></tr></tbody></table></div></details>
       </section>
     </template>
     <p v-else-if="loading" role="status" class="notice">{{ t('admin.AnalyticsPage.p14') }}</p>

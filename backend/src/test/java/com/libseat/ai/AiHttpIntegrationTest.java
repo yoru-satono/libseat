@@ -151,6 +151,24 @@ class AiHttpIntegrationTest {
         assertEquals(1L,jdbc.queryForObject("select count(*) from reservations where user_id=?",Long.class,owner.getId()));
     }
 
+    @Test void durableFailuresRenderInTheReadLanguageAndKeepLegacyFallback() throws Exception {
+        UUID id=UUID.randomUUID();
+        String error="{\"code\":\"B0202\",\"message\":\"original fallback\",\"reason\":\"RESERVATION_TOO_SHORT\",\"details\":{\"minMinutes\":30},\"templateId\":\"reservation.tooShort\",\"templateArgs\":[30]}";
+        jdbc.update("insert into ai_actions(action_id,owner_id,conversation_id,source_request_id,source_result_id,action_type,status,administrator,target,target_hash,error,created_at,expires_at) values(?,?,?,?,?,'CREATE','FAILED',false,'null'::jsonb,?,?::jsonb,now(),now()+interval '5 minutes')",
+            id,owner.getId(),UUID.randomUUID(),UUID.randomUUID(),UUID.randomUUID(),"a".repeat(64),error);
+        var englishRequest=HttpRequest.newBuilder(request("GET","/actions/"+id,null,token),(name,value)->true).header("Accept-Language","en-US").build();
+        var english=body(client.send(englishRequest,HttpResponse.BodyHandlers.ofString())).path("data").path("error");
+        assertTrue(english.path("message").asString().contains("30"));
+        assertNotEquals("original fallback",english.path("message").asString());
+        assertFalse(english.has("templateId"));
+        assertEquals("RESERVATION_TOO_SHORT",english.path("reason").asString());
+        assertEquals(json.readTree(error),json.readTree(jdbc.queryForObject("select error::text from ai_actions where action_id=?",String.class,id)));
+        jdbc.update("update ai_actions set error=jsonb_set(error,'{templateArgs}','[]'::jsonb) where action_id=?",id);
+        assertEquals("original fallback",body(client.send(englishRequest,HttpResponse.BodyHandlers.ofString())).path("data").path("error").path("message").asString());
+        jdbc.update("update ai_actions set error=?::jsonb where action_id=?","{\"code\":\"A0400\",\"message\":\"legacy text\"}",id);
+        assertEquals("legacy text",body(client.send(englishRequest,HttpResponse.BodyHandlers.ofString())).path("data").path("error").path("message").asString());
+    }
+
     @Test void chineseStreamCompletesAndOnlySuccessfulTurnsEnterHistory() throws Exception {
         UUID id = create();
         var stream = send("POST", "/conversations/" + id + "/messages", "{\"message\":\"你好\"}", token);

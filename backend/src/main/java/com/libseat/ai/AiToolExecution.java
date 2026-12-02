@@ -78,11 +78,11 @@ final class AiToolExecution {
     }
     private AiActionView prepare(AiActionService actions,String type,PrepareQuery query) {
         var source=references.get(query.sourceResultId());
-        if(source==null) throw new BusinessException(ErrorCode.PARAM_INVALID,Messages.text("aiToolExecution.message"));
+        if(source==null) throw new BusinessException(ErrorCode.PARAM_INVALID,Messages.message("aiToolExecution.message"));
         var selection=AiActionSelection.resolve(type,source,query.targetId());
         if(prepared!=null) {
             if(prepared.equals(selection)) return actions.get(owner(),preparedView.id());
-            throw new BusinessException(ErrorCode.PARAM_INVALID,Messages.text("aiToolExecution.message2"));
+            throw new BusinessException(ErrorCode.PARAM_INVALID,Messages.message("aiToolExecution.message2"));
         }
         preparedView=actions.prepare(owner(),request.userRole(),request.conversationId(),request.requestId(),source.id(),selection,
                 () -> request.active().getAsBoolean() && subscribed.getAsBoolean());

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import LanguageSelector from '@/components/common/LanguageSelector.vue'
 import { t } from '@/i18n'
 import { ref } from 'vue'
@@ -31,7 +32,7 @@ async function logout() {
   router.push('/login')
 }
 
-const navItems = [
+const navItems = computed(() => ([
   { to: '/admin', label: t('layouts.AdminLayout.label'), icon: HomeIcon },
   { to: '/admin/analytics', label: t('layouts.AdminLayout.label2'), icon: CalendarDaysIcon },
   { to: '/admin/ai', label: t('layouts.AdminLayout.label3'), icon: ChatBubbleLeftRightIcon },
@@ -43,7 +44,7 @@ const navItems = [
   { to: '/admin/seats', label: t('layouts.AdminLayout.label9'), icon: QueueListIcon },
   { to: '/admin/system-rules', label: t('layouts.AdminLayout.label10'), icon: CogIcon },
   { to: '/admin/audit-logs', label: t('layouts.AdminLayout.label11'), icon: ClipboardDocumentListIcon },
-]
+]))
 
 function isActive(to: string): boolean {
   if (to === '/admin/ai') return router.currentRoute.value.path === '/admin/ai'

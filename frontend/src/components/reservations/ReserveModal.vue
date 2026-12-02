@@ -82,7 +82,7 @@ async function submit() {
       <!-- 座位信息预览 -->
       <div class="bg-surface-50 rounded-card border border-surface-100 p-4 mb-4">
         <p class="font-semibold text-surface-900 text-sm">{{ seat.seatNo }}</p>
-        <p class="text-surface-500 text-xs mt-0.5">{{ seat.libraryName }} · {{ seat.floor }}F</p>
+        <p class="text-surface-500 text-xs mt-0.5">{{ seat.libraryName }} · {{ t('common.display.floor', { value: seat.floor }) }}</p>
       </div>
 
       <div class="space-y-4">

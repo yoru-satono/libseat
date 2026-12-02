@@ -77,7 +77,7 @@ public class AiService {
     public void cancel(UUID owner, UUID id, UUID requestId) { requireEnabled(); conversations.cancel(owner, id, requestId); }
 
     private void requireEnabled() {
-        if (!enabled()) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.text("aiService.message"));
+        if (!enabled()) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.message("aiService.message"));
     }
 
     public SseEmitter stream(UUID owner, UUID id, String message) {
@@ -112,7 +112,7 @@ public class AiService {
         long deadlineNanos = started + properties.getTimeout().toNanos();
         var subscription = Flux.defer(() -> lease.isClosed() ? Flux.<AiGateway.Chunk>empty() : gateway.stream(
                         new AiGateway.Request(owner, lease.prompt(), () -> !lease.isClosed() && System.nanoTime() < deadlineNanos, role,
-                                id,lease.requestId(),analytics || actions.getIfAvailable()==null?java.util.List.of():actions.getObject().history(owner,role,id),lease.purpose(),locale)))
+                                id,lease.requestId(),analytics || actions.getIfAvailable()==null?java.util.List.of():Messages.withLocale(locale, () -> actions.getObject().history(owner,role,id)),lease.purpose(),locale)))
                 .subscribeOn(Schedulers.boundedElastic())
                 .doOnSubscribe(ignored -> send(emitter, "start", Map.of("requestId", requestId, "conversationId", id)))
                 .timeout(Mono.delay(properties.getTimeout()), ignored -> Mono.delay(

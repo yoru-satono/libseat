@@ -10,12 +10,12 @@ const libraryOptions = computed(() => [
   { label: t('seats.SeatFilterFields.label'), value: undefined },
   ...props.libraries.map(lib => ({ label: lib.name, value: lib.id })),
 ])
-const areaOptions = [
+const areaOptions = computed(() => ([
   { label: t('seats.SeatFilterFields.label2'), value: undefined }, { label: t('seats.SeatFilterFields.label3'), value: 'QUIET' },
   { label: t('seats.SeatFilterFields.label4'), value: 'DISCUSSION' }, { label: t('seats.SeatFilterFields.label5'), value: 'COMPUTER' },
-]
+]))
 function setArea(value: string | number | undefined) {
-  props.filter.area = areaOptions.some(option => option.value === value) ? value as SeatArea | undefined : undefined
+  props.filter.area = areaOptions.value.some(option => option.value === value) ? value as SeatArea | undefined : undefined
 }
 </script>
 

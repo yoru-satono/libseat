@@ -84,7 +84,7 @@ async function save() {
   }
 }
 
-const fields = [
+const fields = computed(() => ([
   { key: 'openTimeStart', label: t('admin.SystemRulesPage.label'), type: 'time', unit: '' },
   { key: 'openTimeEnd', label: t('admin.SystemRulesPage.label2'), type: 'time', unit: '' },
   { key: 'advanceDaysMax', label: t('admin.SystemRulesPage.label3'), type: 'number', unit: t('admin.SystemRulesPage.unit') },
@@ -95,7 +95,7 @@ const fields = [
   { key: 'checkinLateMinutes', label: t('admin.SystemRulesPage.label8'), type: 'number', unit: t('admin.SystemRulesPage.unit2') },
   { key: 'noShowThreshold', label: t('admin.SystemRulesPage.label9'), type: 'number', unit: t('admin.SystemRulesPage.unit4') },
   { key: 'suspendDays', label: t('admin.SystemRulesPage.label10'), type: 'number', unit: t('admin.SystemRulesPage.unit') },
-] as const
+] as const))
 </script>
 
 <template>

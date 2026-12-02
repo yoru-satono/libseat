@@ -9,9 +9,9 @@ import type { Seat } from '@/types/api'
 const props = defineProps<{ seat: Seat }>()
 const emit = defineEmits<{ reserve: [seat: Seat] }>()
 
-const AREA_LABEL: Record<string, string> = {
+const AREA_LABEL = computed<Record<string, string>>(() => ({
   QUIET: t('seats.SeatCard.QUIET'), DISCUSSION: t('seats.SeatCard.DISCUSSION'), COMPUTER: t('seats.SeatCard.COMPUTER'),
-}
+}))
 
 // 区域颜色指示
 const areaColor = computed(() => {
@@ -33,7 +33,7 @@ const areaColor = computed(() => {
     <div class="flex items-start justify-between mb-2 pl-2">
       <div>
         <p class="font-semibold text-surface-900">{{ seat.seatNo }}</p>
-        <p class="text-xs text-surface-500">{{ seat.libraryName }} · {{ seat.floor }}F · {{ AREA_LABEL[seat.area] ?? seat.area }}</p>
+        <p class="text-xs text-surface-500">{{ seat.libraryName }} · {{ t('common.display.floor', { value: seat.floor }) }} · {{ AREA_LABEL[seat.area] ?? seat.area }}</p>
       </div>
       <AppBadge :status="seat.status" />
     </div>

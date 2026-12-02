@@ -109,7 +109,7 @@ async function remove(id: string, name: string) {
           <input id="lib-address" v-model="form.address" type="text" class="input-field" />
         </div>
       </div>
-      <label class="block mt-3">Logo URL<input v-model="form.logoUrl" type="url" maxlength="500" class="input-field" /></label>
+      <label class="block mt-3">{{ t('common.display.logoUrl') }}<input v-model="form.logoUrl" type="url" maxlength="500" class="input-field" /></label>
       <template #footer>
         <div class="flex gap-3">
           <AppButton variant="secondary" class="flex-1" @click="modal = false">{{ t('admin.LibrariesPage.AppButton2') }}</AppButton>

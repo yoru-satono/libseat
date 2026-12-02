@@ -48,5 +48,42 @@
   "LanguageSelector": {
     "label": "界面语言",
     "failure": "语言设置保存失败，请重试"
+  },
+  "display": {
+    "floor": "第 {value} 层",
+    "logoUrl": "标志图片链接",
+    "copyright": "保留所有权利。",
+    "weekly": "运营周报",
+    "quality": {
+      "PASS": "通过",
+      "WARN": "警告"
+    },
+    "area": {
+      "QUIET": "安静区",
+      "DISCUSSION": "讨论区",
+      "COMPUTER": "电脑区"
+    },
+    "target": {
+      "user": "用户",
+      "reservation": "预约",
+      "change_request": "修改申请",
+      "rule": "规则"
+    },
+    "action": {
+      "UPDATE_USER": "修改用户",
+      "CANCEL_RESERVATION": "取消预约",
+      "HANDLE_CHANGE_REQUEST": "处理修改申请",
+      "DELETE_SYSTEM_RULES": "删除规则",
+      "UPDATE_SYSTEM_RULES": "更新规则"
+    },
+    "reason": {
+      "ZERO_DENOMINATOR": "分母为零，无法计算变化",
+      "ZERO_BASELINE": "前期为零，无法计算相对变化",
+      "INCOMPLETE_PUBLICATION": "未完整发布，不计算差值或排名"
+    },
+    "cancel": {
+      "ADMIN": "管理员取消",
+      "CHECKOUT_UNUSED_RENEWAL": "签退取消未使用续约"
+    }
   }
 }

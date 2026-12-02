@@ -82,3 +82,36 @@ test('unsupported browser language falls back to Chinese', async ({ browser, bas
     await context.close()
   }
 })
+
+test('notification language refresh ignores a late response and preserves legacy text', async ({ page }) => {
+  let preference = 'zh-CN', release!: () => void, requested!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  const started = new Promise<void>(resolve => { requested = resolve })
+  await page.addInitScript(() => { localStorage.setItem('accessToken', 'fixture'); localStorage.setItem('refreshToken', 'fixture') })
+  await page.route('**/api/v1/**', async route => {
+    const req = route.request(), path = new URL(req.url()).pathname
+    let data: unknown = null
+    if (path.endsWith('/users/me')) {
+      if (req.method() === 'PATCH') preference = req.postDataJSON().preferredLocale
+      data = { id: 'reader', userNo: 'S001', realName: 'Reader', role: 'STUDENT', status: 'ACTIVE', preferredLocale: preference }
+    } else if (path.endsWith('/notifications/unread-count')) data = { count: 2 }
+    else if (path.endsWith('/notifications')) {
+      const english = req.headers()['accept-language'] === 'en-US'
+      if (english) { requested(); await held }
+      const item = { type: 'RESERVATION_SUCCESS', isRead: false, relatedId: null, readAt: null, createdAt: '2026-12-02T09:00:00+08:00' }
+      data = { items: [{ ...item, id: 'new', title: english ? 'Current notification' : '当前通知', content: english ? 'Current body' : '当前正文' }, { ...item, id: 'old', title: 'Legacy title', content: 'Legacy body' }], total: 2, page: 1, pageSize: 20, totalPages: 1 }
+    }
+    await route.fulfill({ json: { code: '00000', message: 'success', data } })
+  })
+  await page.goto('/notifications')
+  await expect(page.getByText('当前通知', { exact: true })).toBeVisible()
+  await page.getByLabel('界面语言').selectOption('en-US')
+  await started
+  await page.getByLabel('Interface language').selectOption('zh-CN')
+  await expect(page.getByText('当前通知', { exact: true })).toBeVisible()
+  const lateResponse = page.waitForResponse(res => new URL(res.url()).pathname.endsWith('/notifications') && res.request().headers()['accept-language'] === 'en-US')
+  release(); await lateResponse
+  await expect(page.getByText('Legacy title', { exact: true })).toBeVisible()
+  await expect(page.getByText('Current notification', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('当前通知', { exact: true })).toBeVisible()
+})

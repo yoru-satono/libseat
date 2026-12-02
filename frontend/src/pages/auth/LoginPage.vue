@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { t } from '@/i18n'
 import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -17,12 +18,12 @@ const password = ref('')
 const loading = ref(false)
 const error = ref('')
 
-const ERROR_MSG: Record<string, string> = {
+const ERROR_MSG = computed<Record<string, string>>(() => ({
   A0600: t('auth.LoginPage.A0600'),
   A0601: t('auth.LoginPage.A0601'),
   A0602: t('auth.LoginPage.A0602'),
   A0603: t('auth.LoginPage.A0603'),
-}
+}))
 
 async function submit() {
   error.value = ''
@@ -33,7 +34,7 @@ async function submit() {
     const redirect = route.query.redirect as string
     router.push(redirect || (auth.isAdmin ? '/admin' : '/'))
   } catch (e: any) {
-    error.value = ERROR_MSG[e?.code] || e?.message || t('auth.LoginPage.message')
+    error.value = ERROR_MSG.value[e?.code] || e?.message || t('auth.LoginPage.message')
   } finally {
     loading.value = false
   }

@@ -76,7 +76,7 @@ public class AiAnalyticsTools {
         validate(new Range(monday,monday.plusDays(6)),library,floor,area);
         return authorized(owner,() -> analytics.readSnapshot(jdbc -> {
             if(library!=null && jdbc.queryForObject("select count(*) from dim.library where library_id=?",Long.class,library)==0)
-                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.text("aiAnalyticsTools.message4"));
+                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.message("aiAnalyticsTools.message4"));
             var current=period(jdbc,new Range(monday,monday.plusDays(6)),library,floor,area,Metric.ROOT_RESERVATIONS,true);
             var previous=period(jdbc,new Range(monday.minusDays(7),monday.minusDays(1)),library,floor,area,Metric.ROOT_RESERVATIONS,true);
             boolean complete="COMPLETE".equals(current.get("coverage")) && "COMPLETE".equals(previous.get("coverage"));
@@ -88,7 +88,7 @@ public class AiAnalyticsTools {
     }
     private Map<String,Object> result(JdbcTemplate jdbc,Range current,Range previous,UUID library,Integer floor,String area,Metric metric,Group group,Direction direction) {
         if(library!=null && jdbc.queryForObject("select count(*) from dim.library where library_id=?",Long.class,library)==0)
-            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.text("aiAnalyticsTools.message4"));
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.message("aiAnalyticsTools.message4"));
         var a=period(jdbc,current,library,floor,area,metric); var b=previous==null?null:period(jdbc,previous,library,floor,area,metric);
         boolean complete="COMPLETE".equals(a.get("coverage")) && (b==null || "COMPLETE".equals(b.get("coverage")));
         var ranking=new ArrayList<Map<String,Object>>(); int excluded=0,total=0;

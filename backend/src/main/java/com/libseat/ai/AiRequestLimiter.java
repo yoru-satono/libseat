@@ -15,7 +15,7 @@ public final class AiRequestLimiter {
     public AiRequestLimiter(AiProperties properties) { this.properties = properties; }
     public synchronized Permit acquire(UUID owner) {
         if (active.containsKey(owner) || active.size() >= properties.getMaxConcurrent())
-            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("aiRequestLimiter.message"));
+            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.message("aiRequestLimiter.message"));
         var permit = new Permit(owner); active.put(owner, permit); return permit;
     }
     public final class Permit implements AutoCloseable {

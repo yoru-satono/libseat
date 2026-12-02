@@ -49,7 +49,7 @@ export async function readAiEvents(body: ReadableStream<Uint8Array>, onEvent: (e
       if (data.length) {
         const payload = JSON.parse(data.join('\n')) as Record<string, unknown>
         if (event === 'error') throw new ApiError(String(payload.code || 'C0002'), String(payload.message || t('api.ai.message')),
-          { reason: typeof payload.reason === 'string' ? payload.reason : undefined })
+          { reason: typeof payload.reason === 'string' ? payload.reason : undefined, details: payload.details as ErrorMetadata['details'], fieldErrors: payload.fieldErrors as ErrorMetadata['fieldErrors'] })
         onEvent({ event, data: payload })
         if (event === 'done') done = true
       }

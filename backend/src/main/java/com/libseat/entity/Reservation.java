@@ -62,6 +62,13 @@ public class Reservation {
     @Column(name = "cancel_reason", length = 255)
     private String cancelReason;
 
+    @Column(name = "cancel_reason_type", length = 32)
+    private String cancelReasonType;
+
+    public String localizedCancelReason() {
+        return com.libseat.common.HistoricalText.cancelReason(cancelReasonType, cancelReason);
+    }
+
     @Column(name = "completed_at")
     private OffsetDateTime completedAt;
 

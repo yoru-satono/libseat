@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { t } from '@/i18n'
 import { ref, onMounted, onUnmounted } from 'vue'
 import UserLayout from '@/layouts/UserLayout.vue'
@@ -20,14 +21,14 @@ const page = ref(1)
 const pageSize = 10
 const activeTab = ref<ReservationStatus | 'ALL'>('ALL')
 
-const tabs: { label: string; value: ReservationStatus | 'ALL' }[] = [
+const tabs = computed<{ label: string; value: ReservationStatus | 'ALL' }[]>(() => ([
   { label: t('user.ReservationsPage.label'), value: 'ALL' },
   { label: t('user.ReservationsPage.label2'), value: 'ACTIVE' },
   { label: t('user.ReservationsPage.label3'), value: 'CHECKED_IN' },
   { label: t('user.ReservationsPage.label4'), value: 'COMPLETED' },
   { label: t('user.ReservationsPage.label5'), value: 'CANCELLED' },
   { label: t('user.ReservationsPage.label6'), value: 'NO_SHOW' },
-]
+]))
 
 const cancelModal = ref(false)
 const cancelId = ref('')

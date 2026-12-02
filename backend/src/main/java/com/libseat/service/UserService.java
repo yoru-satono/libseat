@@ -96,7 +96,7 @@ public class UserService extends com.libseat.common.BusinessTime {
         }
         if (changeRequestRepository.existsByUserIdAndFieldNameAndStatus(
                 userId, fieldName, ChangeRequestStatus.PENDING)) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("changeRequest.pending"), "CHANGE_REQUEST_ALREADY_PENDING", null);
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("changeRequest.pending"), "CHANGE_REQUEST_ALREADY_PENDING", null);
         }
 
         validateFieldValue(fieldName, req.getNewValue());
@@ -128,7 +128,7 @@ public class UserService extends com.libseat.common.BusinessTime {
 
     static void validateFieldValue(String field, String value) {
         int max = switch (field) { case "userNo" -> 20; case "realName" -> 50; case "department" -> 100; default -> 0; };
-        if (value == null || value.isBlank() || value.length() > max) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("userService.message2"));
+        if (value == null || value.isBlank() || value.length() > max) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("userService.message2"));
     }
 
     private String generateSecureToken() {

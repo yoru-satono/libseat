@@ -39,10 +39,10 @@ public class KnowledgeService {
     }
     public KnowledgeStore.SectionView section(String source, String section, String version, UserRole role) {
         var backend = infrastructure.getIfAvailable();
-        if (backend == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.text("knowledgeService.message"));
+        if (backend == null) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.message("knowledgeService.message"));
         try { return backend.store().section(source, section, version, role); }
         catch (BusinessException e) { throw e; }
-        catch (RuntimeException e) { throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.text("knowledgeService.message2")); }
+        catch (RuntimeException e) { throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE, Messages.message("knowledgeService.message2")); }
     }
     public java.time.Duration timeout() { return properties.getTimeout(); }
     public void failed(Throwable error) { meters.counter("libseat.ai.knowledge.failures", "reason", "timeout").increment(); }

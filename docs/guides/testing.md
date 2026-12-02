@@ -447,3 +447,15 @@ Windows / PowerShell、JDK 25.0.3、Maven 3.9.16、Node 24.18.0、pnpm 11.16.0�
 初次受影响后端测试中，两项 UserServiceTest 因新增 EntityManager 未在 Mockito 测试对象中注入而失败；补齐测试夹具后，受影响集合及上述全量均通过。新增 E2E 文件的首次独立类型检查因 TypeScript 6 要求 --ignoreConfig 未执行，补齐命令后通过；未修改依赖或编译器配置。
 
 本轮报告和环境日志位于忽略目录 `data-platform/.artifacts/consistency-fix-20261126/`，Maven 报告仍在 backend/target/surefire-reports。测试结束停止本次 Java/Vite 进程并移除本次两个容器及网络；tmpfs 数据随容器移除，无持久测试卷。未执行历史数据迁移或改写归档报告。
+
+## 2026年12月2日 阅读时本地化修复验证
+
+环境：Ubuntu 26.04、Java 25.0.5.1、Node 26.14.0、现有仓库锁定依赖及 Docker PostgreSQL 17。未运行收费模型验收，未迁移日常业务库。原 backend/target 存在权限限制，后端 pom.xml、src、sql 复制至 `/tmp/libseat-i18n-backend` 后验证。
+
+- 后端执行 `mvn -q -f /tmp/libseat-i18n-backend/pom.xml test -Dspring.profiles.active=prod`。新增夹具最初违反学号长度约束，AI 回执测试发现时长模板未进入读取白名单；修正后执行相同命令并附加 `-Dtest=HistoricalTextPersistenceTest,HistoricalTextTest,AiHttpIntegrationTest,AiActionIntegrationTest`，相关 33 项全部通过。全量与修复后复测的最终报告合计 499 项：490 通过、9 跳过、0 失败/错误。涵盖 JSONB 模板往返、迁移重复执行、历史回退、用户输入保留、回执读取语言及内部模板字段不出现在 API 中。
+- 前端类型检查：`node frontend/node_modules/vue-tsc/bin/vue-tsc.js --build frontend/tsconfig.app.json`；构建：`node frontend/node_modules/vite/bin/vite.js build frontend`，均通过。
+- 前端单测：`NODE_OPTIONS=--no-experimental-webstorage node frontend/node_modules/vitest/vitest.mjs run --root frontend`，160 项通过。该开关避开当前 Node 的 Web Storage 与 jsdom 兼容问题；未修改依赖版本。
+- 浏览器：本地 Vite 服务、真实 Chromium、API 夹具；执行 ai0.spec.ts 和 i18n.spec.ts。AI 7 项通过，语言 3 项通过（无重试）；通知并发测试的响应匹配最初漏掉 URL 查询参数，修正后单独复测 i18n.spec.ts 三项通过。覆盖 1440/768/390px、语言偏好、草稿保留、生成中切换不取消请求，以及迟到的通知响应不覆盖当前语言。Playwright 1.59.1 不识别宿主 Ubuntu 26.04，使用 ubuntu24.04-x64 浏览器包及 `/tmp/libseat-playwright.config.ts` 指定二进制；未改仓库浏览器配置。
+- 模板 AST 复扫剩余字面文本为品牌、IP 和标准秒单位符号；资源键与占位符检查通过，`git diff --check` 通过。
+
+升级前需备份并应用 `backend/sql/migrations/20261202_i18n_read_time.sql`。旧通知、取消原因和错误回执不从原句回填，缺少结构化信息时仍显示历史原文。

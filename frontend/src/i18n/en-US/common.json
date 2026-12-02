@@ -48,5 +48,42 @@
   "LanguageSelector": {
     "label": "Interface language",
     "failure": "Could not save the language preference. Try again."
+  },
+  "display": {
+    "floor": "Floor {value}",
+    "logoUrl": "Logo URL",
+    "copyright": "All rights reserved.",
+    "weekly": "Weekly report",
+    "quality": {
+      "PASS": "Passed",
+      "WARN": "Warning"
+    },
+    "area": {
+      "QUIET": "Quiet area",
+      "DISCUSSION": "Discussion area",
+      "COMPUTER": "Computer area"
+    },
+    "target": {
+      "user": "User",
+      "reservation": "Reservation",
+      "change_request": "Change request",
+      "rule": "Rule"
+    },
+    "action": {
+      "UPDATE_USER": "Update user",
+      "CANCEL_RESERVATION": "Cancel reservation",
+      "HANDLE_CHANGE_REQUEST": "Review change request",
+      "DELETE_SYSTEM_RULES": "Delete rules",
+      "UPDATE_SYSTEM_RULES": "Update rules"
+    },
+    "reason": {
+      "ZERO_DENOMINATOR": "Change cannot be calculated with a zero denominator",
+      "ZERO_BASELINE": "Relative change cannot be calculated with a zero baseline",
+      "INCOMPLETE_PUBLICATION": "Publication is incomplete; differences and rankings are unavailable"
+    },
+    "cancel": {
+      "ADMIN": "Canceled by an administrator",
+      "CHECKOUT_UNUSED_RENEWAL": "Unused extension canceled on checkout"
+    }
   }
 }

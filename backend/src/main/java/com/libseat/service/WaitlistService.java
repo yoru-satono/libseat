@@ -40,7 +40,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
         checkUserCanReserve(user);
 
         Seat seat = seatRepository.findById(req.getSeatId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("waitlistService.message")));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("waitlistService.message")));
 
         LocalDate date = req.getDate();
         LocalTime startTime = req.getStartTime();
@@ -144,7 +144,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
             first.setExpiresAt(timestamp().plusMinutes(5).isBefore(deadline) ? timestamp().plusMinutes(5) : deadline);
             Notification notif = new Notification(); notif.setUser(first.getUser()); notif.setType(NotificationType.WAITLIST_AVAILABLE);
             notif.setTitle(Messages.text(Messages.language(notif.getUser().getPreferredLocale()), "waitlistService.setTitle"));
-            notif.setContent(String.format(Messages.text(Messages.language(notif.getUser().getPreferredLocale()), "waitlistService.setContent"), seat.getSeatNo(), date, from.toLocalTime(), offerEnd.toLocalTime()));
+            com.libseat.common.NotificationText.prepare(notif, seat.getSeatNo(), date, from.toLocalTime(), offerEnd.toLocalTime());
             notif.setRelatedId(first.getId()); notificationRepository.save(notif); return;
         }
     }
@@ -158,7 +158,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
         var w = waitlistRepository.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (!w.getUser().getId().equals(userId)) throw new BusinessException(ErrorCode.FORBIDDEN);
         if (locks != null) { locks.acquire(userId, w.getSeat().getId()); locks.refresh(w); }
-        if (w.getStatus() != WaitlistStatus.NOTIFIED || !w.getExpiresAt().isAfter(timestamp())) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("waitlistService.message2"));
+        if (w.getStatus() != WaitlistStatus.NOTIFIED || !w.getExpiresAt().isAfter(timestamp())) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("waitlistService.message2"));
         var start = LocalDateTime.of(w.getDate(), w.getOfferedStartTime());
         var earliest = com.libseat.common.BusinessTime.ceilMinute(now()); if (earliest.isAfter(start)) start = earliest;
         var req = new com.libseat.dto.reservation.CreateReservationRequest(); req.setSeatId(w.getSeat().getId()); req.setDate(w.getDate());

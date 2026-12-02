@@ -100,6 +100,7 @@ export interface Reservation {
   status: ReservationStatus
   checkinAt: string | null
   cancelledAt: string | null
+  cancelReasonType?: 'USER' | 'ADMIN' | 'CHECKOUT_UNUSED_RENEWAL' | null
   cancelReason: string | null
   completedAt: string | null
   parentId?: string | null

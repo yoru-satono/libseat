@@ -111,8 +111,7 @@ public class AuthService extends com.libseat.common.BusinessTime {
                 notif.setUser(user);
                 notif.setType(NotificationType.ACCOUNT_LOCKED);
                 notif.setTitle(Messages.text(Messages.language(user.getPreferredLocale()), "authService.setTitle"));
-                notif.setContent(String.format(Messages.text(Messages.language(user.getPreferredLocale()), "authService.setContent"),
-                        MAX_FAILED_ATTEMPTS, LOCK_MINUTES));
+                com.libseat.common.NotificationText.prepare(notif, MAX_FAILED_ATTEMPTS, LOCK_MINUTES);
                 notificationRepository.save(notif);
             }
             throw new BusinessException(ErrorCode.WRONG_CREDENTIALS);

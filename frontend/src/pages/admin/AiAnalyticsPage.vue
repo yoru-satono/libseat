@@ -18,12 +18,12 @@ let controller: AbortController | undefined
 let disposed = false
 const ready = computed(() => enabled.value && analyticsEnabled.value && !loading.value)
 const canSend = computed(() => ready.value && !busy.value && !stopping.value && !!draft.value.trim() && draft.value.length <= 2000)
-const starters = [
+const starters = computed(() => ([
   { title: t('admin.AiAnalyticsPage.title'), text: t('admin.AiAnalyticsPage.text') },
   { title: t('admin.AiAnalyticsPage.title2'), text: t('admin.AiAnalyticsPage.text2') },
   { title: t('admin.AiAnalyticsPage.title3'), text: t('admin.AiAnalyticsPage.text3') },
   { title: t('admin.AiAnalyticsPage.title4'), text: t('admin.AiAnalyticsPage.text4') },
-]
+]))
 async function scroll() { await nextTick(); transcript.value?.scrollTo({ top: transcript.value.scrollHeight, behavior: 'smooth' }) }
 async function initialize() {
   loading.value = true; error.value = ''

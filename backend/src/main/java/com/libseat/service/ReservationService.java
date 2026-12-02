@@ -82,7 +82,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         Seat seat = seatRepository.findById(req.getSeatId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("reservationService.message")));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("reservationService.message")));
         lock(user, seat);
         validateCreation(user, seat, req);
         LocalDate date = req.getDate();
@@ -102,8 +102,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         notif.setUser(user);
         notif.setType(NotificationType.RESERVATION_SUCCESS);
         notif.setTitle(Messages.text(Messages.language(user.getPreferredLocale()), "reservationService.setTitle"));
-        notif.setContent(String.format(Messages.text(Messages.language(user.getPreferredLocale()), "reservationService.setContent"),
-                seat.getLibrary().getName(), date, startTime, endTime, seat.getSeatNo()));
+        com.libseat.common.NotificationText.prepare(notif, seat.getLibrary().getName(), date, startTime, endTime, seat.getSeatNo());
         notif.setRelatedId(reservation.getId());
         notificationRepository.save(notif);
 
@@ -113,7 +112,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
 
     public void validateCreateReservation(UUID userId, CreateReservationRequest req) {
         User user = userRepository.findById(userId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        Seat seat = seatRepository.findById(req.getSeatId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("reservationService.message")));
+        Seat seat = seatRepository.findById(req.getSeatId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("reservationService.message")));
         validateCreation(user, seat, req);
     }
 
@@ -127,7 +126,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         LocalTime startTime = req.getStartTime();
         LocalTime endTime = req.getEndTime();
         if (!startTime.isBefore(endTime)) {
-            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.text("reservationService.message2"));
+            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.message("reservationService.message2"));
         }
 
         validateSlot(user, seat, date, startTime, endTime, true);
@@ -163,6 +162,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
             throw new BusinessException(ErrorCode.RESERVATION_CANCEL_TOO_LATE);
         }
 
+        r.setCancelReasonType("USER");
         r.setStatus(ReservationStatus.CANCELLED);
         r.setCancelledAt(timestamp());
         if (req != null && req.getCancelReason() != null) {
@@ -173,9 +173,8 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         notif.setUser(r.getUser());
         notif.setType(NotificationType.RESERVATION_CANCELLED);
         notif.setTitle(Messages.text(Messages.language(r.getUser().getPreferredLocale()), "reservationService.setTitle2"));
-        notif.setContent(String.format(Messages.text(Messages.language(r.getUser().getPreferredLocale()), "reservationService.setContent2"),
-                r.getSeat().getLibrary().getName(), r.getDate(),
-                r.getStartTime(), r.getEndTime(), r.getSeat().getSeatNo()));
+        com.libseat.common.NotificationText.prepare(notif, r.getSeat().getLibrary().getName(), r.getDate(),
+                r.getStartTime(), r.getEndTime(), r.getSeat().getSeatNo());
         notif.setRelatedId(r.getId());
         notificationRepository.save(notif);
 
@@ -194,7 +193,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
 
         Seat seat = r.getSeat();
         if (!req.getQrToken().equals(seat.getQrToken())) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("reservationService.message3"));
+            throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("reservationService.message3"));
         }
 
         SystemRules rules = loadRules(seat.getLibrary().getId());
@@ -216,7 +215,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
 
         LocalTime newEndTime = req.getNewEndTime();
         if (!current.getEndTime().isBefore(newEndTime)) {
-            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.text("reservationService.message4"));
+            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.message("reservationService.message4"));
         }
 
         validateSlot(current.getUser(), current.getSeat(), current.getDate(), current.getEndTime(), newEndTime, true);
@@ -226,7 +225,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         long maxMinutes = rules.getSingleMaxHours() * 60L;
         if (Duration.between(root.getStartTime(), newEndTime).toMinutes() > maxMinutes) {
             throw new BusinessException(ErrorCode.RESERVATION_DURATION_INVALID,
-                    Messages.text("reservation.chainTooLong"), "RENEWAL_CHAIN_TOO_LONG",
+                    Messages.message("reservation.chainTooLong"), "RENEWAL_CHAIN_TOO_LONG",
                     java.util.Map.of("maxMinutes", maxMinutes));
         }
 
@@ -253,9 +252,8 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         notif.setUser(current.getUser());
         notif.setType(NotificationType.RENEWAL_SUCCESS);
         notif.setTitle(Messages.text(Messages.language(current.getUser().getPreferredLocale()), "reservationService.setTitle3"));
-        notif.setContent(String.format(Messages.text(Messages.language(current.getUser().getPreferredLocale()), "reservationService.setContent3"),
-                current.getSeat().getLibrary().getName(), current.getDate(),
-                current.getSeat().getSeatNo(), newEndTime));
+        com.libseat.common.NotificationText.prepare(notif, current.getSeat().getLibrary().getName(), current.getDate(),
+                current.getSeat().getSeatNo(), newEndTime);
         notif.setRelatedId(renewed.getId());
         notificationRepository.save(notif);
 
@@ -302,8 +300,8 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         checkUserCanReserve(user);
         if (seat.getStatus() != SeatStatus.AVAILABLE) throw new BusinessException(ErrorCode.SEAT_UNAVAILABLE);
         if (!start.isBefore(end) || start.getSecond() != 0 || end.getSecond() != 0 || start.getNano() != 0 || end.getNano() != 0)
-            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.text("reservationService.message5"));
-        if (requireFuture && LocalDateTime.of(date, start).isBefore(now())) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.text("reservationService.message6"));
+            throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.message("reservationService.message5"));
+        if (requireFuture && LocalDateTime.of(date, start).isBefore(now())) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("reservationService.message6"));
         var rules = loadRules(seat.getLibrary().getId());
         validateAdvanceDays(date, rules); validateOpenHours(start, end, rules); validateDuration(start, end, rules);
     }
@@ -348,10 +346,10 @@ public class ReservationService extends com.libseat.common.BusinessTime {
                 && (at.isAfter(start.plusMinutes(rules.getCheckinLateMinutes())) || !at.isBefore(end))) {
             r.setStatus(ReservationStatus.NO_SHOW);
             var user = r.getUser(); user.setNoShowCount((short)(user.getNoShowCount() + 1));
-            Notification n = new Notification(); n.setUser(user); n.setRelatedId(id); n.setType(NotificationType.NO_SHOW_WARNING); n.setTitle(Messages.text(Messages.language(user.getPreferredLocale()), "reservationService.setTitle4")); n.setContent(Messages.text(Messages.language(user.getPreferredLocale()), "reservationService.setContent4")); notificationRepository.save(n);
+            Notification n = new Notification(); n.setUser(user); n.setRelatedId(id); n.setType(NotificationType.NO_SHOW_WARNING); n.setTitle(Messages.text(Messages.language(user.getPreferredLocale()), "reservationService.setTitle4")); com.libseat.common.NotificationText.prepare(n); notificationRepository.save(n);
             if (user.getNoShowCount() >= rules.getNoShowThreshold()) {
                 user.setNoShowCount((short)0); user.setSuspendedUntil(timestamp().plusDays(rules.getSuspendDays()));
-                Notification blocked = new Notification(); blocked.setUser(user); blocked.setRelatedId(id); blocked.setType(NotificationType.ACCOUNT_SUSPENDED); blocked.setTitle(Messages.text(Messages.language(user.getPreferredLocale()), "reservationService.setTitle5")); blocked.setContent(Messages.text(Messages.language(user.getPreferredLocale()), "reservationService.setContent5") + user.getSuspendedUntil()); notificationRepository.save(blocked);
+                Notification blocked = new Notification(); blocked.setUser(user); blocked.setRelatedId(id); blocked.setType(NotificationType.ACCOUNT_SUSPENDED); blocked.setTitle(Messages.text(Messages.language(user.getPreferredLocale()), "reservationService.setTitle5")); com.libseat.common.NotificationText.prepare(blocked, user.getSuspendedUntil()); notificationRepository.save(blocked);
             }
             release(r, r.getStartTime(), r.getEndTime());
         } else if (checked(r) && !now().isBefore(end)) {
@@ -367,7 +365,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
                     child.setStatus(ReservationStatus.COMPLETED);
                     var end = LocalDateTime.of(child.getDate(), child.getEndTime()).atZone(clock.getZone()).toOffsetDateTime();
                     child.setCompletedAt(at.isBefore(end) ? at : end);
-                } else { child.setStatus(ReservationStatus.CANCELLED); child.setCancelledAt(at); child.setCancelReason(Messages.text("reservationService.setCancelReason")); }
+                } else { child.setStatus(ReservationStatus.CANCELLED); child.setCancelledAt(at); child.setCancelReasonType("CHECKOUT_UNUSED_RENEWAL"); child.setCancelReason(Messages.text("reservationService.setCancelReason")); }
             }
             var childEnd = cancelDescendants(child, at);
             if (childEnd.isAfter(lastEnd)) lastEnd = childEnd;
@@ -379,8 +377,8 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         var snapshot = findReservation(id);
         var r = ownedLocked(snapshot.getUser().getId(), id);
         if (r.getStatus() != ReservationStatus.ACTIVE) throw new BusinessException(ErrorCode.RESERVATION_ALREADY_STARTED);
-        r.setStatus(ReservationStatus.CANCELLED); r.setCancelledAt(timestamp()); r.setCancelReason(Messages.text("reservationService.setCancelReason2"));
-        Notification n = new Notification(); n.setUser(r.getUser()); n.setType(NotificationType.RESERVATION_CANCELLED); n.setTitle(Messages.text(Messages.language(r.getUser().getPreferredLocale()), "reservationService.setTitle2")); n.setContent(Messages.text(Messages.language(r.getUser().getPreferredLocale()), "reservationService.setContent6")); n.setRelatedId(id); notificationRepository.save(n);
+        r.setStatus(ReservationStatus.CANCELLED); r.setCancelledAt(timestamp()); r.setCancelReasonType("ADMIN"); r.setCancelReason(Messages.text("reservationService.setCancelReason2"));
+        Notification n = new Notification(); n.setUser(r.getUser()); n.setType(NotificationType.RESERVATION_CANCELLED); n.setTitle(Messages.text(Messages.language(r.getUser().getPreferredLocale()), "reservationService.setTitle2")); com.libseat.common.NotificationText.prepare(n); n.setRelatedId(id); notificationRepository.save(n);
         release(r, r.getStartTime(), r.getEndTime());
     }
 
@@ -405,12 +403,12 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         long minutes = Duration.between(startTime, endTime).toMinutes();
         if (minutes < rules.getSingleMinMinutes()) {
             throw new BusinessException(ErrorCode.RESERVATION_DURATION_INVALID,
-                    Messages.text("reservation.tooShort", rules.getSingleMinMinutes()), "RESERVATION_TOO_SHORT",
+                    Messages.message("reservation.tooShort", rules.getSingleMinMinutes()), "RESERVATION_TOO_SHORT",
                     java.util.Map.of("minMinutes", (int) rules.getSingleMinMinutes()));
         }
         if (minutes > (long) rules.getSingleMaxHours() * 60) {
             throw new BusinessException(ErrorCode.RESERVATION_DURATION_INVALID,
-                    Messages.text("reservation.tooLong", rules.getSingleMaxHours()), "RESERVATION_TOO_LONG",
+                    Messages.message("reservation.tooLong", rules.getSingleMaxHours()), "RESERVATION_TOO_LONG",
                     java.util.Map.of("maxMinutes", rules.getSingleMaxHours() * 60L));
         }
     }
@@ -434,12 +432,12 @@ public class ReservationService extends com.libseat.common.BusinessTime {
     private SystemRules loadRules(UUID libraryId) {
         return systemRulesRepository.findByLibraryId(libraryId)
                 .orElseGet(() -> systemRulesRepository.findByLibraryIsNull()
-                        .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR, Messages.text("reservationService.message7"))));
+                        .orElseThrow(() -> new BusinessException(ErrorCode.INTERNAL_ERROR, Messages.message("reservationService.message7"))));
     }
 
     private Reservation findReservation(UUID reservationId) {
         return reservationRepository.findById(reservationId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.text("reservationService.message8")));
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("reservationService.message8")));
     }
 
     public ReservationResponse toResponse(Reservation r) {
@@ -457,9 +455,9 @@ public class ReservationService extends com.libseat.common.BusinessTime {
                 r.getStatus(),
                 r.getCheckinAt(),
                 r.getCancelledAt(),
-                r.getCancelReason(),
+                r.localizedCancelReason(),
                 r.getCreatedAt(), r.getCompletedAt(), r.getParent() == null ? null : r.getParent().getId(),
                 r.getStatus() == ReservationStatus.ACTIVE && !now().isAfter(LocalDateTime.of(r.getDate(), r.getStartTime()).minusMinutes(CANCEL_BEFORE_MINUTES)),
-                canCheckin(r), canRenew(r), canCheckout(r));
+                canCheckin(r), canRenew(r), canCheckout(r), r.getCancelReasonType());
     }
 }

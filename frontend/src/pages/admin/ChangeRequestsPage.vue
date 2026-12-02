@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { t } from '@/i18n'
 import { ref, onMounted } from 'vue'
 import AppBadge from '@/components/common/AppBadge.vue'
@@ -55,7 +56,7 @@ async function confirmReview() {
   }
 }
 
-const FIELD_LABEL: Record<string, string> = { realName: t('admin.ChangeRequestsPage.realName'), userNo: t('admin.ChangeRequestsPage.userNo'), department: t('admin.ChangeRequestsPage.department') }
+const FIELD_LABEL = computed<Record<string, string>>(() => ({ realName: t('admin.ChangeRequestsPage.realName'), userNo: t('admin.ChangeRequestsPage.userNo'), department: t('admin.ChangeRequestsPage.department') }))
 </script>
 
 <template>
