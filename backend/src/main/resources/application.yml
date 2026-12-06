@@ -54,6 +54,8 @@ logging:
     com.libseat: DEBUG
 
 analytics:
+  mode: ${ANALYTICS_MODE:offline}
+  small-sample-threshold: ${ANALYTICS_SMALL_SAMPLE_THRESHOLD:20}
   enabled: ${ANALYTICS_ENABLED:false}
   url: ${ANALYTICS_URL:}
   user: ${ANALYTICS_USER:}

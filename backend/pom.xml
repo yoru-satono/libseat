@@ -168,6 +168,11 @@
 	<build>
 		<testResources>
 			<testResource>
+				<directory>../test/fixtures/analytics</directory>
+				<targetPath>analytics-fixtures</targetPath>
+				<excludes><exclude>README.md</exclude><exclude>.gitattributes</exclude></excludes>
+			</testResource>
+			<testResource>
 				<directory>src/test/resources</directory>
 			</testResource>
 			<!-- 将项目根的 sql/ 目录挂载到测试 classpath 的 db/ 下 -->

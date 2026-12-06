@@ -1,0 +1,204 @@
+package com.libseat.analytics.online;
+
+import static com.libseat.analytics.online.OnlineAnalytics.*;
+import com.libseat.common.*;
+import com.libseat.exception.BusinessException;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
+import java.time.*;
+import com.libseat.analytics.online.OnlineAnalytics.Period;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.concurrent.Semaphore;
+import java.util.function.*;
+import javax.sql.DataSource;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.*;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.*;
+
+/** Trusted internal entrypoint: authorization before and after each short read snapshot. */
+public final class OnlineAnalyticsService {
+    private static final ZoneId ZONE=ZoneId.of("Asia/Shanghai");
+    private static final String SQL=sql();
+    private final DataSource source;
+    private final PlatformTransactionManager manager;
+    private final Clock clock;
+    private final Consumer<UUID> authorize;
+    private final MeterRegistry meters;
+    private final int threshold;
+    private final Semaphore admission=new Semaphore(5);
+    private final ObjectMapper json=new ObjectMapper();
+    record Fact(UUID library,LocalDate day,Counts counts) {}
+    record HourFact(LocalDate day,int hour,long seconds) {}
+    record DatedIssue(LocalDate day,Issue issue) {}
+    record Snapshot(Instant asOf,List<Library> libraries,Set<UUID> eligible,List<Fact> facts,List<HourFact> hours,List<DatedIssue> warnings) {}
+    public OnlineAnalyticsService(DataSource source,PlatformTransactionManager manager,Clock clock,
+        Consumer<UUID> authorize,MeterRegistry meters,int threshold) {
+        if(threshold<1) throw new IllegalArgumentException("analytics.small-sample-threshold must be positive");
+        this.source=source; this.manager=manager; this.clock=clock; this.authorize=authorize; this.meters=meters; this.threshold=threshold;
+        if(source instanceof com.zaxxer.hikari.HikariDataSource pool && pool.getMetricRegistry()==null) pool.setMetricRegistry(meters);
+        meters.gauge("libseat.analytics.inflight",admission,s->5-s.availablePermits());
+    }
+    private static String sql() {
+        try { return new ClassPathResource("analytics/online.sql").getContentAsString(StandardCharsets.UTF_8); }
+        catch(java.io.IOException e) { throw new ExceptionInInitializerError(e); }
+    }
+    public Filters filters(UUID owner) {
+        return read(owner,jdbc -> new Filters(libraries(jdbc),jdbc.query(
+            "select distinct library_id,floor,area::text from seats order by library_id,floor,area::text",
+            (r,n)->new Location(r.getObject(1,UUID.class),r.getInt(2),r.getString(3)))));
+    }
+    public Dashboard dashboard(UUID owner,Query query,boolean includeHours) {
+        return read(owner,jdbc -> {
+            Snapshot s=load(jdbc,query,null,includeHours);
+            return new Dashboard(metadata(s),filter(s,query),period(s,query,null),includeHours?hours(s,query):List.of());
+        });
+    }
+    public Comparison compare(UUID owner,Query current,LocalDate previousFrom,LocalDate previousTo,
+                              Metric metric,Group group,Direction direction) {
+        return read(owner,jdbc -> {
+            validate(current,clock.instant());
+            if((previousFrom==null)!=(previousTo==null)) throw invalid("ANALYTICS_INVALID_QUERY");
+            long days=ChronoUnit.DAYS.between(current.dateFrom(),current.dateTo())+1;
+            Query previous=new Query(previousFrom==null?current.dateFrom().minusDays(days):previousFrom,
+                previousTo==null?current.dateFrom().minusDays(1):previousTo,current.libraryId(),current.floor(),current.area());
+            if(ChronoUnit.DAYS.between(previous.dateFrom(),previous.dateTo())+1!=days) throw invalid("ANALYTICS_INVALID_QUERY");
+            var s=load(jdbc,current,previous,false);
+            return comparison(s,current,previous,metric==null?Metric.ROOT_RESERVATIONS:metric,
+                group==null?Group.TOTAL:group,direction==null?Direction.DESC:direction);
+        });
+    }
+    public Comparison report(UUID owner,LocalDate monday,UUID library,Integer floor,String area) {
+        if(monday==null || monday.getDayOfWeek()!=DayOfWeek.MONDAY || !monday.plusDays(6).isBefore(LocalDate.now(clock.withZone(ZONE))))
+            throw invalid("ANALYTICS_INVALID_QUERY");
+        return compare(owner,new Query(monday,monday.plusDays(6),library,floor,area),monday.minusDays(7),monday.minusDays(1),Metric.ROOT_RESERVATIONS,Group.TOTAL,Direction.DESC);
+    }
+    public Comparison query(UUID owner,Query query,Metric metric,Group group,Direction direction) {
+        return read(owner,jdbc -> comparison(load(jdbc,query,null,false),query,null,
+            metric==null?Metric.ROOT_RESERVATIONS:metric,group==null?Group.TOTAL:group,direction==null?Direction.DESC:direction));
+    }
+    private <T> T read(UUID owner,Function<JdbcTemplate,T> action) {
+        authorize.accept(owner);
+        if(!admission.tryAcquire()) { meters.counter("libseat.analytics.requests","outcome","busy").increment(); throw failure("ANALYTICS_BUSY"); }
+        long started=System.nanoTime(); String outcome="failed";
+        try {
+            var tx=new TransactionTemplate(manager); tx.setReadOnly(true);
+            tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ); tx.setTimeout(5);
+            // Never accidentally reuse a caller's writable/default-isolation transaction.
+            tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            T value=tx.execute(status -> {
+                var jdbc=new JdbcTemplate(source); jdbc.setQueryTimeout(5);
+                jdbc.execute("SET LOCAL statement_timeout = '5s'");
+                jdbc.execute("SET LOCAL jit=off");
+                jdbc.execute("SET LOCAL plan_cache_mode=force_custom_plan");
+                jdbc.execute("SET LOCAL work_mem='32MB'");
+                return action.apply(jdbc);
+            });
+            authorize.accept(owner); outcome="success"; return value;
+        } catch(BusinessException e) { throw e; }
+        catch(RuntimeException e) {
+            boolean timeout=e instanceof TransactionTimedOutException;
+            for(Throwable c=e;c!=null;c=c.getCause()) if(c instanceof SQLException sql && "57014".equals(sql.getSQLState())) timeout=true;
+            boolean busy=source instanceof com.zaxxer.hikari.HikariDataSource pool && pool.getHikariPoolMXBean()!=null
+                && pool.getHikariPoolMXBean().getActiveConnections()>=pool.getMaximumPoolSize();
+            outcome=timeout?"timeout":busy?"busy":"unavailable";
+            var error=failure(timeout?"ANALYTICS_TIMEOUT":busy?"ANALYTICS_BUSY":"ANALYTICS_UNAVAILABLE"); error.initCause(e); throw error;
+        } finally {
+            admission.release(); meters.counter("libseat.analytics.requests","outcome",outcome).increment();
+            meters.timer("libseat.analytics.duration","outcome",outcome).record(System.nanoTime()-started,java.util.concurrent.TimeUnit.NANOSECONDS);
+        }
+    }
+    private Snapshot load(JdbcTemplate jdbc,Query q,Query previous,boolean hours) {
+        // This first read establishes the repeatable-read snapshot, then the server clock fixes its cutoff.
+        var libraries=libraries(jdbc); Instant asOf=clock.instant().truncatedTo(ChronoUnit.MICROS);
+        validate(q,asOf); if(previous!=null) validate(previous,asOf);
+        if(q.libraryId()!=null && libraries.stream().noneMatch(l -> l.id().equals(q.libraryId())))
+            throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.message("error.A0410"),"LIBRARY_NOT_FOUND",Map.of());
+        var args=new HashMap<String,Object>(); args.put("from",q.dateFrom()); args.put("to",q.dateTo());
+        args.put("previousFrom",previous==null?null:previous.dateFrom()); args.put("previousTo",previous==null?null:previous.dateTo());
+        args.put("library",q.libraryId()); args.put("floor",q.floor()); args.put("area",q.area());
+        args.put("hours",hours); args.put("asOf",asOf.atOffset(ZoneOffset.UTC));
+        var tree=json.readTree(new NamedParameterJdbcTemplate(jdbc).queryForObject(SQL,args,String.class));
+        var warnings=new ArrayList<DatedIssue>(); var errors=new TreeMap<String,Long>();
+        for(var i:tree.path("issues")) {
+            String code=i.path("code").asString(); long count=i.path("count").asLong();
+            if(i.path("severity").asString().equals("ERROR")) errors.merge(code,count,Long::sum); else warnings.add(new DatedIssue(LocalDate.parse(i.path("date").asString()),new Issue(code,count)));
+        }
+        if(!errors.isEmpty()) throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.message("error.C0002"),"ANALYTICS_DATA_INVALID",Map.of("issues",errors));
+        Set<UUID> eligible=new HashSet<>();
+        if(q.floor()==null && q.area()==null) libraries.forEach(l->eligible.add(l.id()));
+        else eligible.addAll(new NamedParameterJdbcTemplate(jdbc).query("select distinct library_id from seats where (:floor::integer is null or floor=:floor::integer) and (:area::text is null or area::text=:area)",args,(r,n)->r.getObject(1,UUID.class)));
+        var facts=new ArrayList<Fact>(); var hourFacts=new ArrayList<HourFact>();
+        for(var row:tree.path("daily")) facts.add(new Fact(UUID.fromString(row.path("library_id").asString()),LocalDate.parse(row.path("date").asString()),
+            new Counts(n(row,"roots"),n(row,"checked"),n(row,"no_show"),n(row,"active"),n(row,"cancelled"),n(row,"seconds"),n(row,"converted"),n(row,"expired"),n(row,"pending"))));
+        for(var row:tree.path("hours")) hourFacts.add(new HourFact(LocalDate.parse(row.path("date").asString()),row.path("slot").asInt(),n(row,"seconds")));
+        return new Snapshot(asOf,libraries,Set.copyOf(eligible),List.copyOf(facts),List.copyOf(hourFacts),List.copyOf(warnings));
+    }
+    private long n(JsonNode node,String field) {
+        try { return safe(node.path(field).bigIntegerValue().longValueExact()); }
+        catch(ArithmeticException e) { throw failure("ANALYTICS_NUMERIC_OVERFLOW"); }
+    }
+    private List<Library> libraries(JdbcTemplate jdbc) {
+        return jdbc.query("select library_id,name from libraries order by name,library_id",(r,n)->new Library(r.getObject(1,UUID.class),r.getString(2)));
+    }
+    private Metadata metadata(Snapshot s) { return new Metadata("online-v1","1.0","BUSINESS_DB",ZONE.getId(),s.asOf(),clock.instant()); }
+    private Filter filter(Snapshot s,Query q) { return new Filter(q.libraryId(),q.libraryId()==null?null:s.libraries().stream().filter(l->l.id().equals(q.libraryId())).findFirst().orElseThrow().name(),q.floor(),q.area()); }
+    private static PeriodStatus status(LocalDate to,Instant asOf) { return to.equals(asOf.atZone(ZONE).toLocalDate())?PeriodStatus.IN_PROGRESS:PeriodStatus.COMPLETE; }
+    private static DataStatus data(Counts c) { return c.roots()+c.converted()+c.expired()+c.pending()==0?DataStatus.EMPTY:DataStatus.HAS_RECORDS; }
+    private Period period(Snapshot s,Query q,UUID library) {
+        Map<LocalDate,Counts> days=new HashMap<>();
+        for(var f:s.facts()) if(!f.day().isBefore(q.dateFrom()) && !f.day().isAfter(q.dateTo()) && (library==null || f.library().equals(library)))
+            days.merge(f.day(),f.counts(),Counts::plus);
+        var daily=new ArrayList<Day>(); Counts total=Counts.zero();
+        for(var day=q.dateFrom();!day.isAfter(q.dateTo());day=day.plusDays(1)) {
+            var c=days.getOrDefault(day,Counts.zero()); total=total.plus(c);
+            daily.add(new Day(day,status(day,s.asOf()),data(c),c.metrics()));
+        }
+        var issues=new TreeMap<String,Long>();
+        for(var warning:s.warnings()) if(!warning.day().isBefore(q.dateFrom()) && !warning.day().isAfter(q.dateTo())) issues.merge(warning.issue().code(),warning.issue().count(),Long::sum);
+        var quality=new Quality(issues.isEmpty()?"PASS":"WARN",issues.entrySet().stream().map(e->new Issue(e.getKey(),e.getValue())).toList());
+        return new Period(q.dateFrom(),q.dateTo(),status(q.dateTo(),s.asOf()),data(total),quality,total.metrics(),daily);
+    }
+    private List<Hour> hours(Snapshot s,Query q) {
+        Map<LocalDate,long[]> values=new HashMap<>();
+        for(var h:s.hours()) { var slots=values.computeIfAbsent(h.day(),d->new long[24]); slots[h.hour()]=safe(slots[h.hour()]+h.seconds()); }
+        var out=new ArrayList<Hour>();
+        for(var day=q.dateFrom();!day.isAfter(q.dateTo());day=day.plusDays(1)) for(int h=0;h<24;h++) out.add(new Hour(day,h,values.getOrDefault(day,new long[24])[h]));
+        return out;
+    }
+    private Comparison comparison(Snapshot s,Query q,Query previous,Metric metric,Group group,Direction direction) {
+        var current=period(s,q,null); var old=previous==null?null:period(s,previous,null);
+        boolean comparable=current.periodStatus()==PeriodStatus.COMPLETE && (old==null || old.periodStatus()==PeriodStatus.COMPLETE);
+        var changes=new EnumMap<Metric,Change>(Metric.class);
+        for(var m:Metric.values()) changes.put(m,comparable && old!=null?change(current.summary(),old.summary(),m):null);
+        var ranking=new ArrayList<RankingItem>(); int excluded=0,total=0;
+        if(group==Group.LIBRARY && (previous==null || comparable)) {
+            for(var l:s.libraries()) if((q.libraryId()==null || l.id().equals(q.libraryId())) && s.eligible().contains(l.id())) {
+                total++; var a=period(s,q,l.id()).summary(); var b=previous==null?null:period(s,previous,l.id()).summary();
+                if(a.value(metric)==null) {excluded++; continue;}
+                Long denominator=a.denominator(metric);
+                ranking.add(new RankingItem(0,l.id(),l.name(),a.value(metric),a.numerator(metric),denominator,
+                    denominator!=null && denominator>0 && denominator<threshold,b==null?null:b.value(metric),b==null?null:change(a,b,metric)));
+            }
+            Comparator<RankingItem> cmp=Comparator.comparing(RankingItem::value);
+            if(direction==Direction.DESC) cmp=cmp.reversed();
+            ranking.sort(cmp.thenComparing(RankingItem::libraryName).thenComparing(r->r.libraryId().toString()));
+            int rank=0;
+            for(int i=0;i<ranking.size();i++) {
+                var r=ranking.get(i); if(i==0 || r.value().compareTo(ranking.get(i-1).value())!=0) rank=i+1;
+                ranking.set(i,new RankingItem(rank,r.libraryId(),r.libraryName(),r.value(),r.numerator(),r.denominator(),r.smallSample(),r.previousValue(),r.change()));
+            }
+        }
+        return new Comparison(metadata(s),filter(s,q),current,old,comparable,comparable?null:"PERIOD_IN_PROGRESS",changes,ranking.stream().limit(10).toList(),excluded,total);
+    }
+    static void validate(Query q,Instant asOf) {
+        if(q==null || q.dateFrom()==null || q.dateTo()==null || q.dateTo().isBefore(q.dateFrom()) || ChronoUnit.DAYS.between(q.dateFrom(),q.dateTo())>=366
+            || (q.floor()!=null && (q.floor()<Short.MIN_VALUE || q.floor()>Short.MAX_VALUE)) || (q.area()!=null && !Set.of("QUIET","DISCUSSION","COMPUTER").contains(q.area()))) throw invalid("ANALYTICS_INVALID_QUERY");
+        if(q.dateTo().isAfter(asOf.atZone(ZONE).toLocalDate())) throw invalid("FUTURE_BUSINESS_DATE");
+    }
+    private static BusinessException invalid(String reason) { return new BusinessException(ErrorCode.PARAM_INVALID,Messages.message("error.A0400"),reason,Map.of()); }
+}

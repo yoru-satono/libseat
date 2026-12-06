@@ -1,0 +1,15 @@
+-- Run as the business schema owner. This privilege role has no login or password.
+-- Provision the deployment login separately, then GRANT libseat_analytics_reader TO it.
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='libseat_analytics_reader') THEN
+  CREATE ROLE libseat_analytics_reader NOLOGIN;
+ END IF;
+END $$;
+GRANT USAGE ON SCHEMA public TO libseat_analytics_reader;
+GRANT SELECT (library_id,name) ON libraries TO libseat_analytics_reader;
+GRANT SELECT (seat_id,library_id,floor,area) ON seats TO libseat_analytics_reader;
+GRANT SELECT (user_id) ON users TO libseat_analytics_reader;
+GRANT SELECT (reservation_id,parent_id,user_id,seat_id,date,start_time,end_time,status,checkin_at,completed_at)
+ ON reservations TO libseat_analytics_reader;
+GRANT SELECT (waitlist_id,user_id,seat_id,date,start_time,end_time,status)
+ ON waitlists TO libseat_analytics_reader;

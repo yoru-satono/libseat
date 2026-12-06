@@ -327,3 +327,8 @@ CREATE TABLE IF NOT EXISTS ai_reports (
 );
 CREATE INDEX IF NOT EXISTS idx_ai_reports_owner_created ON ai_reports(owner_id,created_at DESC,report_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_reports_generating ON ai_reports(owner_id) WHERE status='GENERATING';
+
+-- Online analytics lookups; existing databases use the 20261207 index migration.
+CREATE INDEX IF NOT EXISTS idx_res_date_seat ON reservations(date,seat_id);
+CREATE INDEX IF NOT EXISTS idx_res_parent ON reservations(parent_id) WHERE parent_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_wl_date_seat ON waitlists(date,seat_id);

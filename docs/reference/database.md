@@ -83,6 +83,8 @@ AI5 的 `ai_reports` 以 report_id UUID 为主键，owner_id 外键引用 users 
 
 ## 初始化与升级
 
+2026-12-07 在线内核追加预约 `(date, seat_id)`、非空 `parent_id` 和候补 `(date, seat_id)` 索引，空库初始化已包含；已有库使用 `backend/sql/migrations/20261207_online_analytics_indexes.sql`。该脚本采用普通建索引，须安排适当维护窗口。`backend/sql/analytics/01_reader.sql` 单独提供所需列的只读权限角色，不创建带密码账号、不自动启用在线模式；详见[在线内核指南](../guides/online-analytics-kernel.md)。
+
 Compose 将 `backend/sql/init` 挂载至 PostgreSQL 的 `/docker-entrypoint-initdb.d`，仅在数据目录为空时按文件名执行。01_schema 创建结构并插入全局规则；02_seed 包含开发账号、一个馆、12 个座位、固定历史日期的预约/通知/令牌等材料，并插入该馆的覆盖规则。
 
 这意味着 Compose 的 prod profile 首次启动也会导入开发种子；仓库没有独立的生产初始化流程。不要把默认部署视为已经移除开发账号的正式上线方案。

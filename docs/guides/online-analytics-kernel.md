@@ -1,0 +1,99 @@
+# 在线分析内核开发与验证
+
+日期：2026-12-07。第一阶段基线：`ccf90ae`。第二阶段交付统一在线指标内核；看板、管理员 AI 和周报仍使用原离线接口，第三阶段再接入在线结果。数据与响应定义见[契约草案](../drafts/online-analytics-contract.md)。
+
+## 内核与连接
+
+`backend/src/main/java/com/libseat/analytics/online/` 提供类型、配置和服务。服务的 filters、dashboard、query、compare、report 为可信内部方法，均校验当前管理员身份；不新增公开 HTTP 路由。授权复用当前账号检查，读取前后各检查一次，避免降权后交付结果。
+
+默认 `analytics.mode=offline`、`analytics.enabled=false`。`ANALYTICS_MODE=online` 且 `ANALYTICS_ENABLED=true` 时注册独立的 onlineAnalyticsDataSource、onlineAnalyticsTransactionManager 和 OnlineAnalyticsService；旧 analyticsDataSource 不创建。`ANALYTICS_URL`、`ANALYTICS_USER`、`ANALYTICS_PASSWORD` 必须显式填写，不继承业务写账号。当前阶段不要在业务部署中启用在线模式：旧接口会返回 C0002，不会向业务库执行数仓 SQL。
+
+在线连接池最大 2、最小空闲 0，获取连接最多等待 1 秒。单次只读事务和语句超时均为 5 秒，最多接纳 5 个并发调用；超额立即返回 ANALYTICS_BUSY。查询使用独立 REQUIRES_NEW、REPEATABLE READ 事务，先建立快照再固定服务端 Clock 截止时间；不持有业务记录写锁，不跨模型请求持有事务。
+
+连接池与事务内关闭 PostgreSQL JIT，使用 force_custom_plan 按日期和筛选重新规划，并设置分析会话 work_mem=32MB。短测执行计划显示此递归聚合的 JIT 编译开销很高；这些设置仅作用于分析连接。work_mem 是每个执行节点的预算，不是整个查询的内存硬上限；因此仍保留小连接池和并发上限。
+
+核心 SQL 位于 `backend/src/main/resources/analytics/online.sql`。先定位日期和座位范围，再从范围边界递归补齐完整链；普通根预约直接定位，不做无效的递归遍历，检测跨日期及身份异常；预约、候补分别聚合后组合，避免重复计数。使用区间并集、按根取整和小时累计差分配时长。小时数据默认不计算；两期及所有馆共用一次聚合查询，筛选选项批量取得。
+
+严重质量错误拒绝整次响应，details 只含原因码与数量；重叠使用区间保留警告并求并集。质量警告按所属日期归入各周期。读库失败、语句超时、质量错误和并发限额均有稳定原因码，外部消息沿用双语业务错误。计数、秒数与分母检查 JavaScript 安全整数上限。
+
+## 数据库准备
+
+以下命令只在计划使用的业务数据库执行，管理员自行提供安全的连接方式；验证测试自动创建独立数据库，不执行这些命令到日常数据库。
+
+```sh
+psql -v ON_ERROR_STOP=1 -f backend/sql/analytics/01_reader.sql
+psql -v ON_ERROR_STOP=1 -f backend/sql/migrations/20261207_online_analytics_indexes.sql
+```
+
+权限脚本可重复执行，只创建 NOLOGIN 的 libseat_analytics_reader 权限角色，授予 public schema USAGE 和五张表所需列的 SELECT。不会创建带密码的账号或修改业务写账号。数据库管理员为部署创建专用登录账号并加入该角色，例如在交互式 psql 中执行：
+
+```sql
+CREATE ROLE libseat_analytics_app LOGIN IN ROLE libseat_analytics_reader;
+\password libseat_analytics_app
+```
+
+通过交互输入密码，不在 SQL 文件、命令参数或日志中保存密码。部署账号不应另有表级 SELECT、写权限、建表权限、超级用户属性或其他业务角色。已有环境若向 PUBLIC 或其他继承角色授予过广权限，需要先由数据库管理员核对并收紧；仅设置 JDBC readOnly 不能替代真实权限。
+
+新增索引包括预约 `(date, seat_id)`、非空 `parent_id`、候补 `(date, seat_id)`；空库初始化也包含同样定义。已有库脚本采用普通 CREATE INDEX，可能等待或阻塞写入，应在适当维护窗口执行。索引不包含秘密字段，不修改业务行。
+
+## 固定样例与回归
+
+Maven 将 `test/fixtures/analytics/` 直接加入测试 classpath，不再维护一套 Java 专用黄金值。集成测试使用真实 PostgreSQL 17 及初始化业务表，显式命名 `libseat-test-online-analytics-*` 容器，验证完成后关闭，不使用根 Compose 数据卷。
+
+```sh
+mvn -o -f backend/pom.xml test -Dtest=OnlineAnalyticsIntegrationTest,OnlineAnalyticsConfigurationTest -Dspring.profiles.active=prod
+uv run --frozen --project test pytest test/tests/test_analytics_contract.py -q
+```
+
+检查覆盖五项指标、全部正常样例、小时与日用时一致、微秒分配、零分母与零基数、今日不比较、排名与小样本，以及完整链的质量异常。原始重复主键与缺失父记录在真实业务 schema 中先由约束拒绝；循环、非法时段、缺失动作及链身份不一致由服务检测。故障测试验证读库不可用时业务连接仍可写，六个并发请求的限流与许可归还，快照建立后外部提交不改变本次结果，以及交付前再次鉴权。
+
+构建若因本机 Maven 镜像与缓存来源不一致而离线失败，应使用匹配缓存来源的临时 settings，或在可用网络下补齐依赖；不要为环境问题修改项目依赖版本或覆盖用户 settings。所有正式记录写明实际使用的 settings 路径与命令。
+
+## 显式性能验证
+
+性能入口默认跳过，开启后只创建独立测试库，执行真实 ReservationService.createReservation 和 cancelReservation，不启动收费模型。每个写客户端先预约再取消同一固定时段，报告延迟为这一对业务操作的总耗时；五个客户端各用独立座位和 64 个用户轮换，避免预设冲突及单用户累积过多取消记录。每组开始清理仅负载产生的当天预约及通知，保留十万条历史输入，保证组间初始状态一致。
+
+```sh
+LIBSEAT_ONLINE_BENCHMARK=true mvn -o -f backend/pom.xml test -Dtest=OnlineAnalyticsBenchmarkTest -Dspring.profiles.active=prod
+```
+
+默认依次执行仅写入、仅分析、混合负载，每组预热 60 秒、正式采样 300 秒。五个写客户端每次操作后等待 50ms；五个分析客户端每次请求后等待 100ms，交替查询七日比较及年度汇总。计入每种操作的所有尝试，包括失败请求的等待时间，失败原因另列，不能把失败从 P95 样本中剔除。该入口衡量应用内服务、数据库及连接等待，不含 HTTP 网络与页面渲染。
+
+可用 `LIBSEAT_ONLINE_BENCHMARK_MODES=analysis,mixed` 选择部分组，结果记录实际组别；单独复测只读优化时可对照此前未变的写入组，须分别记录两次命令与时间。诊断时可显式缩短 `LIBSEAT_ONLINE_WARMUP_SECONDS`、`LIBSEAT_ONLINE_SAMPLE_SECONDS`，但短测不构成正式性能验收。产物写入忽略的 `backend/target/online-analytics-benchmark/`，含 result.json 及年度 EXPLAIN ANALYZE BUFFERS。记录数据库设置、数据分布、Java、处理器与堆预算、连接获取时间、峰值活跃连接与等待客户端数。
+
+负载用例不以延迟目标作为 JUnit 断言，测试通过只说明测量流程完成。本阶段记录实际测量及与初步目标的差距，不将功能测试通过等同于达到 P95 目标；第七阶段继续按部署机器、HTTP 客户端和页面执行整体负载验收。不要在采样期间同时运行全套集成测试，以免额外容器负载干扰对照。
+
+## 2026年12月7日 验收与性能记录
+
+环境：Linux、Java 25.0.5.1、Maven 3.10.2、PostgreSQL 17.12；JVM 可见 32 个处理器、最大堆约 3.86GiB。输入为 100000 个预约段（80000 个根、20000 个续约段）、10000 条候补、10 个馆及 1000 个座位，业务日期为 2025-12-07 至 2026-12-06。另建独立负载账号；业务 Clock 固定为 2026-12-07 上海 09:00，不代表采样的真实墙钟时间。测试未调用真实模型。
+
+实际使用 `/tmp/libseat-online-maven-settings.xml` 指向 Maven Central 匹配本机缓存，未覆盖用户 Maven 配置。执行命令为：
+
+```sh
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dtest=OnlineAnalyticsIntegrationTest,OnlineAnalyticsConfigurationTest,OnlineModeIsolationTest -Dspring.profiles.active=prod
+uv run --frozen --project test pytest test/tests/test_analytics_contract.py -q
+LIBSEAT_ONLINE_BENCHMARK=true mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dtest=OnlineAnalyticsBenchmarkTest -Dspring.profiles.active=prod
+LIBSEAT_ONLINE_BENCHMARK=true LIBSEAT_ONLINE_BENCHMARK_MODES=analysis,mixed mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dtest=OnlineAnalyticsBenchmarkTest -Dspring.profiles.active=prod
+```
+
+全量回归共 540 项，530 通过、10 项按默认配置跳过。随后在线查询优化及微秒精度保护的针对性测试共 43 项全部通过；独立契约测试 67 项通过。两类检查范围分别记录，不将后续针对性检查描述为再次执行完整回归。
+
+首轮正式负载完成写入与分析组后暴露瓶颈，在混合组预热期间停止。保留其写入对照；优化只涉及分析 SQL 和分析连接，不改变写入业务实现、负载生成方式或写连接设置。最终另起隔离环境，复测分析及混合组。表中每组均预热 60 秒、正式采样 300 秒，短测不计入最终结果。
+
+| 正式组与操作 | 尝试数 | 失败数 | P50 毫秒 | P95 毫秒 |
+| --- | --- | --- | --- | --- |
+| 仅写入的预约与取消对照 | 25335 | 0 | 9.02 | 10.48 |
+| 优化后仅分析的七日比较 | 651 | 1 | 875.48 | 1059.21 |
+| 优化后仅分析的年度汇总 | 648 | 106 | 1134.74 | 1967.66 |
+| 混合组的预约与取消 | 25460 | 0 | 8.70 | 10.16 |
+| 混合组的七日比较 | 569 | 92 | 1000.85 | 1085.12 |
+| 混合组的年度汇总 | 567 | 40 | 1896.17 | 2021.00 |
+
+分析失败均为 ANALYTICS_BUSY，并非数据库不可用或缺失数据；失败请求仍计入上表时延。仅分析组的连接获取尝试平均耗时 591.89ms，混合组为 691.86ms；两组峰值活跃连接均为 2，峰值等待客户端均为 3。业务操作未出现新增错误，混合 P95 相对写入对照变化约 -3.05%，本轮未观察到超过 20% 的退化，不能据此推断分析能加快写入。
+
+年度 SQL 最终单独 EXPLAIN ANALYZE 执行约 1139ms。优化前短测曾有约 1758ms 的 JIT 编译开销；优化关闭 JIT，并减少根预约递归与中间结果溢写。优化前正式分析组年度请求 802 次、限流 334 次；优化后为 648 次、限流 106 次，说明开销有所下降，仍存在密集查询排队。
+
+**性能目标尚未全部达到。** 七日比较 P95 超过 1 秒，且年度 P95 虽低于 3 秒，仍有分析请求被限流。本轮交付功能正确性、隔离和可复核基础性能证据，不宣称分析吞吐或上线 SLA 通过。第三阶段接入要明确展示 BUSY、避免重复提交；第七阶段继续验证限流策略、查询成本和真实 HTTP 负载，不通过延长超时或扩大连接池掩盖问题。
+
+产物位于忽略的 `backend/target/online-analytics-benchmark/`：`result.json` 为最终分析及混合结果，`before-optimization.json` 保留写入对照及优化前分析结果，`annual-explain.txt` 保存最终查询计划。后续只运行针对性功能测试，不覆盖这些性能产物。日常业务库、现有数据卷和公开分析入口未切换。

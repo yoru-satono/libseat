@@ -4,6 +4,14 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年12月7日 在线分析第二阶段内核验收
+
+Linux、Java 25.0.5.1、PostgreSQL 17.12、独立 Testcontainers 数据库。全量执行 `mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod`，540 项中 530 通过、10 项默认跳过；随后以同一 settings 执行 `-Dtest=OnlineAnalyticsIntegrationTest,OnlineAnalyticsConfigurationTest,OnlineModeIsolationTest`，在线优化及微秒截点保护的 43 项全部通过。Python 独立契约测试仍为 67 项通过。
+
+新增验证包括真实库黄金值、跨小时与微秒、完整父子链、只读列权限、过载与连接故障、快照建立后并发提交、交付前降权、纳秒截止时间不被 JDBC 舍入跨秒，以及 online 模式保留业务 JPA、旧适配器安全返回 C0002。
+
+显式性能测试每组预热 60 秒、采样 300 秒，使用真实预约和取消业务服务。混合组业务 25460 次、0 错误，P95 为 10.16ms；七日比较及分析限流仍有性能差距，未记为全面通过。初次短测及中途停止的优化前负载不冒充最终性能验收。完整命令、测量结果、限制及产物位置见[在线内核指南](online-analytics-kernel.md)。公开入口切换和日常数据库升级未执行。
+
 ## 2026年12月7日 在线分析第一阶段契约验收
 
 在 Linux、Python 3.14.4、pytest 9.0.3 环境，从仓库根目录执行：
