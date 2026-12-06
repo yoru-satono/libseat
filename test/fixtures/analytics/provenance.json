@@ -1,0 +1,22 @@
+{
+  "source_commit": "984f67d",
+  "files": [
+    {
+      "file": "cases.json",
+      "source_path": "data-platform/fixtures/cases.json",
+      "sha256": "4a9c87fbc42f0df28b5654c7de010f10bafe6c093091f4d050d94591985ffee9",
+      "case_count": 18
+    },
+    {
+      "file": "invalid.json",
+      "source_path": "data-platform/fixtures/invalid.json",
+      "sha256": "b581a77cc367aeebfa01623df52f3f1040cea1fc3541dfef983c1eb5f45b0002",
+      "case_count": 4
+    }
+  ],
+  "extensions": {
+    "file": "extensions.json",
+    "metric_case_count": 9,
+    "policy_case_count": 9
+  }
+}

@@ -1,0 +1,1421 @@
+{
+  "contract_version": "1.0",
+  "response_contract_version": "online-v1",
+  "timezone": "Asia/Shanghai",
+  "cases": [
+    {
+      "case_id": "cross_hour",
+      "title": "cross_hour",
+      "explanation": "10:30至11:15共2700秒，10点槽1800秒，11点槽900秒。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "reservation_id": "8d062b1c-e698-5cde-bc6a-e83e87d9dde9",
+          "parent_id": null,
+          "user_id": "8d062b1c-e698-5cde-bc6a-e83e87d9dde9",
+          "seat_id": "22f0a3b4-7097-5a10-8fb3-76452d393aa1",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:30",
+          "end_time": "11:15",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:30:00+08:00",
+          "completed_at": "2026-11-19T11:15:00+08:00"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0,
+        "usage_seconds": 2700,
+        "usage_minutes": 45,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0
+        },
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        }
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      },
+      "expected_hours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1800,
+        900,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case_id": "microsecond_chain",
+      "title": "microsecond_chain",
+      "explanation": "同一根链09点0.4秒、10点0.6秒，合计取整1秒；按累计取整差分配09点0秒、10点1秒。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "reservation_id": "31485332-b835-5397-a5e0-2d53163411a0",
+          "parent_id": null,
+          "user_id": "31485332-b835-5397-a5e0-2d53163411a0",
+          "seat_id": "c0480a5d-6fd3-509e-9daf-41b230332af9",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "09:59",
+          "end_time": "10:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T09:59:59.600000+08:00",
+          "completed_at": "2026-11-19T10:00:00+08:00"
+        },
+        {
+          "reservation_id": "b2188d9b-6c13-57d4-ac14-2c5b87f18184",
+          "parent_id": "31485332-b835-5397-a5e0-2d53163411a0",
+          "user_id": "31485332-b835-5397-a5e0-2d53163411a0",
+          "seat_id": "c0480a5d-6fd3-509e-9daf-41b230332af9",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "10:01",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T10:00:00.600000+08:00"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0,
+        "usage_seconds": 1,
+        "usage_minutes": 0.01666667,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0
+        },
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        }
+      },
+      "expected_probe": {
+        "reservation_segment_count": 2,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      },
+      "expected_hours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case_id": "microsecond_separate_roots",
+      "title": "microsecond_separate_roots",
+      "explanation": "两个独立根各0.6秒，各根先取整为0，再求和为0；不能先合计1.2秒取整。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "reservation_id": "9d837232-c826-56a5-bd18-084912d06911",
+          "parent_id": null,
+          "user_id": "9d837232-c826-56a5-bd18-084912d06911",
+          "seat_id": "5fbb5498-46c0-58f0-90d0-db4327774e45",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "10:01",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00.400000+08:00",
+          "completed_at": "2026-11-19T10:00:01+08:00"
+        },
+        {
+          "reservation_id": "19738b06-18da-56b6-a8f3-596c4a424620",
+          "parent_id": null,
+          "user_id": "19738b06-18da-56b6-a8f3-596c4a424620",
+          "seat_id": "44ef0456-b942-589d-9863-d8175b64f0a0",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "10:01",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00.400000+08:00",
+          "completed_at": "2026-11-19T10:00:01+08:00"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 2,
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0,
+        "usage_seconds": 0,
+        "usage_minutes": 0,
+        "checkin_rate": {
+          "numerator": 2,
+          "denominator": 2,
+          "value": 1
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 2,
+          "value": 0
+        },
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        }
+      },
+      "expected_probe": {
+        "reservation_segment_count": 2,
+        "root_reservation_count": 2,
+        "waitlist_count": 0
+      },
+      "expected_hours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case_id": "overlap_warning",
+      "title": "overlap_warning",
+      "explanation": "根链09至11点与10至12点重叠，求并集为3小时10800秒，并保留OVERLAPPING_USAGE警告。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "reservation_id": "88c061c5-63ca-52f9-a2d4-59e9a4a70274",
+          "parent_id": null,
+          "user_id": "88c061c5-63ca-52f9-a2d4-59e9a4a70274",
+          "seat_id": "4a104797-e0b0-5744-868d-dc2a4529a151",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "09:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T09:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "563bce32-aa40-5233-8654-be1dadbe83d4",
+          "parent_id": "88c061c5-63ca-52f9-a2d4-59e9a4a70274",
+          "user_id": "88c061c5-63ca-52f9-a2d4-59e9a4a70274",
+          "seat_id": "4a104797-e0b0-5744-868d-dc2a4529a151",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "12:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T12:00:00+08:00"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0,
+        "usage_seconds": 10800,
+        "usage_minutes": 180,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0
+        },
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        }
+      },
+      "expected_probe": {
+        "reservation_segment_count": 2,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      },
+      "expected_hours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3600,
+        3600,
+        3600,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "expected_warnings": [
+        "OVERLAPPING_USAGE"
+      ]
+    },
+    {
+      "case_id": "weighted_libraries",
+      "title": "weighted_libraries",
+      "explanation": "甲馆1/1、乙馆1/3，跨馆签到率2/4=0.5，不能平均为约0.66666667；两条签到根各3600秒。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "reservation_id": "37c7cb59-e5b6-5006-94e6-7f9b2f8699cc",
+          "parent_id": null,
+          "user_id": "37c7cb59-e5b6-5006-94e6-7f9b2f8699cc",
+          "seat_id": "690d2282-d058-5139-bd21-2386a857b31f",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "2c8b9793-fcb2-5b9d-84cb-7a7c6e8e036e",
+          "parent_id": null,
+          "user_id": "2c8b9793-fcb2-5b9d-84cb-7a7c6e8e036e",
+          "seat_id": "9d6d97ba-4d9a-57de-8064-42711a7cfa8a",
+          "library_id": "0069be17-8fc1-5de6-8235-70cc85febe25",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "d94469ef-bacb-5e7b-a2e7-b319f98e930c",
+          "parent_id": null,
+          "user_id": "d94469ef-bacb-5e7b-a2e7-b319f98e930c",
+          "seat_id": "7a712ba7-2c1f-5e73-b0fe-78a9279abb71",
+          "library_id": "0069be17-8fc1-5de6-8235-70cc85febe25",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "NO_SHOW",
+          "checkin_at": null,
+          "completed_at": null
+        },
+        {
+          "reservation_id": "e7de51ba-8714-5e23-97c0-4a2706b25cb7",
+          "parent_id": null,
+          "user_id": "e7de51ba-8714-5e23-97c0-4a2706b25cb7",
+          "seat_id": "e1a33190-006c-5ce2-9b23-5f910a18da38",
+          "library_id": "0069be17-8fc1-5de6-8235-70cc85febe25",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "NO_SHOW",
+          "checkin_at": null,
+          "completed_at": null
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 4,
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0,
+        "usage_seconds": 7200,
+        "usage_minutes": 120,
+        "checkin_rate": {
+          "numerator": 2,
+          "denominator": 4,
+          "value": 0.5
+        },
+        "no_show_rate": {
+          "numerator": 2,
+          "denominator": 4,
+          "value": 0.5
+        },
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        }
+      },
+      "expected_probe": {
+        "reservation_segment_count": 4,
+        "root_reservation_count": 4,
+        "waitlist_count": 0
+      },
+      "expected_hours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        7200,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "expected_by_library": {
+        "37bc04b7-114b-5925-9817-4c8c87a4f24f": {
+          "root_reservation_count": 1,
+          "active_root_count": 0,
+          "cancelled_root_count": 0,
+          "pending_waitlist_count": 0,
+          "usage_seconds": 3600,
+          "usage_minutes": 60,
+          "checkin_rate": {
+            "numerator": 1,
+            "denominator": 1,
+            "value": 1
+          },
+          "no_show_rate": {
+            "numerator": 0,
+            "denominator": 1,
+            "value": 0
+          },
+          "waitlist_conversion_rate": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          }
+        },
+        "0069be17-8fc1-5de6-8235-70cc85febe25": {
+          "root_reservation_count": 3,
+          "active_root_count": 0,
+          "cancelled_root_count": 0,
+          "pending_waitlist_count": 0,
+          "usage_seconds": 3600,
+          "usage_minutes": 60,
+          "checkin_rate": {
+            "numerator": 1,
+            "denominator": 3,
+            "value": 0.33333333
+          },
+          "no_show_rate": {
+            "numerator": 2,
+            "denominator": 3,
+            "value": 0.66666667
+          },
+          "waitlist_conversion_rate": {
+            "numerator": 0,
+            "denominator": 0,
+            "value": null
+          }
+        }
+      }
+    },
+    {
+      "case_id": "empty_records",
+      "title": "empty_records",
+      "explanation": "成功查询但无记录：计数及秒数0，三个比率null。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 0,
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0,
+        "usage_seconds": 0,
+        "usage_minutes": 0,
+        "checkin_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        }
+      },
+      "expected_probe": {
+        "reservation_segment_count": 0,
+        "root_reservation_count": 0,
+        "waitlist_count": 0
+      },
+      "expected_hours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case_id": "today_in_progress",
+      "title": "today_in_progress",
+      "explanation": "固定服务端时间为目标日10:30，10点已签到，截止当前已使用1800秒；周期仍进行中。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T10:30:00+08:00",
+      "reservations": [
+        {
+          "reservation_id": "3cc21dc8-4c3c-5935-957e-4e83234fec03",
+          "parent_id": null,
+          "user_id": "3cc21dc8-4c3c-5935-957e-4e83234fec03",
+          "seat_id": "757239b8-b718-526f-933d-5a2399f1d1de",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "CHECKED_IN",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": null
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 1,
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0,
+        "usage_seconds": 1800,
+        "usage_minutes": 30,
+        "checkin_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 1,
+          "value": 0
+        },
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        }
+      },
+      "expected_probe": {
+        "reservation_segment_count": 1,
+        "root_reservation_count": 1,
+        "waitlist_count": 0
+      },
+      "expected_hours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1800,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case_id": "sample_19",
+      "title": "sample_19",
+      "explanation": "19条签到根，每条3600秒；分母19，阈值20时提示小样本。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "reservation_id": "a79f2394-4c5d-5ba9-8fe3-71e8b6b83248",
+          "parent_id": null,
+          "user_id": "a79f2394-4c5d-5ba9-8fe3-71e8b6b83248",
+          "seat_id": "49bed254-a087-5251-9408-2f8020c71e39",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "ab411884-31fb-5b9f-b9a8-f02ee8ae80f7",
+          "parent_id": null,
+          "user_id": "ab411884-31fb-5b9f-b9a8-f02ee8ae80f7",
+          "seat_id": "f850fe68-4675-56c3-a1f9-be6a4e0e47b6",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "e2d46a76-a680-55a9-9acc-803a221dce7a",
+          "parent_id": null,
+          "user_id": "e2d46a76-a680-55a9-9acc-803a221dce7a",
+          "seat_id": "78fea1df-93f1-5876-9420-155b810f35b6",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "3380ba35-e978-53bb-ad41-ca34e09ac255",
+          "parent_id": null,
+          "user_id": "3380ba35-e978-53bb-ad41-ca34e09ac255",
+          "seat_id": "6bac2e19-94b4-5319-9279-7987774c8bab",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "e15df5eb-2f2d-5a17-9b7f-a26b5806ace7",
+          "parent_id": null,
+          "user_id": "e15df5eb-2f2d-5a17-9b7f-a26b5806ace7",
+          "seat_id": "e68e5d31-ed6e-5201-9848-19f4392bbae3",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "cb4f7eef-845d-5ccd-a26e-bc7181795c38",
+          "parent_id": null,
+          "user_id": "cb4f7eef-845d-5ccd-a26e-bc7181795c38",
+          "seat_id": "90887780-9db1-5c6a-831c-e5347c479dd8",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "44b6e2ac-5b0e-5fe3-952c-72edcf067e82",
+          "parent_id": null,
+          "user_id": "44b6e2ac-5b0e-5fe3-952c-72edcf067e82",
+          "seat_id": "c25c3190-4ccd-5517-82aa-fb7d72bef8a7",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "2b1da63f-0882-5714-9167-26bb944cedae",
+          "parent_id": null,
+          "user_id": "2b1da63f-0882-5714-9167-26bb944cedae",
+          "seat_id": "4bf5c8df-50fc-50be-9d51-41d2f99d164b",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "266382af-612c-53fa-9050-ea3ff64b555a",
+          "parent_id": null,
+          "user_id": "266382af-612c-53fa-9050-ea3ff64b555a",
+          "seat_id": "0f880e65-b70b-5cc0-bf73-1d302ce797c0",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "f5f2122b-5b84-57aa-b84e-c1f94d4392fa",
+          "parent_id": null,
+          "user_id": "f5f2122b-5b84-57aa-b84e-c1f94d4392fa",
+          "seat_id": "0022e713-86e2-5874-8001-a4491219713a",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "a4653abb-37fd-5a10-b39e-77e1d2543c37",
+          "parent_id": null,
+          "user_id": "a4653abb-37fd-5a10-b39e-77e1d2543c37",
+          "seat_id": "6ec7a942-d040-59d3-8d96-7d44cfec705a",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "0f8fe7d9-a636-56d8-a8e6-a3ae869bceb7",
+          "parent_id": null,
+          "user_id": "0f8fe7d9-a636-56d8-a8e6-a3ae869bceb7",
+          "seat_id": "f75b6052-18e7-5ccb-9a68-29c351ea19ad",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "48d072c3-9f9f-5c02-ad5b-560edd9ff8ff",
+          "parent_id": null,
+          "user_id": "48d072c3-9f9f-5c02-ad5b-560edd9ff8ff",
+          "seat_id": "35275f80-77cf-5320-b3f6-bd66f67a4a13",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "039fabf4-ad7f-52c7-958a-b872eddb1567",
+          "parent_id": null,
+          "user_id": "039fabf4-ad7f-52c7-958a-b872eddb1567",
+          "seat_id": "21e61acb-8000-5319-baba-447442cfb4ff",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "ea44ac0b-1347-5398-99eb-fbfc4d510026",
+          "parent_id": null,
+          "user_id": "ea44ac0b-1347-5398-99eb-fbfc4d510026",
+          "seat_id": "c8b6afb3-f27e-532c-90d1-da07856b5081",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "41baf8f2-4b91-5b8d-891a-a8a2b7b02078",
+          "parent_id": null,
+          "user_id": "41baf8f2-4b91-5b8d-891a-a8a2b7b02078",
+          "seat_id": "05a77ef6-6628-5726-9a09-2c1027e9bee8",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "0d3cbae5-6612-5ecb-99a0-e0d2af1494bc",
+          "parent_id": null,
+          "user_id": "0d3cbae5-6612-5ecb-99a0-e0d2af1494bc",
+          "seat_id": "c714c08b-e03b-5af3-ac65-25b7ee203c1a",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "7caa69cc-023b-5230-8d2e-9bf6c7ff4964",
+          "parent_id": null,
+          "user_id": "7caa69cc-023b-5230-8d2e-9bf6c7ff4964",
+          "seat_id": "43f955b0-92c5-569b-875a-39f4c1fa2d28",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "b6caf3e3-e197-596c-bea1-2f6d988bda6b",
+          "parent_id": null,
+          "user_id": "b6caf3e3-e197-596c-bea1-2f6d988bda6b",
+          "seat_id": "5c8d6160-b924-568c-9db1-34fc35f19b0f",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 19,
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0,
+        "usage_seconds": 68400,
+        "usage_minutes": 1140,
+        "checkin_rate": {
+          "numerator": 19,
+          "denominator": 19,
+          "value": 1
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 19,
+          "value": 0
+        },
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        }
+      },
+      "expected_probe": {
+        "reservation_segment_count": 19,
+        "root_reservation_count": 19,
+        "waitlist_count": 0
+      },
+      "expected_hours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        68400,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "case_id": "sample_20",
+      "title": "sample_20",
+      "explanation": "20条签到根，每条3600秒；分母20，阈值20时不提示小样本。",
+      "business_date": "2026-11-19",
+      "as_of": "2026-11-19T18:00:00+08:00",
+      "reservations": [
+        {
+          "reservation_id": "33c542d9-3dfd-58fb-aa50-82b2707dfe6e",
+          "parent_id": null,
+          "user_id": "33c542d9-3dfd-58fb-aa50-82b2707dfe6e",
+          "seat_id": "398d455d-c98a-5b3b-b3a7-3e36590affe1",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "e46ce54b-5130-5f98-bfca-a74cb62080ea",
+          "parent_id": null,
+          "user_id": "e46ce54b-5130-5f98-bfca-a74cb62080ea",
+          "seat_id": "f62e93d3-f067-5c30-8836-eaec3931127b",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "5b4f7b0b-93f1-5796-a6f9-5d10eca925fd",
+          "parent_id": null,
+          "user_id": "5b4f7b0b-93f1-5796-a6f9-5d10eca925fd",
+          "seat_id": "d9718de4-683f-5086-a530-f9ea55c82b10",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "1db5984f-f73b-5262-b4da-a407c9ac765e",
+          "parent_id": null,
+          "user_id": "1db5984f-f73b-5262-b4da-a407c9ac765e",
+          "seat_id": "9eb75852-3242-514a-a33e-36c7cb86f6a4",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "07442434-f5fc-5b8b-88ab-07d124b2ad3a",
+          "parent_id": null,
+          "user_id": "07442434-f5fc-5b8b-88ab-07d124b2ad3a",
+          "seat_id": "d2bd3396-a77b-5716-afa4-65ddaa4da7b5",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "75f8ece3-611b-5651-a28e-9c01521e7a62",
+          "parent_id": null,
+          "user_id": "75f8ece3-611b-5651-a28e-9c01521e7a62",
+          "seat_id": "3c457962-c30d-5d5d-a425-8773ecbcda9e",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "0e0ec280-47e5-56ce-a330-dccf224abd70",
+          "parent_id": null,
+          "user_id": "0e0ec280-47e5-56ce-a330-dccf224abd70",
+          "seat_id": "5647fa69-5113-5ede-adaf-f9b89fe21d81",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "62490901-30bd-54eb-b5ea-7b12575a66e6",
+          "parent_id": null,
+          "user_id": "62490901-30bd-54eb-b5ea-7b12575a66e6",
+          "seat_id": "b37cd760-41a8-5c7a-b2e6-50136918aaf6",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "aeeec3df-38ec-5ff7-b74c-a1a69c7b5546",
+          "parent_id": null,
+          "user_id": "aeeec3df-38ec-5ff7-b74c-a1a69c7b5546",
+          "seat_id": "1f578ef3-a4a8-552f-80fc-dcd0e67a7b4b",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "01574d7b-8f35-5006-9cd4-c3b52fac0a8e",
+          "parent_id": null,
+          "user_id": "01574d7b-8f35-5006-9cd4-c3b52fac0a8e",
+          "seat_id": "6d52c0d7-97cb-5f8c-896e-52703427ea7f",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "fa95eb16-7f91-53bd-aeb3-51f1e2a623bb",
+          "parent_id": null,
+          "user_id": "fa95eb16-7f91-53bd-aeb3-51f1e2a623bb",
+          "seat_id": "15f6c257-b057-5101-b938-870bb5cafb79",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "0922a406-3156-5205-be39-955ecd8cb7ff",
+          "parent_id": null,
+          "user_id": "0922a406-3156-5205-be39-955ecd8cb7ff",
+          "seat_id": "4bc1dcdf-f050-5890-9a2c-36a7bbee93e3",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "202d3f0b-1f63-5843-843d-11d203f0fc46",
+          "parent_id": null,
+          "user_id": "202d3f0b-1f63-5843-843d-11d203f0fc46",
+          "seat_id": "d0de6cc0-02c9-5465-92ac-bb8861736aa6",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "ec1e1998-1adc-529c-9427-014524c4a1ae",
+          "parent_id": null,
+          "user_id": "ec1e1998-1adc-529c-9427-014524c4a1ae",
+          "seat_id": "39402880-d740-523e-ac7a-741e676f43fe",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "e252d526-ef33-5fdb-8096-75835bee533a",
+          "parent_id": null,
+          "user_id": "e252d526-ef33-5fdb-8096-75835bee533a",
+          "seat_id": "074519f4-494c-54e1-8277-3ac640e4d407",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "999dfbe8-8d8a-52b0-bcc8-9ee419167bf8",
+          "parent_id": null,
+          "user_id": "999dfbe8-8d8a-52b0-bcc8-9ee419167bf8",
+          "seat_id": "5a77d0df-e33f-5449-9eb5-a873f40a74b6",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "1b18086d-2b84-5277-a246-60d084b4fc02",
+          "parent_id": null,
+          "user_id": "1b18086d-2b84-5277-a246-60d084b4fc02",
+          "seat_id": "62afa202-5e9b-5a2e-bff0-8c23d12f3c30",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "9e33f864-d014-515e-966b-b7830efc9c1d",
+          "parent_id": null,
+          "user_id": "9e33f864-d014-515e-966b-b7830efc9c1d",
+          "seat_id": "4d9c630d-b48e-51f8-b3b3-ac16ce98ab5e",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "0783db1c-ff6c-5d26-96cd-f23e38460906",
+          "parent_id": null,
+          "user_id": "0783db1c-ff6c-5d26-96cd-f23e38460906",
+          "seat_id": "83569f35-4faf-5f49-9954-7f1c1748e75a",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        },
+        {
+          "reservation_id": "3b22438c-f24d-5d53-b551-c0101c608b3f",
+          "parent_id": null,
+          "user_id": "3b22438c-f24d-5d53-b551-c0101c608b3f",
+          "seat_id": "706b525e-68ae-58bb-9534-02ec33ad1c23",
+          "library_id": "37bc04b7-114b-5925-9817-4c8c87a4f24f",
+          "date": "2026-11-19",
+          "start_time": "10:00",
+          "end_time": "11:00",
+          "status": "COMPLETED",
+          "checkin_at": "2026-11-19T10:00:00+08:00",
+          "completed_at": "2026-11-19T11:00:00+08:00"
+        }
+      ],
+      "waitlists": [],
+      "expected_metrics": {
+        "root_reservation_count": 20,
+        "active_root_count": 0,
+        "cancelled_root_count": 0,
+        "pending_waitlist_count": 0,
+        "usage_seconds": 72000,
+        "usage_minutes": 1200,
+        "checkin_rate": {
+          "numerator": 20,
+          "denominator": 20,
+          "value": 1
+        },
+        "no_show_rate": {
+          "numerator": 0,
+          "denominator": 20,
+          "value": 0
+        },
+        "waitlist_conversion_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        }
+      },
+      "expected_probe": {
+        "reservation_segment_count": 20,
+        "root_reservation_count": 20,
+        "waitlist_count": 0
+      },
+      "expected_hours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        72000,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "policy_cases": [
+    {
+      "case_id": "zero_baseline",
+      "kind": "CHANGE",
+      "input": {
+        "current": 2,
+        "previous": 0,
+        "rate": false
+      },
+      "expected": {
+        "delta": 2,
+        "percentagePoints": null,
+        "relativeChange": null,
+        "reason": "ZERO_BASELINE"
+      }
+    },
+    {
+      "case_id": "zero_denominator",
+      "kind": "CHANGE",
+      "input": {
+        "current": null,
+        "previous": 0.5,
+        "rate": true
+      },
+      "expected": {
+        "delta": null,
+        "percentagePoints": null,
+        "relativeChange": null,
+        "reason": "ZERO_DENOMINATOR"
+      }
+    },
+    {
+      "case_id": "percentage_points",
+      "kind": "CHANGE",
+      "input": {
+        "current": 0.5,
+        "previous": 0.25,
+        "rate": true
+      },
+      "expected": {
+        "delta": 0.25,
+        "percentagePoints": 25,
+        "relativeChange": 1,
+        "reason": null
+      }
+    },
+    {
+      "case_id": "today_comparison",
+      "kind": "PERIOD",
+      "input": {
+        "asOf": "2026-11-19T10:30:00+08:00",
+        "dateFrom": "2026-11-19",
+        "dateTo": "2026-11-19",
+        "previousFrom": "2026-11-18",
+        "previousTo": "2026-11-18"
+      },
+      "expected": {
+        "periodStatus": "IN_PROGRESS",
+        "comparable": false,
+        "reason": "PERIOD_IN_PROGRESS"
+      }
+    },
+    {
+      "case_id": "complete_comparison",
+      "kind": "PERIOD",
+      "input": {
+        "asOf": "2026-11-19T10:30:00+08:00",
+        "dateFrom": "2026-11-18",
+        "dateTo": "2026-11-18",
+        "previousFrom": "2026-11-17",
+        "previousTo": "2026-11-17"
+      },
+      "expected": {
+        "periodStatus": "COMPLETE",
+        "comparable": true,
+        "reason": null
+      }
+    },
+    {
+      "case_id": "future_date",
+      "kind": "VALIDATION",
+      "input": {
+        "asOf": "2026-11-19T10:30:00+08:00",
+        "dateFrom": "2026-11-20",
+        "dateTo": "2026-11-20"
+      },
+      "expected": {
+        "code": "A0400",
+        "reason": "FUTURE_BUSINESS_DATE"
+      }
+    },
+    {
+      "case_id": "sample_19_boundary",
+      "kind": "SAMPLE",
+      "input": {
+        "denominator": 19,
+        "threshold": 20
+      },
+      "expected": {
+        "smallSample": true
+      }
+    },
+    {
+      "case_id": "sample_20_boundary",
+      "kind": "SAMPLE",
+      "input": {
+        "denominator": 20,
+        "threshold": 20
+      },
+      "expected": {
+        "smallSample": false
+      }
+    },
+    {
+      "case_id": "empty_sample",
+      "kind": "SAMPLE",
+      "input": {
+        "denominator": 0,
+        "threshold": 20
+      },
+      "expected": {
+        "smallSample": false
+      }
+    }
+  ]
+}
