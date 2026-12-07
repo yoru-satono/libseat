@@ -98,3 +98,11 @@ LIBSEAT_ONLINE_BENCHMARK=true LIBSEAT_ONLINE_BENCHMARK_MODES=analysis,mixed mvn 
 **性能目标尚未全部达到。** 七日比较 P95 超过 1 秒，且年度 P95 虽低于 3 秒，仍有分析请求被限流。本轮交付功能正确性、隔离和可复核基础性能证据，不宣称分析吞吐或上线 SLA 通过。第三阶段接入要明确展示 BUSY、避免重复提交；第七阶段继续验证限流策略、查询成本和真实 HTTP 负载，不通过延长超时或扩大连接池掩盖问题。
 
 产物位于忽略的 `backend/target/online-analytics-benchmark/`：`result.json` 为最终分析及混合结果，`before-optimization.json` 保留写入对照及优化前分析结果，`annual-explain.txt` 保存最终查询计划。后续只运行针对性功能测试，不覆盖这些性能产物。日常业务库、现有数据卷和公开分析入口未切换。
+
+## 第五阶段只读权限补充
+
+已有第四阶段业务库无新增结构迁移，更新后端前需重跑 `backend/sql/analytics/01_reader.sql`。补充列仅为 seats.seat_no、候补的通知/截止/提供时段、事件编号/前后状态/提供时段/通知截止/预约关联；身份字段、QR 与写权限不授予分析角色。角色仍为 NOLOGIN 权限组，部署登录身份沿用原授权。
+
+周月桶与原每日/全期/逐馆事实在同一聚合 SQL 和快照取得，签到人数按各桶重新 count(distinct user_id)，用户标识不进入公共结果。下钻共用内核的限流、5秒事务/语句超时和前后鉴权；每页计数与项目查询在同一 REPEATABLE READ 事务内。没有增加写锁、连接池大小或超时。
+
+第五阶段短测产物独立写入 `backend/target/phase5-benchmark/`，保留原正式基线；新增可选 `LIBSEAT_ONLINE_BENCHMARK_OUTPUT` 与 `LIBSEAT_ONLINE_BENCHMARK_GRAIN`（年度DAY/WEEK/MONTH，默认DAY）。实际短测与局限见[第五阶段测试记录](testing.md#2026年12月7日-在线分析第五阶段验收)。

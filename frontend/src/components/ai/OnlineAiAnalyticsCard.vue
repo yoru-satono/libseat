@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { points } from '@/utils/analyticsView'
 import { computed } from 'vue'
 import { appLocale, t } from '@/i18n'
 import { displayLabel } from '@/i18n/display'
@@ -17,7 +18,7 @@ const choices = computed(() => [
 ] as const)
 const metricIndex = { ROOT_RESERVATIONS: 0, CHECKIN_RATE: 1, NO_SHOW_RATE: 2, USAGE_MINUTES: 3, WAITLIST_CONVERSION_RATE: 4, CHECKED_IN_USERS: 5, USAGE_MINUTES_PER_CHECKED_IN_USER: 6, ROOT_CANCELLATION_RATE: 7 } as const
 const choice = computed(() => choices.value[metricIndex[props.data.metric]])
-const max = computed(() => Math.max(1, ...props.data.current.daily.map(p => p.metrics[choice.value.key] ?? 0)))
+const max = computed(() => Math.max(1, ...periods.value.flatMap(p=>points(p)).map(p => p.metrics[choice.value.key] ?? 0)))
 const fmt = (n: number | null | undefined, rate = false) => n == null ? '—' : (n * (rate ? 100 : 1)).toLocaleString(appLocale.value, { maximumFractionDigits: 2 })
 function fraction(period: OnlinePeriod, key: string) {
   const m = period.summary
@@ -41,19 +42,19 @@ function fraction(period: OnlinePeriod, key: string) {
     <p v-if="data.change?.reasonCode" class="text-xs text-surface-500">{{ displayLabel('reason', data.change.reasonCode) }}</p>
     <div v-if="data.groupBy === 'LIBRARY'" class="text-sm overflow-auto">
       <p class="text-xs text-surface-500 mb-2">{{ choice.label }} · {{ data.direction === 'ASC' ? t('ai.AiAnalyticsCard.text16') : t('ai.AiAnalyticsCard.text17') }} · {{ t('ai.AiAnalyticsCard.caption') }} {{ data.excludedLibraries }} {{ t('ai.AiAnalyticsCard.caption2') }}</p>
-      <table v-if="data.ranking.length" class="w-full min-w-[28rem] text-left"><thead class="text-xs text-surface-500"><tr><th>{{ t('ai.AiAnalyticsCard.th') }}</th><th>{{ t('ai.AiAnalyticsCard.th2') }}</th><th>{{ t('ai.AiAnalyticsCard.text9') }}</th><th v-if="data.previous">{{ t('ai.AiAnalyticsCard.text8') }}</th><th v-if="data.previous">{{ t('admin.online.change') }}</th></tr></thead><tbody><tr v-for="r in data.ranking" :key="r.libraryId" class="border-t border-surface-100"><td class="py-3">{{ r.rank }}</td><td class="pr-3">{{ r.libraryName }}<small v-if="r.smallSample" class="block text-amber-800">{{ t('admin.online.smallSample') }}</small></td><td>{{ fmt(r.value, choice.rate) }}{{ choice.rate ? '%' : '' }}<small v-if="r.numerator != null && r.denominator != null" class="block text-surface-500">{{ r.numerator }}/{{ r.denominator }}</small></td><td v-if="data.previous">{{ fmt(r.previousValue, choice.rate) }}{{ choice.rate && r.previousValue != null ? '%' : '' }}</td><td v-if="data.previous">{{ fmt(choice.rate ? r.change?.percentagePoints : r.change?.delta) }}{{ choice.rate && r.change?.percentagePoints != null ? t('admin.online.points') : '' }}</td></tr></tbody></table>
+      <table v-if="data.ranking.length" class="w-full min-w-[28rem] text-left"><thead class="text-xs text-surface-500"><tr><th>{{ t('ai.AiAnalyticsCard.th') }}</th><th>{{ t('ai.AiAnalyticsCard.th2') }}</th><th>{{ t('ai.AiAnalyticsCard.text9') }}</th><th v-if="data.previous">{{ t('ai.AiAnalyticsCard.text8') }}</th><th v-if="data.previous">{{ t('admin.online.change') }}</th></tr></thead><tbody><tr v-for="r in data.ranking" :key="r.libraryId" class="border-t border-surface-100"><td class="py-3">{{ r.rank }}</td><td class="pr-3">{{ r.libraryName }}<small v-if="r.smallSample" class="block text-amber-800">{{ t('admin.online.smallSample') }}</small></td><td>{{ fmt(r.value, choice.rate) }}{{ choice.rate ? '%' : '' }}<small v-if="r.numerator != null && r.denominator != null" class="block text-surface-500">{{ r.numerator }}/{{ r.denominator }}</small><small v-else-if="r.denominator != null" class="block text-surface-500">{{ t('admin.online.samples') }} {{ r.denominator }}</small></td><td v-if="data.previous">{{ fmt(r.previousValue, choice.rate) }}{{ choice.rate && r.previousValue != null ? '%' : '' }}</td><td v-if="data.previous">{{ fmt(choice.rate ? r.change?.percentagePoints : r.change?.delta) }}{{ choice.rate && r.change?.percentagePoints != null ? t('admin.online.points') : '' }}</td></tr></tbody></table>
       <p v-else-if="data.comparable" class="text-xs text-surface-500">{{ t('ai.AiAnalyticsCard.p10') }}</p>
     </div>
-    <figure v-if="data.current.daily.length" class="border-t border-surface-100 pt-3">
-      <figcaption class="text-xs text-surface-500">{{ t('ai.AiAnalyticsCard.figcaption') }} {{ choice.label }}</figcaption>
+    <figure v-for="(period,periodIndex) in periods" :key="periodIndex" class="border-t border-surface-100 pt-3">
+      <figcaption class="text-xs text-surface-500">{{ t(periodIndex ? 'ai.AiAnalyticsCard.text8' : 'ai.AiAnalyticsCard.text9') }} · {{ choice.label }}</figcaption>
       <svg viewBox="0 0 800 110" class="w-full h-28" role="img" :aria-label="choice.label + t('ai.AiAnalyticsCard.bind')">
         <line x1="8" y1="100" x2="792" y2="100" stroke="#cbd5e1"/>
-        <template v-for="(point,i) in data.current.daily" :key="point.businessDate">
-          <rect v-if="point.metrics[choice.key] != null" :x="8+i*784/data.current.daily.length" :y="100-point.metrics[choice.key]!/max*85" :width="Math.max(.5,784/data.current.daily.length-2)" :height="Math.max(1,point.metrics[choice.key]!/max*85)" fill="#176979"><title>{{ point.businessDate }} {{ fmt(point.metrics[choice.key], choice.rate) }}{{ choice.rate ? '%' : '' }}</title></rect>
-          <text v-else :x="8+i*784/data.current.daily.length" y="94" font-size="10">—</text>
+        <template v-for="(point,i) in points(period)" :key="point.dateFrom">
+          <rect v-if="point.metrics[choice.key] != null" :x="8+i*784/points(period).length" :y="100-point.metrics[choice.key]!/max*85" :width="Math.max(.5,784/points(period).length-2)" :height="Math.max(1,point.metrics[choice.key]!/max*85)" fill="#176979"><title>{{ point.dateFrom }} {{ fmt(point.metrics[choice.key], choice.rate) }}{{ choice.rate ? '%' : '' }}</title></rect>
+          <text v-else :x="8+i*784/points(period).length" y="94" font-size="10">—</text>
         </template>
       </svg>
-      <div class="flex justify-between text-xs text-surface-500"><span>{{ data.current.dateFrom }}</span><span>{{ data.current.dateTo }}</span></div>
+      <div class="flex justify-between text-xs text-surface-500"><span>{{ period.dateFrom }}</span><span>{{ period.dateTo }}</span></div>
     </figure>
     <p class="text-xs text-surface-500">{{ t('admin.online.distinctUsers') }}</p>
     <p class="text-xs text-surface-500">{{ t('admin.online.recorded') }}</p>

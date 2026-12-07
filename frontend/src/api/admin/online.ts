@@ -4,6 +4,7 @@ export interface AnalyticsMetadata { contractVersion: 'online-v1'; metricVersion
 export interface OnlineQuality { status: 'PASS' | 'WARN'; issues: { code: string; count: number }[] }
 export interface OnlinePeriod {
   dateFrom: string; dateTo: string; periodStatus: 'COMPLETE' | 'IN_PROGRESS'; dataStatus: 'EMPTY' | 'HAS_RECORDS'
+  granularity?: 'DAY' | 'WEEK' | 'MONTH'; buckets?: { dateFrom: string; dateTo: string; periodStatus: 'COMPLETE' | 'IN_PROGRESS'; dataStatus: 'EMPTY' | 'HAS_RECORDS'; metrics: Metrics }[]
   quality: OnlineQuality; summary: Metrics
   daily: { businessDate: string; periodStatus: 'COMPLETE' | 'IN_PROGRESS'; dataStatus: 'EMPTY' | 'HAS_RECORDS'; metrics: Metrics }[]
 }
@@ -41,4 +42,13 @@ export interface WaitlistProcess {
 }
 export function isWaitlistProcess(value: unknown): value is WaitlistProcess {
   return hasOnlineMetadata(value) && 'coverage' in value && 'notifiedConversion' in value
+}
+
+export interface AnalyticsRecords {
+  metadata: AnalyticsMetadata; filter: OnlineDashboard['filter']; dateFrom: string; dateTo: string; total: number; page: number; pageSize: number
+  items: { id: string; seatId: string; seatNo: string; libraryId: string; libraryName: string; floor: number; area: string; date: string; startTime: string; endTime: string; status: string; complete?: boolean; notified?: boolean; reason?: string | null; source?: string | null; createdAt?: string | null; terminalAt?: string | null; notifiedAt?: string | null; expiresAt?: string | null; offeredStartTime?: string | null; offeredEndTime?: string | null }[]
+}
+export interface AnalyticsEvents {
+  metadata: AnalyticsMetadata; waitlistId: string; complete: boolean; total: number; page: number; pageSize: number
+  items: { id: string; occurredAt: string; type: string; fromStatus: string | null; toStatus: string; reason: string | null; source: string | null; offeredStartTime: string | null; offeredEndTime: string | null; notificationDeadline: string | null; reservationId: string | null }[]
 }

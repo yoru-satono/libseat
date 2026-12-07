@@ -108,6 +108,7 @@ const router = createRouter({
       component: AdminLayout,
       meta: { requiresAdmin: true },
       children: [
+        { path: 'analytics/records', name: 'admin-analytics-records', component: () => import('@/pages/admin/AnalyticsRecordsPage.vue'), meta: { title: 'router.index.analytics' } },
         { path: 'ai/reports/:id?', name: 'admin-ai-reports', component: () => import('@/pages/admin/AiReportsPage.vue'), meta: { title: 'router.index.weeklyReports' } },
         { path: 'ai', name: 'admin-ai', component: () => import('@/pages/admin/AiAnalyticsPage.vue'), meta: { title: 'router.index.aiAnalytics' } },
         {

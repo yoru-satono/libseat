@@ -215,7 +215,7 @@ public class AiAnalyticsTools {
     }
     private static void compact(tools.jackson.databind.JsonNode node){
         if(node instanceof tools.jackson.databind.node.ObjectNode object){
-            object.remove(List.of("daily","partitions","publishedDates"));
+            object.remove(List.of("daily","buckets","partitions","publishedDates"));
             var missing=object.get("missingDates");if(missing!=null && missing.isArray() && missing.size()>31){object.put("missingDateCount",missing.size());var days=object.putArray("missingDates");for(int i=0;i<31;i++)days.add(missing.get(i));}
             object.propertyStream().forEach(e -> compact(e.getValue()));
         } else if(node.isArray())node.forEach(AiAnalyticsTools::compact);

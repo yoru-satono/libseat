@@ -185,7 +185,10 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 | GET | `/admin/analytics/filters` | ADMIN | 无查询参数 | `AnalyticsFilters` | online 查询当前业务馆和座位位置；offline 查询数仓维度/DWS；关闭或不可用 C0002 |
 | GET | `/admin/analytics/dashboard` | ADMIN | AnalyticsQuery | online: `OnlineDashboard`；offline: `AnalyticsDashboard` | 同一只读快照；范围/楼层/区域错误 A0400，日期/UUID 类型或缺参 A0402，无此馆 A0410，不可用 C0002 |
 | GET | `/admin/analytics/waitlist-process` | ADMIN | 日期、馆、楼层、区域同 AnalyticsQuery | WaitlistProcess | 仅 online；offline C0002 / ANALYTICS_ONLINE_ONLY；历史过程未知明确披露 |
-| GET | `/admin/analytics/comparison` | ADMIN | 日期和筛选同上，另有 previousFrom/previousTo、metric、groupBy、direction | online: `OnlineComparison`；offline: 既有 AI 比较结构 | 两期等长；省略前期时使用紧接当前区间之前的等长周期；同一快照计算 |
+| GET | `/admin/analytics/reservation-records` | ADMIN | 日期/馆/楼层/区域、cohort、page/pageSize | OnlineRecords | 仅 online；根预约分页，不含用户身份 |
+| GET | `/admin/analytics/waitlist-records` | ADMIN | 日期/位置、cohort、state、reason、conversionSource、page/pageSize | OnlineRecords | 仅 online；按过程群体筛选，历史不完整明确标注 |
+| GET | `/admin/analytics/waitlist-records/{id}/events` | ADMIN | 候补编号、page/pageSize | OnlineEvents | 仅 online；实际事件分页；不存在 A0410 |
+| GET | `/admin/analytics/comparison` | ADMIN | 日期和筛选同上，另有 previousFrom/previousTo、metric、groupBy、direction、granularity、compare、excludeSmallSamples | online: `OnlineComparison`；offline: 既有 AI 比较结构 | 两期等长；省略前期时使用紧接当前区间之前的等长周期；同一快照计算 |
 
 沿用 ADMIN 权限和 Result 包装；未登录 A0100、令牌过期 A0201、普通用户 A0301。后端默认关闭分析功能，返回 C0002“运营分析尚未启用”；连接或读取失败返回 C0002“分析服务暂时不可用，业务功能仍可使用”，不自动切换到另一来源。在线 C0002 另含稳定 reason：ANALYTICS_DISABLED / UNAVAILABLE / BUSY / TIMEOUT / DATA_INVALID / NUMERIC_OVERFLOW（均带 ANALYTICS_ 前缀），严重质量错误的 details 仅含原因码及数量。启用配置见[配置参考](configuration.md#分析连接与数据平台配置)。
 
@@ -810,17 +813,37 @@ total 为总条数，totalPages=ceil(total/pageSize)，零条时为 0；列表�
 | 类型 | 字段及语义 |
 | --- | --- |
 | Metadata | contractVersion=`online-v1`、metricVersion=`2.0`（周报投影仍为1.0）、source=`BUSINESS_DB`、timezone=`Asia/Shanghai`、asOf（统计截止）、queriedAt（查询完成） |
-| OnlinePeriod | dateFrom/dateTo、periodStatus=`COMPLETE/IN_PROGRESS`、dataStatus=`EMPTY/HAS_RECORDS`、quality=`{status:PASS/WARN,issues:[{code,count}]}`、summary（AnalyticsMetrics）、daily（businessDate、periodStatus、dataStatus、metrics） |
+| OnlinePeriod | dateFrom/dateTo、periodStatus=`COMPLETE/IN_PROGRESS`、dataStatus=`EMPTY/HAS_RECORDS`、quality=`{status:PASS/WARN,issues:[{code,count}]}`、summary（AnalyticsMetrics）、daily（businessDate、periodStatus、dataStatus、metrics）、granularity、buckets（dateFrom/dateTo、periodStatus、dataStatus、metrics） |
 | OnlineDashboard | metadata、filter（libraryId/libraryName/floor/area）、period、hours；includeHours=false 时 hours=[]，true 时每天24项整数秒 |
 | OnlineComparison | metadata、filter、current、previous、comparable、comparisonReason、changes、ranking、excludedLibraries、totalLibraries |
 
-COMPLETE 只表示自然日结束，不保证业务状态全部判定。无记录的成功查询为 EMPTY，完整零计数、零分母比例 null；服务错误不返回空结果。包含今天的比较 comparable=false、comparisonReason=PERIOD_IN_PROGRESS，changes 的八个指标值均为 null，ranking=[]；已结束的空周期仍可比较。未来日期非法。Changes 以八个指标枚举为键，值为 `{delta,percentagePoints,relativeChange,reasonCode}`，零分母/零基数分别为 ZERO_DENOMINATOR/ZERO_BASELINE；relativeChange 是小数比例。排名增加 smallSample，默认阈值20；只排除零分母，不排除小样本。
+COMPLETE 只表示自然日结束，不保证业务状态全部判定。无记录的成功查询为 EMPTY，完整零计数、零分母比例 null；服务错误不返回空结果。包含今天的比较 comparable=false、comparisonReason=PERIOD_IN_PROGRESS，changes 的八个指标值均为 null，ranking=[]；已结束的空周期仍可比较。未来日期非法。Changes 以八个指标枚举为键，值为 `{delta,percentagePoints,relativeChange,reasonCode}`，零分母/零基数分别为 ZERO_DENOMINATOR/ZERO_BASELINE；relativeChange 是小数比例。排名增加 smallSample，默认阈值20；默认只排除零分母；excludeSmallSamples=true 时同时排除小样本，随后排名并取前十。
 
 在线 AI queryMetrics/comparePeriods 另含 kind、metric、groupBy、direction、change 和 queriedAt，复用相同核心结果。统一截止时间由服务端生成，不接受客户端 asOf。完整边界见[在线契约](../drafts/online-analytics-contract.md)。
 
 在线 2.0 新增 `checkedInUserCount`、`usageMinutesPerCheckedInUser`、`rootCancellationNumerator`、`rootCancellationDenominator`、`rootCancellationRate`；相应枚举为 CHECKED_IN_USERS、USAGE_MINUTES_PER_CHECKED_IN_USER、ROOT_CANCELLATION_RATE。签到人数按各日/整期/单馆/全馆独立去重，不能相加；人均分钟=记录秒÷60÷人数，人数零为 null；取消率只计根预约，分母零为 null。人数与分钟差为数值，取消率差为百分点。
 
 WaitlistProcess 返回 kind=WAITLIST_PROCESS、metadata、filter、dateFrom/dateTo、periodStatus、coverage、terminalReasons、notifiedConversion、pendingNotifiedCount、creationToTermination、creationToConversion。coverage 披露 collectionStartedAt、completeCount、incompleteCount、status、reasonCodes；没有创建事件即不完整，历史未知不推断。通知后转化只统计完整、曾通知且已终结记录，重复通知计一次，sources 分别为 waitlistConfirm 和 reservationMatch；待判定独立披露。等待平均分钟和 sampleCount 配对，无样本平均值 null；覆盖不足不补历史零值。完整字段见[候补过程契约](../drafts/online-analytics-contract.md#候补过程接口20)。
+
+### 在线聚合与业务下钻（第五阶段）
+
+`dashboard` 和 `comparison` 可选 granularity=DAY/WEEK/MONTH，默认 DAY。桶按上海自然日、周一至周日、自然月分组，边缘裁剪到请求日期；所有桶与两期/所有馆共享该响应快照。桶内去重签到人数独立计算，比例与人均值从桶内基础量计算。原 daily/summary 保持不变；指标2.0、契约online-v1不变。
+
+`comparison` 可选 compare（默认true），false 时仅返回当前期和可选排名，previous=null、changes 值为空；excludeSmallSamples 默认false。离线仍沿用旧比较；新聚合、新排名选项和下钻仅 online 提供，offline 返回 C0002 / ANALYTICS_ONLINE_ONLY。
+
+`OnlineRecords` 为 `{metadata,filter,dateFrom,dateTo,total,page,pageSize,items}`。page 从1开始、最多1000000，pageSize 默认20、范围1–100。记录按目标日期倒序及记录编号升序，超出末页返回空 items 和真实 total。总数与记录在同一只读快照计算；新查询不复现旧看板快照，实际截止在 metadata。所有新入口读取前后校验管理员身份，沿用限流与超时，不提供身份字段或业务写入。
+
+| 查询 | 参数及群体 |
+| --- | --- |
+| 根预约 cohort | ALL（默认）、CHECKED（既有签到状态且有签到时间）、NO_SHOW、CANCELLED、ACTIVE、DETERMINED（CHECKED 或 NO_SHOW）；均要求 parent_id=null |
+| 候补 cohort | ALL（默认）、CONVERTED/EXPIRED/PENDING（现有状态）、COMPLETE/INCOMPLETE（有/无创建事件）、TERMINATED（完整且终结）、NOTIFIED_TERMINATED（完整、曾通知且终结）、NOTIFIED_CONVERTED（其中成功转换）、PENDING_NOTIFIED（完整、曾通知但未终结） |
+| 候补附加条件 | state 为原候补状态；reason 为 CANCELLED/WAIT_EXPIRED/OFFER_EXPIRED/INELIGIBLE/CONVERTED；conversionSource 为 WAITLIST_CONFIRM/RESERVATION_MATCH；均与 cohort 取交集，reason/source 仅匹配完整过程 |
+
+根记录 items 包含 id、seatId/seatNo、libraryId/libraryName、floor/area、date、startTime/endTime、status、checkinAt/completedAt。候补 items 在公共业务字段之外包含 complete、notified、reason/source、createdAt/terminalAt、notifiedAt/expiresAt、offeredStartTime/offeredEndTime；createdAt 来自创建事件，旧记录缺失时为 null，不推断历史。
+
+`OnlineEvents` 为 `{metadata,waitlistId,complete,total,page,pageSize,items}`，pageSize 默认100、最多100。按 occurredAt、事件编号升序分页，complete 检查全部截止前事件中的创建事件，不限于当前页。items 包含 id、occurredAt、fromStatus/toStatus、type、reason/source、offeredStartTime/offeredEndTime、notificationDeadline、reservationId。事件及候补记录时间戳为带偏移 ISO 文本；空值保持 null。不对外提供 userId、姓名、学工号、邮箱或二维码。
+
+CSV 为前端已查询事实导出，没有新增服务器导出接口；支持汇总与当前指标趋势，最多5000条数据行/5 MiB，包含 Metadata、实际筛选和覆盖，空值不补零。
 
 ### AnalyticsDashboard（offline）
 

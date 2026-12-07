@@ -81,6 +81,7 @@ class OnlineAdaptersHttpTest {
         var saved=ready.path("document").path("evidence");
         assertThat(saved.path("metadata").path("metricVersion").asString()).isEqualTo("1.0");
         assertThat(saved.path("current").path("summary").has("checkedInUserCount")).isFalse();
+        assertThat(saved.path("current").has("buckets")).isFalse();
         assertThat(saved.path("changes")).hasSize(5);
         assertThat(ready.path("document").path("metrics")).hasSize(5);
         for(String key:List.of("rootReservationCount","checkinRate","noShowRate","usageMinutes","waitlistConversionRate"))
@@ -171,6 +172,18 @@ class OnlineAdaptersHttpTest {
         String conversation=data("POST","/admin/ai/conversations",null,token).path("data").path("id").asString();
         String stream=send("POST","/admin/ai/conversations/"+conversation+"/messages",Map.of("message","process"),token,"en-US").body();
         assertThat(stream).contains("event:done","Waitlist process","100%","Regular booking match","12").doesNotContain("untrusted 999");
+    }
+
+    @Test void explorationRoutesArePaginatedAuthorizedAndKeepWeeklyProjectionFrozen()throws Exception {
+        var list=data("GET","/admin/analytics/reservation-records?dateFrom=2026-11-19&dateTo=2026-11-19&cohort=CHECKED",null,token).path("data");
+        assertThat(list.path("total").asInt()).isEqualTo(1);assertThat(list.path("items")).hasSize(1);
+        assertThat(list.toString()).doesNotContain("userId","email","userNo");
+        var buckets=data("GET","/admin/analytics/dashboard?dateFrom=2026-11-19&dateTo=2026-11-19&granularity=MONTH",null,token).path("data").path("period");
+        assertThat(buckets.path("granularity").asString()).isEqualTo("MONTH");assertThat(buckets.path("buckets")).hasSize(1);
+        var rank=data("GET","/admin/analytics/comparison?dateFrom=2026-11-19&dateTo=2026-11-19&compare=false&groupBy=LIBRARY&metric=CHECKIN_RATE&excludeSmallSamples=true",null,token).path("data");
+        assertThat(rank.path("previous").isNull()).isTrue();assertThat(rank.path("ranking")).isEmpty();assertThat(rank.path("excludedLibraries").asInt()).isEqualTo(1);
+        assertThat(data("GET","/admin/analytics/reservation-records?dateFrom=2026-11-19&dateTo=2026-11-19&pageSize=101",null,token).path("code").asString()).isEqualTo("A0400");
+        assertThat(data("GET","/admin/analytics/waitlist-records?dateFrom=2026-11-19&dateTo=2026-11-19",null,jwt.generateAccessToken(user(UserRole.STUDENT))).path("code").asString()).isEqualTo("A0301");
     }
 
 }

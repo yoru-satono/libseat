@@ -201,3 +201,11 @@ coverage 原因码包括 BEFORE_COLLECTION、INCOMPLETE_PROCESS、NO_COMPLETE_SA
 通知后转化率分母为完整、曾通知且已终结的候补，分子为其中成功转换者。多次通知只计一次。来源 WAITLIST_CONFIRM（候补确认）及 RESERVATION_MATCH（普通预约匹配）均计入并分别披露；sources 针对该通知后转换群体，未经通知的转换可进入终结分布和转换等待时长。终结原因 CANCELLED、WAIT_EXPIRED、OFFER_EXPIRED、INELIGIBLE、CONVERTED。等待时长从创建事件至终结事件，秒数÷60 后平均至八位小数。进行中周期照常披露状态，不把未终结样本算作失败。
 
 事件保存前后状态、时间、类型、适用的通知时段与截止、预约及来源。创建/实际通知/终结与业务事务同提交，临时撤回通知无事件，失败整体回滚。部分唯一索引保证最多一条终结；随候补生命周期删除。不新增客户端来源参数或锁，保留状态枚举。
+
+## 第五阶段兼容扩展
+
+指标2.0、online-v1及原 daily/summary 不变，新增 granularity=DAY/WEEK/MONTH 与 buckets；桶使用上海日/周/月边界，边缘裁剪，人数独立 SQL 去重，比例从累计分子分母计算。comparison 新增 compare（默认true）和 excludeSmallSamples（默认false）；排除样本先于排序及前十截取，计入 excludedLibraries。counts 排名没有比例样本分母，人均分钟以去重签到人数披露样本。
+
+管理员只读下钻采用专用 reservation-records、waitlist-records 及候补 events 接口，仅在线。列表不含身份信息；总数与当前页共享本次快照，不保证与先前看板相等。根预约筛选不含续约子段；候补过程群体与第四阶段定义一致，重复通知计一次。历史无创建事件保持不完整，原因/来源群体不推断旧记录。分页、完整字段和枚举见[接口参考](../reference/api.md#在线聚合与业务下钻第五阶段)。
+
+页面 URL 保存已提交筛选和比较条件；旧请求不得覆盖新查询，权限失效清除结果，BUSY 手动重试。小时按需、七天分页，比较两期按各自真实日期展示。CSV 使用已查询事实，提供实际来源与截止、分子分母及覆盖，不导出明细，最多5000条数据行/5 MiB。原报告投影剔除 granularity/buckets，模型上下文不携带 buckets；第六阶段再增加报告与模型趋势能力。

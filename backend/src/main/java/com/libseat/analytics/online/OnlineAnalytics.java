@@ -11,11 +11,17 @@ import java.util.*;
 public final class OnlineAnalytics {
     private OnlineAnalytics() {}
     public enum Metric { ROOT_RESERVATIONS, CHECKIN_RATE, NO_SHOW_RATE, USAGE_MINUTES, WAITLIST_CONVERSION_RATE, CHECKED_IN_USERS, USAGE_MINUTES_PER_CHECKED_IN_USER, ROOT_CANCELLATION_RATE }
+    public enum Granularity { DAY, WEEK, MONTH }
+    public enum ReservationCohort { ALL, CHECKED, NO_SHOW, CANCELLED, ACTIVE, DETERMINED }
+    public enum WaitlistCohort { ALL, COMPLETE, INCOMPLETE, TERMINATED, NOTIFIED_TERMINATED, NOTIFIED_CONVERTED, PENDING_NOTIFIED, CONVERTED, EXPIRED, PENDING }
     public enum Group { TOTAL, LIBRARY }
     public enum Direction { ASC, DESC }
     public enum PeriodStatus { COMPLETE, IN_PROGRESS }
     public enum DataStatus { EMPTY, HAS_RECORDS }
-    public record Query(LocalDate dateFrom, LocalDate dateTo, UUID libraryId, Integer floor, String area) {}
+    public record Query(LocalDate dateFrom, LocalDate dateTo, UUID libraryId, Integer floor, String area, Granularity granularity) {
+        public Query(LocalDate from,LocalDate to,UUID library,Integer floor,String area) { this(from,to,library,floor,area,Granularity.DAY); }
+        public Query { if(granularity==null)granularity=Granularity.DAY; }
+    }
     public record Filter(UUID libraryId, String libraryName, Integer floor, String area) {}
     public record Metadata(String contractVersion, String metricVersion, String source, String timezone, Instant asOf, Instant queriedAt) {}
     public record Issue(String code, long count) {}
@@ -68,8 +74,11 @@ public final class OnlineAnalytics {
         ProcessCoverage coverage,List<ReasonCount> terminalReasons,NotifiedConversion notifiedConversion,long pendingNotifiedCount,
         WaitingDuration creationToTermination,WaitingDuration creationToConversion) {}
     public record Day(LocalDate businessDate, PeriodStatus periodStatus, DataStatus dataStatus, Metrics metrics) {}
+    public record Bucket(LocalDate dateFrom,LocalDate dateTo,PeriodStatus periodStatus,DataStatus dataStatus,Metrics metrics) {}
     public record Period(LocalDate dateFrom, LocalDate dateTo, PeriodStatus periodStatus, DataStatus dataStatus,
-                         Quality quality, Metrics summary, List<Day> daily) { public Period { daily=List.copyOf(daily); } }
+                         Quality quality, Metrics summary, List<Day> daily, Granularity granularity,List<Bucket> buckets) { public Period { daily=List.copyOf(daily); buckets=List.copyOf(buckets); } }
+    public record Records(Metadata metadata,Filter filter,LocalDate dateFrom,LocalDate dateTo,long total,int page,int pageSize,List<Map<String,Object>> items) {}
+    public record Events(Metadata metadata,UUID waitlistId,boolean complete,long total,int page,int pageSize,List<Map<String,Object>> items) {}
     public record Hour(LocalDate businessDate, int hour, long usageSeconds) {}
     public record Dashboard(Metadata metadata, Filter filter, Period period, List<Hour> hours) { public Dashboard { hours=List.copyOf(hours); } }
     public record Change(BigDecimal delta, BigDecimal percentagePoints, BigDecimal relativeChange, String reasonCode) {}

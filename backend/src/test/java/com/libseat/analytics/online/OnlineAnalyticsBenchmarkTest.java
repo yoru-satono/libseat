@@ -58,12 +58,13 @@ class OnlineAnalyticsBenchmarkTest {
         results.put("environment",Map.of("java",System.getProperty("java.version"),"os",System.getProperty("os.name"),"processors",Runtime.getRuntime().availableProcessors(),"maxHeap",Runtime.getRuntime().maxMemory(),"postgres",f.writer.queryForObject("select version()",String.class),"cutoff",CUTOFF.toString()));
         results.put("distribution",f.writer.queryForMap("select count(*) segments,count(*) filter(where parent_id is null) roots,count(distinct user_id) users,count(distinct seat_id) seats,min(date)::text first_date,max(date)::text last_date from reservations"));
         var counts=new LinkedHashMap<String,Object>(); for(String name:List.of("waitlists","libraries")) counts.put(name,f.writer.queryForObject("select count(*) from "+name,Long.class));results.put("otherCounts",counts);
+        results.put("annualGrain",System.getenv().getOrDefault("LIBSEAT_ONLINE_BENCHMARK_GRAIN","DAY"));
         results.put("readerSettings",new org.springframework.jdbc.core.JdbcTemplate(f.reader).queryForList("select name,setting,unit from pg_settings where name in('work_mem','statement_timeout','jit','plan_cache_mode') order by name"));
         results.put("dbSettings",f.writer.queryForList("select name,setting,unit from pg_settings where name in('shared_buffers','work_mem','max_connections','jit') order by name"));
         int warmup=Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_WARMUP_SECONDS","60"));
         int seconds=Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_SAMPLE_SECONDS","300"));
         results.put("warmupSeconds",warmup);results.put("sampleSeconds",seconds);results.put("cache","no application cache; warmed PostgreSQL buffers");
-        Path out=Path.of("target/online-analytics-benchmark");Files.createDirectories(out);var json=new ObjectMapper();
+        Path out=Path.of(System.getenv().getOrDefault("LIBSEAT_ONLINE_BENCHMARK_OUTPUT","target/online-analytics-benchmark"));Files.createDirectories(out);var json=new ObjectMapper();
         var modes=List.of(System.getenv().getOrDefault("LIBSEAT_ONLINE_BENCHMARK_MODES","writes,analysis,mixed").split(","));
         if(modes.isEmpty() || !List.of("writes","analysis","mixed").containsAll(modes))throw new IllegalArgumentException("Invalid benchmark modes");
         results.put("modes",modes);results.put("startedAt",Instant.now().toString());
@@ -74,7 +75,7 @@ class OnlineAnalyticsBenchmarkTest {
             System.out.println("ONLINE_BENCHMARK phase="+mode+" complete");
         }
         // Representative aggregate plan, using the exact SQL and bindings used by the service.
-        var params=new HashMap<String,Object>();params.put("from",LocalDate.of(2025,12,7));params.put("to",LocalDate.of(2026,12,6));params.put("previousFrom",null);params.put("previousTo",null);params.put("library",null);params.put("floor",null);params.put("area",null);params.put("hours",false);params.put("asOf",CUTOFF.atOffset(ZoneOffset.UTC));
+        var params=new HashMap<String,Object>();params.put("from",LocalDate.of(2025,12,7));params.put("to",LocalDate.of(2026,12,6));params.put("previousFrom",null);params.put("previousTo",null);params.put("library",null);params.put("floor",null);params.put("area",null);params.put("grain",System.getenv().getOrDefault("LIBSEAT_ONLINE_BENCHMARK_GRAIN","DAY").toLowerCase(Locale.ROOT));params.put("hours",false);params.put("asOf",CUTOFF.atOffset(ZoneOffset.UTC));
         String sql=new org.springframework.core.io.ClassPathResource("analytics/online.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         var plan=new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(f.reader).queryForList("explain (analyze,buffers,format text) "+sql,params,String.class);
         Files.write(out.resolve("annual-explain.txt"),plan);
@@ -105,7 +106,7 @@ class OnlineAnalyticsBenchmarkTest {
             if(!mode.equals("writes")) for(int i=0;i<5;i++) jobs.add(pool.submit(()->{
                 int iteration=0;
                 while(System.nanoTime()<end){boolean annual=(iteration++%2)==1;String key=annual?"annual":"sevenDayComparison";long start=System.nanoTime();Throwable failure=null;
-                    try {var q=new Query(annual?LocalDate.of(2025,12,7):LocalDate.of(2026,11,30),LocalDate.of(2026,12,6),null,null,null);
+                    try {var q=new Query(annual?LocalDate.of(2025,12,7):LocalDate.of(2026,11,30),LocalDate.of(2026,12,6),null,null,null,annual?Granularity.valueOf(System.getenv().getOrDefault("LIBSEAT_ONLINE_BENCHMARK_GRAIN","DAY")):Granularity.DAY);
                         if(annual)service.dashboard(f.owner,q,false);else service.compare(f.owner,q,null,null,null,Group.LIBRARY,null);
                     }catch(Throwable e){failure=e;}
                     if(measured)samples.computeIfAbsent(key,k->new Samples()).record((System.nanoTime()-start)/1e6,failure);

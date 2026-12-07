@@ -81,10 +81,11 @@ seats_filtered as (
  select :from::date from_day,:to::date to_day
  union select :previousFrom::date,:previousTo::date where :previousFrom::date is not null
 ), user_counts as (
- select p.from_day,p.to_day,s.library_id,s.date,count(distinct s.user_id)::bigint users
+ select p.from_day,p.to_day,s.library_id,s.date,b.bucket_date,grouping(b.bucket_date) bucket_group,count(distinct s.user_id)::bigint users
  from period_ranges p join sessions s on s.date between p.from_day and p.to_day
+ cross join lateral (select date_trunc(:grain::text,s.date::timestamp)::date bucket_date) b
  where s.status in ('CHECKED_IN','IN_USE','COMPLETED') and s.checkin_at is not null
- group by p.from_day,p.to_day, grouping sets ((s.library_id,s.date),(s.library_id),(s.date),())
+ group by p.from_day,p.to_day, grouping sets ((s.library_id,s.date),(s.library_id),(s.date),(),(b.bucket_date),(s.library_id,b.bucket_date))
 ), contributions as (
  select library_id,date,count(*)::bigint roots,
  count(*) filter(where status in('CHECKED_IN','IN_USE','COMPLETED') and checkin_at is not null)::bigint checked,

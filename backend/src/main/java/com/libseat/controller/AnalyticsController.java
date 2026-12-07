@@ -23,8 +23,8 @@ public class AnalyticsController {
             @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate dateFrom,
             @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate dateTo,
             @RequestParam(required=false) UUID libraryId,@RequestParam(required=false) Integer floor,
-            @RequestParam(required=false) String area,@RequestParam(defaultValue="false") boolean includeHours) {
-        return Result.success(facade.dashboard(user.getId(),new OnlineAnalytics.Query(dateFrom,dateTo,libraryId,floor,area),includeHours));
+            @RequestParam(required=false) String area,@RequestParam(defaultValue="false") boolean includeHours,@RequestParam(defaultValue="DAY") OnlineAnalytics.Granularity granularity) {
+        return Result.success(facade.dashboard(user.getId(),new OnlineAnalytics.Query(dateFrom,dateTo,libraryId,floor,area,granularity),includeHours));
     }
     @GetMapping("/waitlist-process")
     public Result<?> waitlistProcess(@AuthenticationPrincipal User user,
@@ -38,7 +38,27 @@ public class AnalyticsController {
         @RequestParam(required=false) Integer floor,@RequestParam(required=false) String area,
         @RequestParam(required=false) LocalDate previousFrom,@RequestParam(required=false) LocalDate previousTo,
         @RequestParam(required=false) OnlineAnalytics.Metric metric,@RequestParam(required=false) OnlineAnalytics.Group groupBy,
-        @RequestParam(required=false) OnlineAnalytics.Direction direction) {
-        return Result.success(facade.comparison(user.getId(),new OnlineAnalytics.Query(dateFrom,dateTo,libraryId,floor,area),previousFrom,previousTo,metric,groupBy,direction));
+        @RequestParam(required=false) OnlineAnalytics.Direction direction,@RequestParam(defaultValue="DAY") OnlineAnalytics.Granularity granularity,
+        @RequestParam(defaultValue="true") boolean compare,@RequestParam(defaultValue="false") boolean excludeSmallSamples) {
+        return Result.success(facade.viewComparison(user.getId(),new OnlineAnalytics.Query(dateFrom,dateTo,libraryId,floor,area,granularity),previousFrom,previousTo,metric,groupBy,direction,compare,excludeSmallSamples));
     }
+    @GetMapping("/reservation-records")
+    public Result<?> reservationRecords(@AuthenticationPrincipal User user,@RequestParam LocalDate dateFrom,@RequestParam LocalDate dateTo,
+        @RequestParam(required=false) UUID libraryId,@RequestParam(required=false) Integer floor,@RequestParam(required=false) String area,
+        @RequestParam(defaultValue="ALL") OnlineAnalytics.ReservationCohort cohort,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int pageSize) {
+        return Result.success(facade.reservationRecords(user.getId(),new OnlineAnalytics.Query(dateFrom,dateTo,libraryId,floor,area),cohort,page,pageSize));
+    }
+    @GetMapping("/waitlist-records")
+    public Result<?> waitlistRecords(@AuthenticationPrincipal User user,@RequestParam LocalDate dateFrom,@RequestParam LocalDate dateTo,
+        @RequestParam(required=false) UUID libraryId,@RequestParam(required=false) Integer floor,@RequestParam(required=false) String area,
+        @RequestParam(defaultValue="ALL") OnlineAnalytics.WaitlistCohort cohort,@RequestParam(required=false) String state,
+        @RequestParam(required=false) String reason,@RequestParam(required=false) String conversionSource,
+        @RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="20") int pageSize) {
+        return Result.success(facade.waitlistRecords(user.getId(),new OnlineAnalytics.Query(dateFrom,dateTo,libraryId,floor,area),cohort,state,reason,conversionSource,page,pageSize));
+    }
+    @GetMapping("/waitlist-records/{id}/events")
+    public Result<?> waitlistEvents(@AuthenticationPrincipal User user,@PathVariable UUID id,@RequestParam(defaultValue="1") int page,@RequestParam(defaultValue="100") int pageSize) {
+        return Result.success(facade.waitlistEvents(user.getId(),id,page,pageSize));
+    }
+
 }

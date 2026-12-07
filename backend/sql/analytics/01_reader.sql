@@ -16,3 +16,8 @@ GRANT SELECT (waitlist_id,user_id,seat_id,date,start_time,end_time,status)
 GRANT SELECT ON waitlist_collection_config TO libseat_analytics_reader;
 GRANT SELECT (waitlist_id,occurred_at,event_type,terminal_reason,conversion_source)
  ON waitlist_events TO libseat_analytics_reader;
+-- Phase five: business-only drill-down columns; no personal identity grants.
+GRANT SELECT (seat_no) ON seats TO libseat_analytics_reader;
+GRANT SELECT (notified_at,expires_at,offered_start_time,offered_end_time) ON waitlists TO libseat_analytics_reader;
+GRANT SELECT (event_id,from_status,to_status,offered_start_time,offered_end_time,notification_deadline,reservation_id)
+ ON waitlist_events TO libseat_analytics_reader;

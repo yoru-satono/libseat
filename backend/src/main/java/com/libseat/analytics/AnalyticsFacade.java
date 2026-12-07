@@ -37,10 +37,20 @@ public class AnalyticsFacade {
     }
     private static BusinessException failure(String reason){return new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.message("error.C0002"),reason,Map.of());}
     public Object filters(UUID owner){access.requireAdmin(owner);return onlineMode?kernel().filters(owner):legacy.filters();}
-    public Object dashboard(UUID owner,Query q,boolean hours){access.requireAdmin(owner);return onlineMode?kernel().dashboard(owner,q,hours):legacy.dashboard(q.dateFrom(),q.dateTo(),q.libraryId(),q.floor(),q.area());}
+    public Object dashboard(UUID owner,Query q,boolean hours){access.requireAdmin(owner);if(!onlineMode && q.granularity()!=Granularity.DAY)onlineOnly(owner);return onlineMode?kernel().dashboard(owner,q,hours):legacy.dashboard(q.dateFrom(),q.dateTo(),q.libraryId(),q.floor(),q.area());}
     public Map<String,Object> waitlistProcess(UUID owner,Query q) {
         access.requireAdmin(owner); if(!onlineMode)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("online.only"),"ANALYTICS_ONLINE_ONLY",Map.of());
         var out=asMap(kernel().waitlistProcess(owner,q));out.put("kind","WAITLIST_PROCESS");return out;
+    }
+    private OnlineAnalyticsService onlineOnly(UUID owner) {
+        access.requireAdmin(owner);if(!onlineMode)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("online.only"),"ANALYTICS_ONLINE_ONLY",Map.of());return kernel();
+    }
+    public Records reservationRecords(UUID owner,Query q,ReservationCohort cohort,int page,int size){return onlineOnly(owner).reservationRecords(owner,q,cohort,page,size);}
+    public Records waitlistRecords(UUID owner,Query q,WaitlistCohort cohort,String state,String reason,String source,int page,int size){return onlineOnly(owner).waitlistRecords(owner,q,cohort,state,reason,source,page,size);}
+    public Events waitlistEvents(UUID owner,UUID id,int page,int size){return onlineOnly(owner).waitlistEvents(owner,id,page,size);}
+    public Object viewComparison(UUID owner,Query q,LocalDate from,LocalDate to,Metric metric,Group group,Direction direction,boolean compare,boolean exclude) {
+        if(!onlineMode){if(!compare || exclude || q.granularity()!=Granularity.DAY)onlineOnly(owner);return comparison(owner,q,from,to,metric,group,direction);}
+        var service=onlineOnly(owner);return compare?service.compare(owner,q,from,to,metric,group,direction,exclude):service.query(owner,q,metric,group,direction,exclude);
     }
     public Object comparison(UUID owner,Query q,LocalDate from,LocalDate to,Metric metric,Group group,Direction direction){
         access.requireAdmin(owner);
@@ -83,6 +93,7 @@ public class AnalyticsFacade {
         ((Map<String,Object>)evidence.get("changes")).keySet().retainAll(AiAnalyticsTools.WEEKLY_METRICS.stream().map(Enum::name).toList());
         for(String key:List.of("current","previous")) {
             var period=(Map<String,Object>)evidence.get(key);
+            period.remove("granularity");period.remove("buckets");
             ((Map<String,Object>)period.get("summary")).keySet().retainAll(WEEKLY_FIELDS);
             for(var item:(List<Map<String,Object>>)period.get("daily"))
                 ((Map<String,Object>)item.get("metrics")).keySet().retainAll(WEEKLY_FIELDS);

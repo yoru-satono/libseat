@@ -539,3 +539,49 @@ HTTP 测试核对候补接口和 AI 工具的非空聚合一致，SSE 数字由�
 浏览器使用固定 API 事实，覆盖中英文×390/1440px、八项卡片、过程覆盖不足与两种来源、小时按需、BUSY 手动重试、新旧报告及横向溢出；截图在忽略的 frontend/test-results/online-analytics/ 并已检查移动端。权限变化、1.0 响应不请求新接口、新字段缺失不补零由单元测试覆盖。临时浏览器配置沿用第三阶段路径及本机 Chromium，不修改依赖；测试 preview 完成后停止。
 
 升级依次执行候补过程追加迁移、只读授权、应用更新、知识同步及管理员验收，详见[在线接入指南](online-analytics.md)。本阶段没有重做长时间性能验收，不宣称解决既有密集并发限流或七日 P95 差距；没有扩池、延长超时、增加利用率/下钻或新版周报。
+
+## 2026年12月7日 在线分析第五阶段验收
+
+基线为第四阶段 `5757ebd`。所有数据库验证使用显式命名的隔离 PostgreSQL 17/pgvector Testcontainers，不修改日常库、运行模式或知识索引，不调用真实聊天模型。原池大小、限额、5秒事务及语句超时不变。
+
+后端全量72个套件共570项，560通过、10项按默认配置跳过、0失败/错误；最终针对性 OnlineExplorationIntegrationTest、OnlineAdaptersHttpTest、AiAnalyticsToolsTest 共15项通过。结果保存在忽略的 backend/target/surefire-reports/，暂停后报告仍在，核对后未重复执行未改动的后端。全量命令沿用临时 Maven Central settings 以匹配本机缓存，不修改用户配置。
+
+```sh
+# 仓库根目录，暂停前已完成
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dtest=OnlineExplorationIntegrationTest,OnlineAdaptersHttpTest,AiAnalyticsToolsTest -Dspring.profiles.active=prod
+# 仓库根目录，恢复后重新完成
+uv run --frozen --project test pytest test/tests/test_analytics_contract.py -q
+git diff --check
+# frontend/，恢复后重新完成
+pnpm run build
+NODE_OPTIONS=--no-experimental-webstorage pnpm exec vitest run --no-file-parallelism
+# preview 在独立终端运行，验证后停止
+pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 PLAYWRIGHT_JSON_OUTPUT_FILE=/tmp/libseat-phase5-resume-browser-report.json pnpm exec playwright test e2e/online-analytics.spec.ts e2e/analytics-exploration.spec.ts --config=/tmp/libseat-phase5-playwright.config.mjs --workers=1 --retries=0 --reporter=line,json
+```
+
+前端22个文件180项通过，构建及类型检查通过；独立固定契约67项通过。浏览器8项通过、0重试、0跳过，覆盖中英文×390/1440px的两组场景：原看板/AI/新旧报告，以及比较排名、刷新恢复、根取消与历史不完整候补下钻、返回条件、事件分页、实际CSV下载和长范围。最后实际筛选文字补全后再次构建并执行两个相关页面测试文件，共19项通过；重叠测试数不累加。
+
+真实 PostgreSQL 样例验证周一/月边界、部分桶与人数去重：同一用户四日各60分钟，整期1人、人均240分钟，首周120分钟、11月180分钟；不能把每日人数相加。根预约分类与总数只计根、续约子段排除；列表分页稳定，无用户身份字段，分析角色不能读学工号。候补重复通知在群体列表只计一次，完整/不完整、通知后转换分子分母、两种来源、待判定、原因和时间线分页与既有聚合对应。HTTP 覆盖新路由、权限、pageSize上限和新粒度，报告仍保存五项投影且没有 buckets；模型上下文不携带新桶明细。
+
+单元测试覆盖日期快捷范围、自动粒度边界、URL查询与前进后退、无重复请求、非法导航取消旧请求、原1.0响应日趋势兼容、实际筛选不被未提交编辑替换、相同条件再次刷新、取消时间线后恢复按钮、权限拒绝清除正文，以及CSV空值、转义、公式注入防护和行数/字节上限。BUSY手动重试、小时按需、旧在线响应、离线入口和新旧报告的既有回归继续通过。移动端截图人工查看，下钻表格在自己的容器内水平滚动，不产生整页溢出。
+
+浏览器渲染测量使用固定API事实：从记录响应标记至主要结果可见（含测试断言调度），七日四个样本分别74/91/63/82ms，年度四个样本81/79/87/84ms。年度使用已聚合桶，样例量很小；这些结果只说明此次页面检查，不构成生产P95证据。JSON报告包含 render-times.json 附件，截图位于忽略的 frontend/test-results/online-analytics/；临时配置使用本机 Chromium，不改项目依赖或提交本机浏览器路径。
+
+### 隔离规模短测与限制
+
+```sh
+LIBSEAT_ONLINE_BENCHMARK=true LIBSEAT_ONLINE_BENCHMARK_MODES=analysis LIBSEAT_ONLINE_WARMUP_SECONDS=3 LIBSEAT_ONLINE_SAMPLE_SECONDS=15 LIBSEAT_ONLINE_BENCHMARK_GRAIN=MONTH LIBSEAT_ONLINE_BENCHMARK_OUTPUT=target/phase5-benchmark mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dtest=OnlineAnalyticsBenchmarkTest -Dspring.profiles.active=prod
+```
+
+实际环境为 Java25.0.5.1、PostgreSQL17.12、32个可见处理器、最大堆约3.86GiB；100000预约段（80000根）、1000用户/1000座位/10馆、10000候补，业务日期2025-12-07至2026-12-06。五个分析客户端交替七日比较和年度月聚合，仅分析组，3秒预热、15秒采样。
+
+| 操作 | 尝试 | 失败 | P50 ms | P95 ms |
+| --- | --- | --- | --- | --- |
+| 七日比较 | 40 | 0 | 627.97 | 892.04 |
+| 年度月聚合 | 40 | 8（ANALYTICS_BUSY） | 1001.21 | 1726.98 |
+
+时延包含失败请求；峰值活跃连接2、等待者3、平均连接获取472.98ms。产物在忽略的 backend/target/phase5-benchmark/result.json 和 annual-explain.txt，保留原第二阶段正式基线。此次没有重复长时写入/混合负载；采样时长、年度粒度及实现均与历史正式负载不同，不能据此宣称性能改善或SLA通过。短测P95低于原七日1秒/年度3秒目标，但年度仍有BUSY；完整吞吐、HTTP和混合负载验收保留到第七阶段。
+
+升级只需在已有第四阶段结构上重跑分析只读授权，再更新应用；新库仍按完整初始化和授权执行。步骤见[在线接入指南](online-analytics.md#第五阶段看板探索与下钻)。没有新增业务表、业务写动作、用户身份暴露、远端推送或日常环境切换。
