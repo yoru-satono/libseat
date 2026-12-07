@@ -15,6 +15,7 @@
 | 启用和维护规则知识库 | [AI2 使用说明](guides/ai-knowledge.md) |
 | 在 AI 助手中确认预约和取消、升级已有业务库 | [AI3 使用说明](guides/ai-actions.md) |
 | 启用在线看板、AI 和周报 | [在线接入与升级](guides/online-analytics.md) |
+| 验证在线性能、确定离线退役门槛 | [整体验收指南](guides/online-analytics-acceptance.md) |
 | 管理员指标问答、周期比较、各馆排名 | [AI4 使用说明](guides/ai-analytics.md) |
 | 切换语言、维护文案与升级双语部署 | [语言资源指南](guides/i18n.md) |
 | 修改代码、联调接口 | [开发指南](guides/development.md)、[接口契约](reference/api.md) |

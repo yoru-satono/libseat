@@ -22,7 +22,7 @@ seats_filtered as (
   where (r.reservation_id=current.parent_id or r.parent_id=current.reservation_id)
   and not exists(select 1 from seed s where s.reservation_id=r.reservation_id)) related
 ), connected(id) as (
- select reservation_id from seed union select id from external
+ select reservation_id from seed union all select id from external
 ), src as materialized (
  select r.reservation_id,r.parent_id,r.user_id,r.seat_id,r.date,r.start_time,r.end_time,r.status,
  r.checkin_at,r.completed_at,s.library_id,s.floor,s.area,u.user_id is not null valid_user,l.library_id is not null valid_library
@@ -30,12 +30,17 @@ seats_filtered as (
  left join seats s on s.seat_id=r.seat_id left join users u on u.user_id=r.user_id
  left join libraries l on l.library_id=s.library_id
 ), walk(origin,node,parent_id,path,cycle) as (
- select reservation_id,reservation_id,parent_id,array[reservation_id],false from src where parent_id is not null
+ select c.reservation_id,c.reservation_id,c.parent_id,array[c.reservation_id],false
+ from src c left join src p on p.reservation_id=c.parent_id
+ where c.parent_id is not null and (p.reservation_id is null or p.parent_id is not null)
  union all
  select w.origin,p.reservation_id,p.parent_id,w.path||p.reservation_id,p.reservation_id=any(w.path)
  from walk w join src p on p.reservation_id=w.parent_id where not w.cycle
 ), chains as (
  select reservation_id,reservation_id root_id,false cycle from src where parent_id is null
+ union all
+ -- Direct children already identify their root; recursive paths are only needed for deeper/invalid chains.
+ select c.reservation_id,p.reservation_id root_id,false cycle from src c join src p on p.reservation_id=c.parent_id where p.parent_id is null
  union all
  select origin reservation_id,(max(node::text) filter(where parent_id is null))::uuid root_id,
  bool_or(cycle) cycle from walk group by origin
@@ -66,12 +71,19 @@ seats_filtered as (
  least((date+end_time) at time zone 'Asia/Shanghai',completed_at,:asOf::timestamptz) effective_end
  from src s join chains c using(reservation_id)
  where status in('CHECKED_IN','IN_USE','COMPLETED') and checkin_at is not null
+), renewed_roots as materialized (
+ select distinct root_id from segments where parent_id is not null and root_id is not null
 ), ranges as (
  select root_id,range_agg(tstzrange(effective_start,effective_end,'[)')) usage_ranges,
  sum(extract(epoch from(effective_end-effective_start))) raw_seconds
- from segments where effective_end>effective_start group by root_id
+ from segments where effective_end>effective_start and root_id in(select root_id from renewed_roots) group by root_id
 ), durations as (
  select *,coalesce((select sum(extract(epoch from(upper(x)-lower(x)))) from unnest(usage_ranges) x),0) exact_seconds from ranges
+ union all
+ -- A root without checked-in descendants has one interval: no grouped range union is needed.
+ select root_id,tstzmultirange(tstzrange(effective_start,effective_end,'[)')) usage_ranges,
+ extract(epoch from(effective_end-effective_start)) raw_seconds,extract(epoch from(effective_end-effective_start)) exact_seconds
+ from segments where parent_id is null and effective_end>effective_start and root_id not in(select root_id from renewed_roots)
 ), sessions as (
  select r.*,coalesce(d.usage_ranges,'{}'::tstzmultirange) usage_ranges,
  floor(coalesce(d.exact_seconds,0))::bigint usage_seconds

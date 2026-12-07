@@ -107,11 +107,14 @@ class OnlineAnalyticsIntegrationTest {
                 entered.countDown();try{if(!release.await(10,TimeUnit.SECONDS))throw new IllegalStateException("test barrier timed out");}
                 catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}super.doBegin(transaction,definition);
             }};
-        var service=new OnlineAnalyticsService(f.reader,manager,Clock.fixed(Instant.parse("2026-11-20T12:00:00Z"),ZoneOffset.UTC),id->{},new io.micrometer.core.instrument.simple.SimpleMeterRegistry(),20);
+        var metrics=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        var service=new OnlineAnalyticsService(f.reader,manager,Clock.fixed(Instant.parse("2026-11-20T12:00:00Z"),ZoneOffset.UTC),id->{},metrics,20);
         try(var pool=Executors.newVirtualThreadPerTaskExecutor()){
             var jobs=new ArrayList<Future<?>>();for(int i=0;i<5;i++)jobs.add(pool.submit(()->service.dashboard(f.owner,OnlineFixture.query(c),false)));
             try{assertThat(entered.await(5,TimeUnit.SECONDS)).isTrue();
                 assertThatThrownBy(()->service.dashboard(f.owner,OnlineFixture.query(c),false)).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getReason()).isEqualTo("ANALYTICS_BUSY"));
+                assertThat(metrics.get("libseat.analytics.requests").tags("operation","dashboard","outcome","busy","reason","ANALYTICS_BUSY").counter().count()).isEqualTo(1);
+                assertThat(metrics.get("libseat.analytics.duration").tags("operation","dashboard","outcome","busy","reason","ANALYTICS_BUSY").timer().count()).isEqualTo(1);
             }finally{release.countDown();}
             for(var job:jobs)job.get(10,TimeUnit.SECONDS);
         }
@@ -134,6 +137,34 @@ class OnlineAnalyticsIntegrationTest {
                 .isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getReason()).isEqualTo("ANALYTICS_BUSY"));
         }
         assertThat(f.service(Instant.parse("2026-11-20T12:00:00Z")).filters(f.owner).libraries()).hasSize(1);
+    }
+    @Test void cancelledSlowReadReleasesItsConnectionAndAdmissionWithinStatementDeadline() throws Exception {
+        f.load(sample("cross_hour"));
+        var metrics=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        var service=new OnlineAnalyticsService(f.reader,new org.springframework.jdbc.datasource.DataSourceTransactionManager(f.reader),Clock.fixed(Instant.parse("2026-11-20T12:00:00Z"),ZoneOffset.UTC),id->{},metrics,20);
+        // Delay only this isolated reader, using a real server-side SELECT and the unchanged five-second timeout.
+        f.writer.execute("create function phase7_slow_library() returns boolean language plpgsql as $$ begin perform pg_sleep(10); return true; end $$");
+        f.writer.execute("alter table libraries enable row level security");
+        f.writer.execute("create policy phase7_slow_library on libraries using (phase7_slow_library())");
+        try(var executor=Executors.newVirtualThreadPerTaskExecutor()) {
+            var pending=executor.submit(()->service.filters(f.owner));
+            try {
+                long startedDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);boolean sleeping=false;
+                while(System.nanoTime()<startedDeadline){
+                    sleeping=Boolean.TRUE.equals(f.writer.queryForObject("select exists(select 1 from pg_stat_activity where usename='online_test_reader' and wait_event='PgSleep')",Boolean.class));
+                    if(sleeping)break;java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);
+                }
+                assertThat(sleeping).as("actual server query started").isTrue();pending.cancel(true);
+                long releaseDeadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(7);
+                while(System.nanoTime()<releaseDeadline && metrics.find("libseat.analytics.duration").tag("operation","filters").timers().stream().mapToLong(io.micrometer.core.instrument.Timer::count).sum()!=1)java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);
+                assertThat(metrics.get("libseat.analytics.inflight").gauge().value()).isZero();
+                assertThat(f.reader.getHikariPoolMXBean().getActiveConnections()).isZero();
+                assertThat(metrics.find("libseat.analytics.duration").tag("operation","filters").timers().stream().mapToLong(io.micrometer.core.instrument.Timer::count).sum()).isEqualTo(1);
+            } finally {pending.cancel(true);}
+        } finally {
+            f.writer.execute("drop policy phase7_slow_library on libraries");f.writer.execute("alter table libraries disable row level security");f.writer.execute("drop function phase7_slow_library()");
+        }
+        assertThat(service.filters(f.owner).libraries()).hasSize(1);
     }
     @Test void nanosecondCutoffCannotRoundAcrossAnIntegerSecondInPostgres() throws Exception {
         var c=sample("cross_hour");f.load(c);

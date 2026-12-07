@@ -34,9 +34,9 @@ public final class OnlineAnalyticsService {
     private final ObjectMapper json=new ObjectMapper();
     record Fact(UUID library,LocalDate day,Counts counts) {}
     record HourFact(LocalDate day,int hour,long seconds) {}
-    record UserCount(LocalDate from,LocalDate to,UUID library,LocalDate day,LocalDate bucket,long users) {}
+    record UserKey(LocalDate from,LocalDate to,UUID library,LocalDate day,LocalDate bucket) {}
     record DatedIssue(LocalDate day,Issue issue) {}
-    record Snapshot(Instant asOf,List<Library> libraries,Set<UUID> eligible,List<Fact> facts,List<HourFact> hours,List<DatedIssue> warnings,List<UserCount> users) {}
+    record Snapshot(Instant asOf,List<Library> libraries,Set<UUID> eligible,List<Fact> facts,List<HourFact> hours,List<DatedIssue> warnings,Map<UserKey,Long> users) {}
     public OnlineAnalyticsService(DataSource source,PlatformTransactionManager manager,Clock clock,
         Consumer<UUID> authorize,MeterRegistry meters,int threshold) {
         if(threshold<1) throw new IllegalArgumentException("analytics.small-sample-threshold must be positive");
@@ -48,20 +48,20 @@ public final class OnlineAnalyticsService {
         try { return new ClassPathResource("analytics/online.sql").getContentAsString(StandardCharsets.UTF_8); }
         catch(java.io.IOException e) { throw new ExceptionInInitializerError(e); }
     }
-    public boolean probe(UUID owner) { return read(owner,jdbc -> Boolean.TRUE.equals(jdbc.queryForObject("select true",Boolean.class))); }
+    public boolean probe(UUID owner) { return read(owner,"probe",jdbc -> Boolean.TRUE.equals(jdbc.queryForObject("select true",Boolean.class))); }
     public Filters filters(UUID owner) {
-        return read(owner,jdbc -> new Filters(libraries(jdbc),jdbc.query(
+        return read(owner,"filters",jdbc -> new Filters(libraries(jdbc),jdbc.query(
             "select distinct library_id,floor,area::text from seats order by library_id,floor,area::text",
             (r,n)->new Location(r.getObject(1,UUID.class),r.getInt(2),r.getString(3)))));
     }
     public Dashboard dashboard(UUID owner,Query query,boolean includeHours) {
-        return read(owner,jdbc -> {
+        return read(owner,"dashboard",jdbc -> {
             Snapshot s=load(jdbc,query,null,includeHours);
             return new Dashboard(metadata(s),filter(s,query),period(s,query,null),includeHours?hours(s,query):List.of());
         });
     }
     public WaitlistProcess waitlistProcess(UUID owner,Query q) {
-        return read(owner,jdbc -> process(jdbc,q,recordSnapshot(jdbc,q)));
+        return read(owner,"waitlistProcess",jdbc -> process(jdbc,q,recordSnapshot(jdbc,q)));
     }
     private WaitlistProcess process(JdbcTemplate jdbc,Query q,Snapshot s) {
             var asOf=s.asOf();
@@ -90,7 +90,7 @@ public final class OnlineAnalyticsService {
         return compare(owner,current,previousFrom,previousTo,metric,group,direction,false);
     }
     public Comparison compare(UUID owner,Query current,LocalDate previousFrom,LocalDate previousTo,Metric metric,Group group,Direction direction,boolean excludeSmallSamples) {
-        return read(owner,jdbc -> {
+        return read(owner,"compare",jdbc -> {
             validate(current,clock.instant());
             if((previousFrom==null)!=(previousTo==null)) throw invalid("ANALYTICS_INVALID_QUERY");
             long days=ChronoUnit.DAYS.between(current.dateFrom(),current.dateTo())+1;
@@ -108,11 +108,11 @@ public final class OnlineAnalyticsService {
         return compare(owner,new Query(monday,monday.plusDays(6),library,floor,area),monday.minusDays(7),monday.minusDays(1),Metric.ROOT_RESERVATIONS,Group.TOTAL,Direction.DESC);
     }
     public TrendAnalysis.Result trends(UUID owner,Query q,Metric metric) {
-        return read(owner,jdbc->{var s=load(jdbc,q,null,false);return TrendAnalysis.compute(metadata(s),filter(s,q),period(s,q,null),metric==null?Metric.ROOT_RESERVATIONS:metric,threshold);});
+        return read(owner,"trends",jdbc->{var s=load(jdbc,q,null,false);return TrendAnalysis.compute(metadata(s),filter(s,q),period(s,q,null),metric==null?Metric.ROOT_RESERVATIONS:metric,threshold);});
     }
     public Map<String,Object> reportV2(UUID owner,LocalDate monday,UUID library,Integer floor,String area) {
         if(monday==null || monday.getDayOfWeek()!=DayOfWeek.MONDAY || !monday.plusDays(6).isBefore(LocalDate.now(clock.withZone(ZONE))))throw invalid("ANALYTICS_INVALID_QUERY");
-        return read(owner,jdbc->{
+        return read(owner,"reportV2",jdbc->{
             var q=new Query(monday,monday.plusDays(6),library,floor,area);var previous=new Query(monday.minusDays(7),monday.minusDays(1),library,floor,area);
             var s=load(jdbc,q,previous,false);var result=comparison(s,q,previous,Metric.ROOT_RESERVATIONS,Group.TOTAL,Direction.DESC,false);
             @SuppressWarnings("unchecked") var out=new LinkedHashMap<String,Object>(json.convertValue(result,Map.class));
@@ -132,32 +132,35 @@ public final class OnlineAnalyticsService {
         return query(owner,query,metric,group,direction,false);
     }
     public Comparison query(UUID owner,Query query,Metric metric,Group group,Direction direction,boolean excludeSmallSamples) {
-        return read(owner,jdbc -> comparison(load(jdbc,query,null,false),query,null,
+        return read(owner,"query",jdbc -> comparison(load(jdbc,query,null,false),query,null,
             metric==null?Metric.ROOT_RESERVATIONS:metric,group==null?Group.TOTAL:group,direction==null?Direction.DESC:direction,excludeSmallSamples));
     }
     public Records reservationRecords(UUID owner,Query q,ReservationCohort cohort,int page,int size) {
-        return read(owner,jdbc->{var s=recordSnapshot(jdbc,q);var values=OnlineRecords.reservations(jdbc,q,cohort,page,size);
+        return read(owner,"reservationRecords",jdbc->{var s=recordSnapshot(jdbc,q);var values=OnlineRecords.reservations(jdbc,q,cohort,page,size);
             return new Records(metadata(s),filter(s,q),q.dateFrom(),q.dateTo(),values.total(),page,size,values.items());});
     }
     public Records waitlistRecords(UUID owner,Query q,WaitlistCohort cohort,String state,String reason,String conversion,int page,int size) {
-        return read(owner,jdbc->{var s=recordSnapshot(jdbc,q);var values=OnlineRecords.waitlists(jdbc,q,s.asOf(),cohort,state,reason,conversion,page,size);
+        return read(owner,"waitlistRecords",jdbc->{var s=recordSnapshot(jdbc,q);var values=OnlineRecords.waitlists(jdbc,q,s.asOf(),cohort,state,reason,conversion,page,size);
             return new Records(metadata(s),filter(s,q),q.dateFrom(),q.dateTo(),values.total(),page,size,values.items());});
     }
     public Events waitlistEvents(UUID owner,UUID id,int page,int size) {
-        return read(owner,jdbc->{jdbc.queryForObject("select count(*) from waitlists where waitlist_id=?",Long.class,id);
+        return read(owner,"waitlistEvents",jdbc->{jdbc.queryForObject("select count(*) from waitlists where waitlist_id=?",Long.class,id);
             var asOf=clock.instant().truncatedTo(ChronoUnit.MICROS);var values=OnlineRecords.events(jdbc,id,asOf,page,size);
-            var s=new Snapshot(asOf,List.of(),Set.of(),List.of(),List.of(),List.of(),List.of());
+            var s=new Snapshot(asOf,List.of(),Set.of(),List.of(),List.of(),List.of(),Map.of());
             return new Events(metadata(s),id,values.complete(),values.total(),page,size,values.items());});
     }
     private Snapshot recordSnapshot(JdbcTemplate jdbc,Query q) {
         var libraries=libraries(jdbc);var asOf=clock.instant().truncatedTo(ChronoUnit.MICROS);validate(q,asOf);
         if(q.libraryId()!=null && libraries.stream().noneMatch(l->l.id().equals(q.libraryId())))throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
-        return new Snapshot(asOf,libraries,Set.of(),List.of(),List.of(),List.of(),List.of());
+        return new Snapshot(asOf,libraries,Set.of(),List.of(),List.of(),List.of(),Map.of());
     }
-    private <T> T read(UUID owner,Function<JdbcTemplate,T> action) {
+    private <T> T read(UUID owner,String operation,Function<JdbcTemplate,T> action) {
         authorize.accept(owner);
-        if(!admission.tryAcquire()) { meters.counter("libseat.analytics.requests","outcome","busy").increment(); throw failure("ANALYTICS_BUSY"); }
-        long started=System.nanoTime(); String outcome="failed";
+        long started=System.nanoTime();
+        if(!admission.tryAcquire()) {
+            recordRequest(operation,"busy","ANALYTICS_BUSY",started);throw failure("ANALYTICS_BUSY");
+        }
+        String outcome="failed",reason="NONE";
         try {
             var tx=new TransactionTemplate(manager); tx.setReadOnly(true);
             tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ); tx.setTimeout(5);
@@ -172,18 +175,23 @@ public final class OnlineAnalyticsService {
                 return action.apply(jdbc);
             });
             authorize.accept(owner); outcome="success"; return value;
-        } catch(BusinessException e) { throw e; }
+        } catch(BusinessException e) { outcome="rejected";reason=e.getReason()==null?e.getErrorCode().name():e.getReason();throw e; }
         catch(RuntimeException e) {
             boolean timeout=e instanceof TransactionTimedOutException;
             for(Throwable c=e;c!=null;c=c.getCause()) if(c instanceof SQLException sql && "57014".equals(sql.getSQLState())) timeout=true;
             boolean busy=source instanceof com.zaxxer.hikari.HikariDataSource pool && pool.getHikariPoolMXBean()!=null
                 && pool.getHikariPoolMXBean().getActiveConnections()>=pool.getMaximumPoolSize();
             outcome=timeout?"timeout":busy?"busy":"unavailable";
+            reason=timeout?"ANALYTICS_TIMEOUT":busy?"ANALYTICS_BUSY":"ANALYTICS_UNAVAILABLE";
             var error=failure(timeout?"ANALYTICS_TIMEOUT":busy?"ANALYTICS_BUSY":"ANALYTICS_UNAVAILABLE"); error.initCause(e); throw error;
         } finally {
-            admission.release(); meters.counter("libseat.analytics.requests","outcome",outcome).increment();
-            meters.timer("libseat.analytics.duration","outcome",outcome).record(System.nanoTime()-started,java.util.concurrent.TimeUnit.NANOSECONDS);
+            admission.release();recordRequest(operation,outcome,reason,started);
         }
+    }
+    private void recordRequest(String operation,String outcome,String reason,long started) {
+        String[] tags={"operation",operation,"outcome",outcome,"reason",reason};
+        meters.counter("libseat.analytics.requests",tags).increment();
+        meters.timer("libseat.analytics.duration",tags).record(System.nanoTime()-started,java.util.concurrent.TimeUnit.NANOSECONDS);
     }
     private Snapshot load(JdbcTemplate jdbc,Query q,Query previous,boolean hours) {
         // This first read establishes the repeatable-read snapshot, then the server clock fixes its cutoff.
@@ -209,10 +217,10 @@ public final class OnlineAnalyticsService {
         for(var row:tree.path("daily")) facts.add(new Fact(UUID.fromString(row.path("library_id").asString()),LocalDate.parse(row.path("date").asString()),
             new Counts(n(row,"roots"),n(row,"checked"),n(row,"no_show"),n(row,"active"),n(row,"cancelled"),n(row,"seconds"),n(row,"converted"),n(row,"expired"),n(row,"pending"))));
         for(var row:tree.path("hours")) hourFacts.add(new HourFact(LocalDate.parse(row.path("date").asString()),row.path("slot").asInt(),n(row,"seconds")));
-        var users=new ArrayList<UserCount>();
-        for(var row:tree.path("userCounts")) users.add(new UserCount(LocalDate.parse(row.path("from_day").asString()),LocalDate.parse(row.path("to_day").asString()),
-            row.path("library_id").isNull()?null:UUID.fromString(row.path("library_id").asString()),row.path("date").isNull()?null:LocalDate.parse(row.path("date").asString()),row.path("bucket_date").isNull()?null:LocalDate.parse(row.path("bucket_date").asString()),n(row,"users")));
-        return new Snapshot(asOf,libraries,Set.copyOf(eligible),List.copyOf(facts),List.copyOf(hourFacts),List.copyOf(warnings),List.copyOf(users));
+        var users=new HashMap<UserKey,Long>();
+        for(var row:tree.path("userCounts")) users.put(new UserKey(LocalDate.parse(row.path("from_day").asString()),LocalDate.parse(row.path("to_day").asString()),
+            row.path("library_id").isNull()?null:UUID.fromString(row.path("library_id").asString()),row.path("date").isNull()?null:LocalDate.parse(row.path("date").asString()),row.path("bucket_date").isNull()?null:LocalDate.parse(row.path("bucket_date").asString())),n(row,"users"));
+        return new Snapshot(asOf,libraries,Set.copyOf(eligible),List.copyOf(facts),List.copyOf(hourFacts),List.copyOf(warnings),Map.copyOf(users));
     }
     private long n(JsonNode node,String field) {
         try { return safe(node.path(field).bigIntegerValue().longValueExact()); }
@@ -244,8 +252,7 @@ public final class OnlineAnalyticsService {
             if(end.isAfter(q.dateTo()))end=q.dateTo();
             Counts counts=Counts.zero();for(var d=start;!d.isAfter(end);d=d.plusDays(1))counts=counts.plus(days.getOrDefault(d,Counts.zero()));
             var bucketDay=boundary;
-            long distinct=s.users().stream().filter(u->u.from().equals(q.dateFrom()) && u.to().equals(q.dateTo()) && Objects.equals(u.library(),library) && Objects.equals(u.bucket(),bucketDay))
-                .mapToLong(UserCount::users).findFirst().orElse(0);
+            long distinct=s.users().getOrDefault(new UserKey(q.dateFrom(),q.dateTo(),library,null,bucketDay),0L);
             buckets.add(new Bucket(start,end,status(end,s.asOf()),data(counts),counts.metrics(distinct))); start=end.plusDays(1);
         }
         return new Period(q.dateFrom(),q.dateTo(),status(q.dateTo(),s.asOf()),data(total),quality,total.metrics(users(s,q,library,null)),daily,q.granularity(),buckets);
@@ -254,8 +261,12 @@ public final class OnlineAnalyticsService {
         return switch(grain){case DAY->date;case WEEK->date.with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));case MONTH->date.withDayOfMonth(1);};
     }
     private long users(Snapshot s,Query q,UUID library,LocalDate day) {
-        return s.users().stream().filter(u->u.from().equals(q.dateFrom()) && u.to().equals(q.dateTo()) && Objects.equals(u.library(),library) && Objects.equals(u.day(),day) && u.bucket()==null)
-            .mapToLong(UserCount::users).findFirst().orElse(0);
+        return s.users().getOrDefault(new UserKey(q.dateFrom(),q.dateTo(),library,day,null),0L);
+    }
+    private Metrics summary(Snapshot s,Query q,UUID library) {
+        Counts total=Counts.zero();
+        for(var fact:s.facts())if(!fact.day().isBefore(q.dateFrom()) && !fact.day().isAfter(q.dateTo()) && fact.library().equals(library))total=total.plus(fact.counts());
+        return total.metrics(users(s,q,library,null));
     }
     private List<Hour> hours(Snapshot s,Query q) {
         Map<LocalDate,long[]> values=new HashMap<>();
@@ -272,7 +283,7 @@ public final class OnlineAnalyticsService {
         var ranking=new ArrayList<RankingItem>(); int excluded=0,total=0;
         if(group==Group.LIBRARY && (previous==null || comparable)) {
             for(var l:s.libraries()) if((q.libraryId()==null || l.id().equals(q.libraryId())) && s.eligible().contains(l.id())) {
-                total++; var a=period(s,q,l.id()).summary(); var b=previous==null?null:period(s,previous,l.id()).summary();
+                total++; var a=summary(s,q,l.id()); var b=previous==null?null:summary(s,previous,l.id());
                 if(a.value(metric)==null) {excluded++; continue;}
                 Long denominator=a.denominator(metric);
                 if(excludeSmallSamples && denominator!=null && denominator>0 && denominator<threshold){excluded++;continue;}

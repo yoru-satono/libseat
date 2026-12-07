@@ -121,14 +121,15 @@ class OnlineAnalyticsBenchmarkTest {
             "averageAcquireMs",timer==null?0:(timer.totalTime(TimeUnit.MILLISECONDS)-beforeMillis)/Math.max(1,timer.count()-beforeCount)));
         return result;
     }
-    void seed() {
+    void seed() { seed(f); }
+    static void seed(OnlineFixture f) {
         f.reset();
         f.writer.execute("insert into libraries(library_id,name) select md5('library-'||n)::uuid,'Library '||n from generate_series(0,9)n");
         f.writer.execute("insert into users(user_id,user_no,real_name,password_hash,email,status) select md5('user-'||n)::uuid,'u'||n,'fixture','fixture','u'||n||'@fixture.invalid','ACTIVE' from generate_series(0,999)n");
         f.writer.execute("insert into seats(seat_id,library_id,seat_no,floor,area,status) select md5('seat-'||n)::uuid,md5('library-'||(n%10))::uuid,'s'||n,n%5,'QUIET','AVAILABLE' from generate_series(0,999)n");
         f.writer.execute("insert into reservations(reservation_id,user_id,seat_id,date,start_time,end_time,status,checkin_at,completed_at) select md5('root-'||n)::uuid,md5('user-'||(n%1000))::uuid,md5('seat-'||(n%1000))::uuid,date '2025-12-07'+(n%365),time '10:00',time '11:00',(case when n%10=0 then 'CANCELLED' when n%10=1 then 'NO_SHOW' else 'COMPLETED' end)::reservation_status,case when n%10>=2 then ((date '2025-12-07'+(n%365))+time '10:00') at time zone 'Asia/Shanghai' end,case when n%10>=2 then ((date '2025-12-07'+(n%365))+time '11:00') at time zone 'Asia/Shanghai' end from generate_series(0,79999)n");
         f.writer.execute("insert into reservations(reservation_id,parent_id,user_id,seat_id,date,start_time,end_time,status,checkin_at,completed_at) select md5('child-'||n)::uuid,reservation_id,user_id,seat_id,date,time '11:00',time '11:30',status,case when checkin_at is not null then (date+time '11:00') at time zone 'Asia/Shanghai' end,case when completed_at is not null then (date+time '11:30') at time zone 'Asia/Shanghai' end from generate_series(0,19999)n join reservations on reservation_id=md5('root-'||n)::uuid");
-        f.writer.execute("insert into waitlists(user_id,seat_id,date,start_time,end_time,status,expires_at) select user_id,seat_id,date,time '10:00',time '11:00',(case when n%2=0 then 'CONVERTED' else 'EXPIRED' end)::waitlist_status,(date+time '11:00') at time zone 'Asia/Shanghai' from generate_series(0,9999)n join reservations on reservation_id=md5('root-'||n)::uuid");
+        f.writer.execute("insert into waitlists(waitlist_id,user_id,seat_id,date,start_time,end_time,status,expires_at) select md5('wait-'||n)::uuid,user_id,seat_id,date,time '10:00',time '11:00',(case when n%2=0 then 'CONVERTED' else 'EXPIRED' end)::waitlist_status,(date+time '11:00') at time zone 'Asia/Shanghai' from generate_series(0,9999)n join reservations on reservation_id=md5('root-'||n)::uuid");
         f.writer.execute("insert into system_rules(library_id) values(null)");
         f.writer.execute("analyze");
     }

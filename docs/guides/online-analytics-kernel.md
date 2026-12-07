@@ -106,3 +106,12 @@ LIBSEAT_ONLINE_BENCHMARK=true LIBSEAT_ONLINE_BENCHMARK_MODES=analysis,mixed mvn 
 周月桶与原每日/全期/逐馆事实在同一聚合 SQL 和快照取得，签到人数按各桶重新 count(distinct user_id)，用户标识不进入公共结果。下钻共用内核的限流、5秒事务/语句超时和前后鉴权；每页计数与项目查询在同一 REPEATABLE READ 事务内。没有增加写锁、连接池大小或超时。
 
 第五阶段短测产物独立写入 `backend/target/phase5-benchmark/`，保留原正式基线；新增可选 `LIBSEAT_ONLINE_BENCHMARK_OUTPUT` 与 `LIBSEAT_ONLINE_BENCHMARK_GRAIN`（年度DAY/WEEK/MONTH，默认DAY）。实际短测与局限见[第五阶段测试记录](testing.md#2026年12月7日-在线分析第五阶段验收)。
+
+
+## 第七阶段观测与有界优化
+
+在线只读请求计数 `libseat.analytics.requests` 和耗时 `libseat.analytics.duration` 现在带固定入口 `operation`、结果 `outcome` 与受控原因 `reason` 标签；并发门槛处立即拒绝的 BUSY 也同时记录次数与耗时。保留 `libseat.analytics.inflight` 与 Hikari 的连接获取、活跃/等待指标。标签不包含日期、馆ID、用户ID或SQL。此变更不新增公开监控端点或修改鉴权；部署监控导出仍由现有环境配置负责。
+
+同一次查询内，SQL直接处理根预约及一级续约的常见链，深链、循环与缺失引用仍走完整校验；无签到续约段的根用时直接计算，有多个段的根继续按区间并集计算。已证明不相交的种子与外部关联集合不再重复去重。Java对已由SQL去重的人数建立按周期/馆/日期/桶的请求内索引，排名只构造逐馆汇总，避免生成不需要的完整日序列。没有跨请求缓存、历史回填、指标口径或资源限额变化。
+
+完整门槛、可复现命令及退役顺序见[整体验收指南](online-analytics-acceptance.md)。只有正式性能和功能验收均通过才删除离线链路；短测成功不构成退役依据。

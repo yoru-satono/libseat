@@ -619,3 +619,87 @@ PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 pnpm exec playwright test e2e/trend-re
 - 双语资料新增 metric-trends，共72节；实际内容在隔离 pgvector 同步并读取，管理员 ACL、学生拒绝及语言过滤通过。未进行真实 Ollama 语义召回或付费模型的新模板选择质量评测。
 
 部署与升级见[在线指南](online-analytics.md#第六阶段趋势事实与新版周报)。本阶段无新业务迁移、只读授权扩展或自动任务；已有第四/五阶段环境更新应用，再对明确选定的知识库同步双语资料。池大小、限额和超时均未放宽，既有密集负载 BUSY 与七日 P95 差距继续留到第七阶段整体验收。未执行远端推送或离线平台退役。
+
+## 2026年12月7日 在线分析第七阶段验收
+
+基线为第六阶段 `c699db0`。已确认先通过性能门槛再退役离线链路；稳态分析零失败，不放宽2连接、5在途请求、1秒获取连接及5秒事务/语句超时。验收入口与数据保留步骤见[整体验收指南](online-analytics-acceptance.md)。
+
+功能回归：后端79个套件586项中575通过、11默认跳过，零失败/错误，Maven退出0；其中新增同日业务并发读测试及快速失败统计测试通过。默认跳过包含显式开启的负载验收和外部模型/嵌入测试，不算通过。全量结果摘要保存在忽略的 backend/target/phase7-regression/result.json；正式压测独立执行，其通过与否不混入功能回归数字。
+
+前端构建与类型检查通过，23个文件184项单元测试通过；固定契约67项通过。原三组浏览器回归12项通过、零重试：中英文×390/1440px的看板探索、运营助手、多结果、三版报告。新增渲染验收4项通过，每例七日与年度各20次，使用十万条真实数据产生的365日响应，年度按AUTO显示周桶，不缩小数据造通过；所有组合无页面横向溢出。
+
+| 语言/宽度 | 七日渲染P95 | 年度渲染P95 |
+| --- | ---: | ---: |
+| 中文390px | 125.70ms | 116.80ms |
+| 中文1440px | 118.00ms | 119.60ms |
+| 英文390px | 120.20ms | 121.60ms |
+| 英文1440px | 121.70ms | 118.20ms |
+
+渲染时间从资源responseEnd至图表节点与导出启用再等两帧，含驱动断言调度，作为上界；响应路由是固定的真实快照，不代替真实HTTP吞吐验收。结果保存在忽略的 backend/target/phase7-render/result.json。Playwright使用本机临时配置中的已安装Chromium，未改依赖。短测初次因测试准备的座位二维码重复而失败，修正为每座位独立64位令牌后跑通；页面初次因测试路由未提供online状态而进入旧分支，补齐路由后通过，未将这些失败计为产品故障。
+
+```sh
+# 仓库根目录
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod
+uv run --frozen --project test pytest test/tests/test_analytics_contract.py -q
+# frontend/
+pnpm run build
+NODE_OPTIONS=--no-experimental-webstorage pnpm exec vitest run --no-file-parallelism
+pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 pnpm exec playwright test e2e/trend-reports.spec.ts e2e/online-analytics.spec.ts e2e/analytics-exploration.spec.ts --config=/tmp/libseat-phase5-playwright.config.mjs --workers=1 --retries=0
+LIBSEAT_ONLINE_RENDER_EVIDENCE=/home/chain/Documents/Workspaces/libseat/backend/target/phase7-optimized-smoke/ui PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 pnpm exec playwright test e2e/online-render-acceptance.spec.ts --config=/tmp/libseat-phase5-playwright.config.mjs --workers=1 --retries=0
+```
+
+代码优化保留全部指标、质量校验及只读快照语义：一级续约直接映射根，深链和异常链保留递归；无签到续约段的根直接计算用时，多个签到段仍做区间并集；请求内按周期/馆/日/桶索引已去重人数，排名只生成逐馆汇总。固定样例、坏链、跨范围关联、微秒截点、重叠用时及人数去重回归通过。新增同日并发测试执行十次续约/签退和十次候补转换（两种来源各五次），其间三十次看板读取均保持小时/汇总一致，最终30根预约、1名签到用户、12000使用秒、10个完整通知终结样本且无重复终结。
+
+新增固定operation/outcome/reason标签，入口处BUSY也记录请求数及耗时；现有活跃请求与连接获取指标继续使用。未新增公开监控端点、业务迁移或授权需求。正式HTTP性能结果在独立负载完成后列于下文，不能用前述短测或功能回归替代。
+
+### 正式HTTP负载结果与退役判定
+
+2026-12-07 已完成三组各60秒预热、300秒采样；实际负载测试约1109秒（含启动、种子及执行计划）。使用 Linux、Java25.0.5.1、32个可用处理器、约15.4GiB宿主内存、约3.86GiB JVM最大堆、PostgreSQL17.12，回环HTTP。连接池2、获取连接1秒、事务/语句5秒、work_mem=32MiB、jit=off、force_custom_plan；无应用缓存。容器资源与宿主机共享，不等同生产SLA。
+
+完整命令（仓库根目录）：
+
+```sh
+LIBSEAT_ONLINE_ACCEPTANCE=true LIBSEAT_ONLINE_ACCEPTANCE_OUTPUT=target/phase7-acceptance mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod -Dtest=OnlineAcceptanceBenchmarkTest
+```
+
+无分析写入基线41890次计时操作、零错误；仅分析2602次请求、136次失败（135次ANALYTICS_BUSY、1次报告创建C0002），失败率5.23%；混合组分析2091次、24次失败（22次ANALYTICS_BUSY、2次报告终态BUSY），失败率1.15%。混合写入41170次计时操作、零错误，无工作流准备失败。C0002按服务实际返回分类，不推断其底层原因。
+
+下表P95只统计成功请求；全部请求P50/P95及逐操作失败率同时保存在result.json，不能用快速失败降低延迟来宣称通过。
+
+| 操作 | 仅分析请求/失败 | 成功P95 | 混合请求/失败 | 成功P95 |
+| --- | ---: | ---: | ---: | ---: |
+| sevenDayDashboard | 259/0 | 752.24ms | 207/0 | 844.21ms |
+| sevenDayComparison | 258/2 | 624.80ms | 208/3 | 858.41ms |
+| ranking | 259/1 | 412.61ms | 209/2 | 859.91ms |
+| hours | 260/1 | 201.14ms | 210/3 | 870.21ms |
+| trends | 261/2 | 162.15ms | 211/2 | 840.22ms |
+| process | 261/0 | 140.33ms | 211/4 | 785.01ms |
+| report | 261/1 | 780.77ms | 211/2 | 957.66ms |
+| annualDAY | 261/43 | 1458.29ms | 211/5 | 1673.99ms |
+| annualWEEK | 261/41 | 1631.97ms | 207/2 | 1657.65ms |
+| annualMONTH | 261/45 | 1638.00ms | 206/1 | 1610.13ms |
+
+| 写入操作 | 无分析P95 | 混合P95 | 增幅 |
+| --- | ---: | ---: | ---: |
+| cancel | 4.00ms | 3.90ms | -2.48% |
+| checkin | 3.28ms | 3.12ms | -4.94% |
+| checkout | 3.75ms | 3.72ms | -0.60% |
+| checkoutRenewalRoot | 4.28ms | 4.37ms | +2.06% |
+| create | 6.90ms | 6.59ms | -4.50% |
+| joinWaitlist | 4.17ms | 4.09ms | -1.88% |
+| releaseAndNotify | 5.31ms | 5.56ms | +4.68% |
+| renew | 6.26ms | 5.73ms | -8.53% |
+| reservationMatch | 5.41ms | 5.44ms | +0.64% |
+| waitlistConfirm | 5.97ms | 6.03ms | +0.91% |
+
+仅分析/混合的峰值分析连接均为2、峰值等待者均为3，平均连接获取分别245.26/326.54ms。七日汇总/比较成功及全部请求的P95均低于1秒，年度三种粒度均低于3秒；各业务写入影响均在20%以内。但两组均有拒绝，零失败门槛未通过，performanceGatePassed=false。负载测试按设计以1项断言失败退出（0运行错误），不能记为通过；原功能回归的575通过/11跳过数字不包含此独立验收。
+
+实际SQL执行计划（同种子、同只读会话设置）七日比较Execution Time=94.231ms，年度DAY=887.744ms；与旧阶段不同数据/负载的数字不能直接作为优化百分比。产物在忽略的backend/target/phase7-acceptance/，包含result.json、annual-explain.txt、seven-explain.txt和ui响应快照。SQL SHA256为`90e2ea6e087e619281932732e7c97ed202693fe296b3aa5738c691565d4c4b2e`，内核字节码SHA256为`f6de2a4be5e64a4e2d9b628bc35b033cb69d3e020d05b73f3b073863d9f4d6c8`。
+
+本次仅交付有界优化、观测、可复现验收和差距记录；保留data-platform、offline选项、原Compose默认值、全部旧服务脚本及数据卷，第七阶段不标为完成。未执行日常迁移、切换、知识同步、远端推送或离线退役。下一轮应继续降低持续并发下的连接占用与排队，并复核AI入口的C0002；不得放宽已确认门槛来补记通过。
+
+
+最终取消慢查询验证后，OnlineAnalyticsIntegrationTest共39项再次通过，含新增1项，不与全量回归重复累加。该测试仅在隔离库用RLS延迟函数使真实SELECT进入PgSleep，再取消调用；等待原5秒statement期限回收连接和在途名额（测试观察窗口7秒含调度），撤销临时策略后再次查询成功。没有新增“取消即刻终止SQL”的承诺或放宽超时。此测试结束后只重跑受影响套件，没有重复正式18分钟负载。
+
+宿主机为Intel Core i9-13900HX、x86_64，硬件摘要保存在hardware.txt。JSON的host.availableMemoryBytes字段来自OS bean的free内存读数，不等同Linux MemAvailable；CPU负载仅为起止快照，不据此推断峰值利用率。所有负载和功能测试的临时服务均已结束，日常服务没有切换。
