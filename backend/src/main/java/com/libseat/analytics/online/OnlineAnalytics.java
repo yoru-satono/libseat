@@ -7,7 +7,7 @@ import java.math.*;
 import java.time.*;
 import java.util.*;
 
-/** Shared internal contract. HTTP and AI adapters are introduced in phase three. */
+/** Shared online facts for HTTP, AI tools and persisted reports. */
 public final class OnlineAnalytics {
     private OnlineAnalytics() {}
     public enum Metric { ROOT_RESERVATIONS, CHECKIN_RATE, NO_SHOW_RATE, USAGE_MINUTES, WAITLIST_CONVERSION_RATE }

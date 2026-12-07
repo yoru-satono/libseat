@@ -2,8 +2,14 @@
 import { displayLabel } from '@/i18n/display'
 import { computed } from 'vue'
 import { formatList, t } from '@/i18n'
+import type { OnlinePeriod } from '@/api/admin/online'
+import type { AnalyticsPeriod } from '@/api/admin/ai'
 import type { AiReport, ReportPoint } from '@/api/admin/reports'
-defineProps<{ report: AiReport }>()
+const props = defineProps<{ report: AiReport }>()
+const supported = computed(() => ['weekly-v1', 'weekly-online-v1'].includes(props.report.templateVersion))
+const legacyPeriods = computed(() => props.report.document ? [props.report.document.evidence.current, props.report.document.evidence.previous].filter((p): p is AnalyticsPeriod => !('periodStatus' in p)) : [])
+const quality = (p: AnalyticsPeriod | OnlinePeriod) => typeof p.quality === 'object' && p.quality ? p.quality.status : p.quality
+
 const areas = computed<Record<string, string>>(() => ({ QUIET: t('ai.AiReportDocument.QUIET'), DISCUSSION: t('ai.AiReportDocument.DISCUSSION'), COMPUTER: t('ai.AiReportDocument.COMPUTER') }))
 function maxValue(series: ReportPoint[][]) { return Math.max(1, ...series.flat().map(p => p.value ?? 0)) }
 function segments(points: ReportPoint[], max: number) {
@@ -18,21 +24,21 @@ function segments(points: ReportPoint[], max: number) {
 }
 </script>
 <template>
-  <article v-if="report.document" class="report-paper" :aria-label="t('ai.AiReportDocument.arialabel')">
+  <article v-if="report.document && supported" class="report-paper" :aria-label="t('ai.AiReportDocument.arialabel')">
     <header class="report-masthead">
       <p class="text-xs tracking-widest text-primary-600 font-semibold">LIBSEAT / {{ t('common.display.weekly') }}</p>
       <h2 class="font-display text-2xl sm:text-3xl font-semibold mt-3">{{ t('ai.AiReportDocument.h2') }}</h2>
       <p class="mt-3 text-surface-600">{{ report.document.evidence.current.dateFrom }} — {{ report.document.evidence.current.dateTo }}</p>
-      <p class="text-sm mt-2 text-surface-500">{{ report.document.evidence.filter.libraryName }}<template v-if="report.document.evidence.filter.floor != null"> · {{ report.document.evidence.filter.floor }}{{ t('ai.AiReportDocument.template') }}</template><template v-if="report.document.evidence.filter.area"> · {{ areas[report.document.evidence.filter.area] }}</template></p>
+      <p class="text-sm mt-2 text-surface-500">{{ report.document.evidence.filter.libraryName || t('admin.AnalyticsPage.message11') }}<template v-if="report.document.evidence.filter.floor != null"> · {{ report.document.evidence.filter.floor }}{{ t('ai.AiReportDocument.template') }}</template><template v-if="report.document.evidence.filter.area"> · {{ areas[report.document.evidence.filter.area] }}</template></p>
     </header>
     <section><h3><span>01</span>{{ t('ai.AiReportDocument.h3') }}</h3>
       <div v-if="!report.document.evidence.comparable" class="coverage-warning" role="status">{{ t('ai.AiReportDocument.div') }}</div>
       <div class="grid sm:grid-cols-2 gap-4 my-4">
         <div v-for="(period, i) in [report.document.evidence.current, report.document.evidence.previous]" :key="i" class="coverage-box">
-          <p class="font-semibold">{{ i === 0 ? t('ai.AiReportDocument.text') : t('ai.AiReportDocument.text2') }} <span class="float-right font-mono">{{ period.publishedDays }} {{ t('ai.AiReportDocument.span') }}</span></p>
+          <p class="font-semibold">{{ i === 0 ? t('ai.AiReportDocument.text') : t('ai.AiReportDocument.text2') }} <span v-if="'publishedDays' in period" class="float-right font-mono">{{ period.publishedDays }} {{ t('ai.AiReportDocument.span') }}</span><span v-else class="float-right text-xs">{{ t('admin.online.complete') }}</span></p>
           <p class="text-xs text-surface-500 mt-2">{{ period.dateFrom }} — {{ period.dateTo }}</p>
-          <p class="text-xs text-surface-600 mt-2">{{ t('ai.AiReportDocument.p') }}{{ displayLabel('quality', period.quality, t('ai.AiReportDocument.text3')) }}</p>
-          <p v-if="period.missingDates.length" class="text-xs mt-2 leading-5 text-amber-800">{{ t('ai.AiReportDocument.p2') }}{{ formatList(period.missingDates) }}</p>
+          <p class="text-xs text-surface-600 mt-2">{{ t('ai.AiReportDocument.p') }}{{ displayLabel('quality', quality(period), t('ai.AiReportDocument.text3')) }}</p>
+          <p v-if="'missingDates' in period && period.missingDates.length" class="text-xs mt-2 leading-5 text-amber-800">{{ t('ai.AiReportDocument.p2') }}{{ formatList(period.missingDates) }}</p>
         </div>
       </div>
       <p v-for="line in report.summary" :key="line" class="report-line">{{ line }}</p>
@@ -62,13 +68,15 @@ function segments(points: ReportPoint[], max: number) {
     <section><h3><span>06</span>{{ t('ai.AiReportDocument.h36') }}</h3>
       <p class="text-sm leading-6 text-surface-500">{{ t('ai.AiReportDocument.p4') }}</p>
       <dl class="metadata-grid mt-4"><dt>{{ t('ai.AiReportDocument.dt') }}</dt><dd>{{ report.provider }} / {{ report.model }}</dd><dt>{{ t('ai.AiReportDocument.dt2') }}</dt><dd>{{ report.promptVersion }} / {{ report.templateVersion }}</dd><dt>{{ t('ai.AiReportDocument.dt3') }}</dt><dd>{{ report.inputTokens }} / {{ report.outputTokens }}{{ t('ai.AiReportDocument.dd') }}{{ report.usageKnown ? t('ai.AiReportDocument.text8') : t('ai.AiReportDocument.text9') }}）</dd><dt>{{ t('ai.AiReportDocument.dt4') }}</dt><dd>{{ (report.durationMs/1000).toFixed(2) }}s</dd><dt>{{ t('ai.AiReportDocument.dt5') }}</dt><dd>{{ report.id }}</dd></dl>
-      <details v-for="(period,i) in [report.document.evidence.current, report.document.evidence.previous]" :key="i" class="mt-5 border-t border-surface-100 pt-4">
+      <div v-if="report.templateVersion === 'weekly-online-v1' && report.document.evidence.metadata" class="text-xs mt-4 text-surface-500 break-all">{{ t('admin.online.source') }} · {{ t('admin.online.cutoff') }} {{ report.document.evidence.metadata.asOf }} · {{ t('admin.online.queried') }} {{ report.document.evidence.metadata.queriedAt }}</div>
+      <details v-for="(period,i) in legacyPeriods" :key="i" class="mt-5 border-t border-surface-100 pt-4">
         <summary class="text-sm font-medium cursor-pointer">{{ i === 0 ? t('ai.AiReportDocument.text') : t('ai.AiReportDocument.text2') }}{{ t('ai.AiReportDocument.summary2') }}</summary>
         <p class="text-xs text-surface-500 mt-3 break-all">{{ t('ai.AiReportDocument.p5') }}{{ period.asOfFrom || t('ai.AiReportDocument.text5') }} {{ t('ai.AiReportDocument.p6') }} {{ period.asOfTo || t('ai.AiReportDocument.text5') }}{{ t('ai.AiReportDocument.p7') }}</p>
         <ol class="space-y-3 mt-3"><li v-for="partition in period.partitions" :key="partition.businessDate" class="text-xs leading-5 break-all text-surface-500"><strong class="text-surface-700">{{ partition.businessDate }} · {{ displayLabel('quality', partition.quality) }}</strong><br>{{ t('ai.AiReportDocument.li2') }} {{ partition.modelRunId }}<br>{{ t('ai.AiReportDocument.li3') }} {{ partition.inputRunId }}<br>{{ t('ai.AiReportDocument.li4') }} {{ partition.asOf }} {{ t('ai.AiReportDocument.li5') }} {{ partition.generatedAt }}</li></ol>
       </details>
     </section>
   </article>
+  <p v-else role="alert">{{ t('admin.online.unavailable') }}</p>
 </template>
 <style scoped>
 @reference "../../assets/main.css";

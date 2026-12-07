@@ -1,6 +1,7 @@
 import http from '../http'
 import { streamAiMessage, type AiConversation, type AiEvent } from '../ai'
 import type { ApiResponse } from '@/types/api'
+import type { OnlineAnalyticsPayload, OnlineStatus } from './online'
 import type { Metrics } from './analytics'
 export type AnalyticsMetric = 'ROOT_RESERVATIONS' | 'CHECKIN_RATE' | 'NO_SHOW_RATE' | 'USAGE_MINUTES' | 'WAITLIST_CONVERSION_RATE'
 export interface AnalyticsPeriod {
@@ -19,11 +20,11 @@ export interface AnalyticsPayload {
   excludedLibraries?: number; totalLibraries?: number
 }
 export interface AnalyticsResult {
-  id: string; type: 'getAnalyticsFilters' | 'queryMetrics' | 'comparePeriods' | 'getPublicationStatus'; query: Record<string, unknown>; queriedAt: string
-  data: AnalyticsPayload | { items: { id: string; name: string }[]; total: number; page: number; pageSize: number; locations: { libraryId: string; floor: number; area: string }[] }
+  id: string; type: 'getAnalyticsFilters' | 'queryMetrics' | 'comparePeriods' | 'getPublicationStatus' | 'getAnalyticsStatus'; query: Record<string, unknown>; queriedAt: string
+  data: AnalyticsPayload | OnlineAnalyticsPayload | OnlineStatus | { items: { id: string; name: string }[]; total: number; page: number; pageSize: number; locations: { libraryId: string; floor: number; area: string }[] }
 }
 export const adminAiApi = {
-  status: () => http.get<ApiResponse<{ enabled: boolean; analyticsEnabled: boolean }>>('/admin/ai/status'),
+  status: () => http.get<ApiResponse<{ enabled: boolean; analyticsEnabled: boolean; analyticsMode?: 'online' | 'offline' }>>('/admin/ai/status'),
   create: () => http.post<ApiResponse<AiConversation<AnalyticsResult>>>('/admin/ai/conversations'),
   get: (id: string) => http.get<ApiResponse<AiConversation<AnalyticsResult>>>(`/admin/ai/conversations/${id}`),
   remove: (id: string) => http.delete(`/admin/ai/conversations/${id}`),

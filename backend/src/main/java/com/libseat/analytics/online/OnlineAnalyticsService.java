@@ -47,6 +47,7 @@ public final class OnlineAnalyticsService {
         try { return new ClassPathResource("analytics/online.sql").getContentAsString(StandardCharsets.UTF_8); }
         catch(java.io.IOException e) { throw new ExceptionInInitializerError(e); }
     }
+    public boolean probe(UUID owner) { return read(owner,jdbc -> Boolean.TRUE.equals(jdbc.queryForObject("select true",Boolean.class))); }
     public Filters filters(UUID owner) {
         return read(owner,jdbc -> new Filters(libraries(jdbc),jdbc.query(
             "select distinct library_id,floor,area::text from seats order by library_id,floor,area::text",

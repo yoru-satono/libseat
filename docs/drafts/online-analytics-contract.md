@@ -1,6 +1,6 @@
 # 在线数据分析指标与接口契约草案
 
-日期：2026-12-07。实现核对基线：`984f67d`，业务代码基线：`b92e187`。第一阶段交付；以下在线接口与配置待第二至三阶段实现，当前运行接口仍使用离线契约。
+日期：2026-12-07。实现核对基线：`984f67d`，业务代码基线：`b92e187`。第一阶段固定契约，第二至三阶段已实现在线内核与三个入口接入。默认 offline；online 的实际升级与验证见[接入指南](../guides/online-analytics.md)。
 
 本契约供后端、前端和测试实现统一在线指标服务。看板、管理员 AI 和周报使用相同的输入规则、计算口径和返回类型。第一阶段只交付设计、独立样例与校验测试，不切换连接、不新增运行时类型、不修改数据库。
 
@@ -78,7 +78,7 @@
 
 ## 公开接口与内部工具
 
-全路径前缀为 `/api/v1`。第三阶段在明确在线模式下一次接入看板、AI、周报，不在同一响应中混用离线和在线数据，也不因故障自动切换来源。当前阶段不更改下列接口的实际行为。
+全路径前缀为 `/api/v1`。第三阶段在明确在线模式下一次接入看板、AI、周报，不在同一响应中混用离线和在线数据，也不因故障自动切换来源。第三阶段已实现以下 online 行为，offline 仍保留原响应。
 
 | 入口 | 待实现的请求与结果 |
 | --- | --- |
@@ -97,7 +97,7 @@
 
 可计算时 delta=当前值−前期值；比例的 percentagePoints=delta×100，计数和分钟的 percentagePoints=null。relativeChange=delta/前期值，保留八位小数，展示为百分比。任一期比例为 null 时三个变化值为 null，reasonCode=ZERO_DENOMINATOR；前期值为零时保留 delta 和适用的 percentagePoints，relativeChange=null，reasonCode=ZERO_BASELINE；其余 reasonCode=null。对重叠周期不做跨期加总。
 
-LIBRARY 排名包含当前筛选匹配的馆；按 value 排序，同值并列并采用 1、1、3 名次，馆名和 UUID 为稳定次序。只排除比例分母为零的馆，计入 excludedLibraries；小样本不排除。固定返回前 10 项，totalLibraries 为候选馆数。`analytics.small-sample-threshold` 拟默认 20，合法正整数；`0 < denominator < threshold` 时 smallSample=true，计数与分钟的 numerator、denominator 为 null、smallSample=false。
+LIBRARY 排名包含当前筛选匹配的馆；按 value 排序，同值并列并采用 1、1、3 名次，馆名和 UUID 为稳定次序。只排除比例分母为零的馆，计入 excludedLibraries；小样本不排除。固定返回前 10 项，totalLibraries 为候选馆数。`analytics.small-sample-threshold` 默认 20，合法正整数；`0 < denominator < threshold` 时 smallSample=true，计数与分钟的 numerator、denominator 为 null、smallSample=false。
 
 ## 旧字段与报告兼容
 
@@ -111,7 +111,7 @@ LIBRARY 排名包含当前筛选匹配的馆；按 value 排序，同值并列�
 | summary=null | 成功但无记录改为完整零计数和 null 比率；错误走失败 Result |
 | 周报 CHECK_PUBLICATION 建议 | 新报告改为针对实际质量或进行中周期的建议，不再检查已退役批次 |
 
-第三阶段同时修改前端类型、页面、工具提示、知识资料和报告渲染，不仅修改分析 SQL。拟增加服务端 `analytics.mode=offline|online`，过渡期缺省为 offline，保留 `analytics.enabled` 开关；第三阶段部署时显式设置 online，`analytics.url/user/password` 指向业务库只读身份，不自动继承业务写账号。客户端不能请求任意数据源；旧离线入口在退役前仅用于隔离环境比对，不作为自动回退。第七阶段删除 offline 选项及失效配置。
+第三阶段同时修改前端类型、页面、工具提示、知识资料和报告渲染，不仅修改分析 SQL。服务端已支持 `analytics.mode=offline|online`，过渡期缺省为 offline，保留 `analytics.enabled` 开关；第三阶段部署时显式设置 online，`analytics.url/user/password` 指向业务库只读身份，不自动继承业务写账号。客户端不能请求任意数据源；旧离线入口在退役前仅用于隔离环境比对，不作为自动回退。第七阶段删除 offline 选项及失效配置。
 
 已有 `weekly-v1` 报告的 document、selection、语言及指标快照不变，继续使用原渲染器；在线报告模板使用 `weekly-online-v1`，持久化完整 Metadata 与事实。按版本分发 PDF 渲染，不仅替换单一 VERSION 常量。历史下载不查业务库、不调用模型，后续业务记录变化不重算旧报告。保留原请求幂等和归属规则。
 

@@ -11,6 +11,14 @@ class ReportSelectionTest {
     final ObjectMapper json=new ObjectMapper();
     final ReportContent.Document d=new ReportContent.Document(json.createObjectNode(),List.of(),List.of(new ReportContent.Fact("F01","发布状态"),new ReportContent.Fact("M01","根预约数：84"),new ReportContent.Fact("D01","变化：+4")),List.of(),List.of("REVIEW_DATA_QUALITY"));
     @Test void knownFactsAreRenderedFromServerTextOnly(){var s=ReportContent.validate(json.readTree("{\"summaryFactIds\":[\"M01\"],\"changeFactIds\":[\"D01\"],\"suggestions\":[\"REVIEW_DATA_QUALITY\"]}"),d);assertThat(ReportContent.statements(d,s.summaryFactIds())).containsExactly("[M01] 根预约数：84");}
+    @Test void onlineQualityWarningsNeverOfferPublicationChecksOrDuplicateSuggestions(){
+        var evidence=json.readTree("""
+            {"metadata":{"contractVersion":"online-v1"},"comparable":false,
+             "current":{"periodStatus":"COMPLETE","quality":{"status":"WARN"},"summary":{},"daily":[]},
+             "previous":{"periodStatus":"COMPLETE","quality":{"status":"PASS"},"summary":{},"daily":[]},"changes":{}}
+            """);
+        assertThat(ReportContent.build(evidence).allowedSuggestions()).containsExactly("REVIEW_DATA_QUALITY");
+    }
     @Test void malformedModelJsonIsClassifiedAsInvalidOutputWithoutRetry(){
         var model=org.mockito.Mockito.mock(org.springframework.ai.chat.model.ChatModel.class);
         org.mockito.Mockito.when(model.getOptions()).thenReturn(org.springframework.ai.chat.prompt.ChatOptions.builder().model("fixture").build());

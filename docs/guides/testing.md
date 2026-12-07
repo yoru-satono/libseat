@@ -4,6 +4,34 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。历史执行结果不代表本次重新运行。
 
+## 2026年12月7日 在线分析第三阶段接入验收
+
+Linux、Java 25.0.5.1、Maven 3.10.2、PostgreSQL 17.12、Node 26.14.0、Chromium 151.0.7922.34。真实 HTTP 与 PostgreSQL 验证使用独立 Testcontainers 业务库，不启动数仓或 Airflow；报告和聊天模型为替身，没有付费请求。暂停前完整后端回归为 550 项、540 通过、10 项按默认配置跳过；最终时间戳一致性及报告建议去重等调整后，针对性回归 33 项全部通过，分别记录，不把它们累加成新的全量运行。
+
+实际命令从仓库根目录执行：
+
+```sh
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dtest=OnlineAdaptersHttpTest,AiAnalyticsToolsTest,AiToolCallingTest,AnalyticsControllerTest,ReportSelectionTest -Dspring.profiles.active=prod
+uv run --frozen --project test pytest test/tests/test_analytics_contract.py -q
+docker compose --env-file backend/.env.example --profile prod config --quiet
+cd frontend
+pnpm run build
+NODE_OPTIONS=--no-experimental-webstorage pnpm exec vitest run --no-file-parallelism
+# 独立终端启动 pnpm exec vite preview --host 127.0.0.1 --port 4173
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 pnpm exec playwright test --config=/tmp/libseat-phase3-playwright.config.mjs online-analytics.spec.ts --workers=1 --retries=0
+```
+
+临时 Maven settings 使用 Central 匹配本机缓存，不覆盖用户 settings。前端构建通过，21 个文件的 169 项 Vitest 通过；独立 Python 契约 67 项通过。Compose 仅执行配置解析，没有启动或升级日常服务。双语资源键与本轮修改文档的相对链接、锚点及 `git diff --check` 同时检查。
+
+OnlineAdaptersHttpTest 的五项 HTTP 用例覆盖在线看板/比较/工具/周报摘要一致、小时按需、空记录与进行中日期、SSE 服务端数字替代模型自由数字、BUSY 原因和手动重试说明、周报终态 BUSY 不调用模型、请求幂等、存储快照不被业务更新改写、所有者与普通用户权限，以及 online 模式和关闭 AI 后旧版中文 PDF 兼容。新报告英文 PDF 读取可搜索正文并验证在线来源。实际 Spring AI 工具循环验证 BUSY 后不进入下一模型轮次和在线回调集合；个人工具及确认动作由全量回归覆盖。
+
+KnowledgeStoreIntegrationTest 将实际双语目录同步到独立 pgvector，验证索引发布、语言过滤和管理员 ACL、更新的在线说明及章节版本；使用确定性嵌入替身。真实 Ollama 召回评测、日常知识索引同步均未执行，部署操作见[接入指南](online-analytics.md#启用顺序)。
+
+Playwright 四组均通过，覆盖 zh-CN/en-US × 390/1440px 的看板、BUSY 手动恢复、AI 卡片、在线及旧报告、页面无横向溢出或运行时错误。浏览器接口使用固定事实，真实数据库/SSE/PDF 另由后端 HTTP 测试验证。Ubuntu 26.04 下当前 Playwright 默认下载不支持该平台，临时配置指定已安装的 Chromium，仓库未保存本机浏览器路径；截图在忽略的 `frontend/test-results/online-analytics/`。
+
+本轮不重新执行长时间负载测试。第二阶段的分析限流与七日比较 P95 差距仍存在；本记录不表示上线性能 SLA 已通过。默认 offline，日常业务库、语言偏好、报告历史与数据卷未切换或删除。
+
 ## 2026年12月7日 在线分析第二阶段内核验收
 
 Linux、Java 25.0.5.1、PostgreSQL 17.12、独立 Testcontainers 数据库。全量执行 `mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod`，540 项中 530 通过、10 项默认跳过；随后以同一 settings 执行 `-Dtest=OnlineAnalyticsIntegrationTest,OnlineAnalyticsConfigurationTest,OnlineModeIsolationTest`，在线优化及微秒截点保护的 43 项全部通过。Python 独立契约测试仍为 67 项通过。

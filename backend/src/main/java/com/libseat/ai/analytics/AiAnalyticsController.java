@@ -16,8 +16,8 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class AiAnalyticsController {
     private final AiService service;
     private final Environment environment;
-    @GetMapping("/status") public Result<Map<String,Boolean>> status(@AuthenticationPrincipal User user){
-        service.authorizeAnalytics(user.getId());return Result.success(Map.of("enabled",service.enabled(),"analyticsEnabled",environment.getProperty("analytics.enabled",Boolean.class,false)));
+    @GetMapping("/status") public Result<Map<String,Object>> status(@AuthenticationPrincipal User user){
+        service.authorizeAnalytics(user.getId());return Result.success(Map.of("enabled",service.enabled(),"analyticsEnabled",environment.getProperty("analytics.enabled",Boolean.class,false),"analyticsMode",environment.getProperty("analytics.mode","offline")));
     }
     @PostMapping("/conversations") public Result<AiConversations.View> create(@AuthenticationPrincipal User user){return Result.success(service.createAnalytics(user));}
     @GetMapping("/conversations/{id}") public Result<AiConversations.View> get(@AuthenticationPrincipal User user,@PathVariable UUID id){return Result.success(service.getAnalytics(user,id));}

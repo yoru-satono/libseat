@@ -20,12 +20,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Import({SecurityConfig.class,JwtAuthenticationFilter.class})
 class AnalyticsControllerTest extends ControllerTestBase {
     @Autowired MockMvc mvc;
-    @MockitoBean AnalyticsService service;
+    @MockitoBean com.libseat.analytics.AnalyticsFacade service;
     @MockitoBean JwtService jwt;
     @MockitoBean com.libseat.repository.UserRepository users;
 
     @Test void adminCanRead() throws Exception {
-        when(service.filters()).thenReturn(Map.of("libraries",java.util.List.of()));
+        when(service.filters(org.mockito.ArgumentMatchers.any())).thenReturn(Map.of("libraries",java.util.List.of()));
         mvc.perform(get("/v1/admin/analytics/filters").with(authentication(adminAuth())))
             .andExpect(jsonPath("$.code").value("00000")).andExpect(jsonPath("$.data.libraries").isArray());
     }

@@ -58,7 +58,7 @@ AI 保留只配置 `DEEPSEEK_API_KEY` 的启动方式，默认 `deepseek-flash` 
 
 周报不新增模型 Key 或常驻容器，复用全局服务商、`ai.max-output-tokens` 和 `ai.timeout`。聊天与报告共用 `ai.max-concurrent`（默认4）及每用户单项生成限制；关闭页面不取消后台周报，没有后台自动重试或调度。生成须同时启用 AI 和分析连接；已有报告的读取与下载不依赖模型/分析可用性。
 
-报告存于业务库 `ai_reports`，独立分析库仍只读。已有业务卷须手动应用 [20261127_ai_reports.sql](../../backend/sql/migrations/20261127_ai_reports.sql)，步骤见[周报指南](../guides/ai-reports.md#升级与启动)。只保存必要筛选、事实、批次、模型版本和用量，不保存密钥。当前单实例，重启将遗留任务标记为中断失败；没有自动清理，支持本人删除终态记录。
+报告存于业务库 `ai_reports`，当前模式的分析连接仍只读。已有业务卷须手动应用 [20261127_ai_reports.sql](../../backend/sql/migrations/20261127_ai_reports.sql)，步骤见[周报指南](../guides/ai-reports.md#升级与启动)。只保存必要筛选、事实、批次、模型版本和用量，不保存密钥。当前单实例，重启将遗留任务标记为中断失败；没有自动清理，支持本人删除终态记录。
 
 ## 分析连接与数据平台配置
 
@@ -67,12 +67,12 @@ AI4 `/admin/ai` 复用本节分析连接及全局选择的 DeepSeek/Gemini，不
 | 环境变量 | 默认值 | 生效规则 |
 | --- | --- | --- |
 | `ANALYTICS_ENABLED` | `false` | 为 true 才创建独立分析连接池和事务管理器；不替换业务 JPA 数据源 |
-| `ANALYTICS_MODE` | `offline` | offline 沿用数仓；online 注册第二阶段在线内核。第三阶段接入前仅用于内核验证，旧页面和 AI 接口尚不能在线查询 |
+| `ANALYTICS_MODE` | `offline` | offline 沿用数仓；online 使看板、管理员 AI 与新周报统一读取业务库，只在重启后生效 |
 | `ANALYTICS_SMALL_SAMPLE_THRESHOLD` | `20` | 在线比例排名的小样本提示阈值，须为正整数；不自动排除小样本 |
 | `ANALYTICS_URL` | 空 | 显式提供当前模式的 JDBC URL，不自动使用 DB_*；offline 指向分析库，online 指向业务库只读连接；M3 演示脚本用 M1_TARGET_HOST/PORT/DB 构造 |
 | `ANALYTICS_USER` / `ANALYTICS_PASSWORD` | 空 | 独立只读身份；演示由被忽略的 `.env.m3.local` 生成并传给应用 |
 
-online 模式仍显式使用 ANALYTICS_URL/USER/PASSWORD，但目标改为业务库的专用只读账号，不继承业务写连接；缺少配置会拒绝启动。在线连接池最大 2、等待连接 1 秒，事务与语句超时 5 秒，并发许可 5；仅在分析连接关闭 JIT、设置 work_mem=32MB。部署权限脚本与测试方法见[在线内核指南](../guides/online-analytics-kernel.md)。默认模式及现有离线演示行为保持不变。
+online 模式仍显式使用 ANALYTICS_URL/USER/PASSWORD，但目标改为业务库的专用只读账号，不继承业务写连接；缺少配置会拒绝启动。在线连接池最大 2、等待连接 1 秒，事务与语句超时 5 秒，并发许可 5；仅在分析连接关闭 JIT、设置 work_mem=32MB。部署权限脚本与测试方法见[在线内核指南](../guides/online-analytics-kernel.md)，三个入口、历史报告兼容和升级步骤见[在线接入指南](../guides/online-analytics.md)。根 Compose 透传全部 ANALYTICS_* 变量，默认模式及现有离线演示行为保持不变。
 
 offline 分析池名为 `libseat-analytics`，最多 2 个连接、最小空闲 0、连接超时 3000ms、校验超时 1000ms，延迟建立连接；查询采用只读 REPEATABLE READ 事务，事务超时 10 秒。关闭功能或分析库不可用时请求返回 C0002；业务 API 继续使用自己的连接，不向业务库回退计算。实现见 [AnalyticsConfig](../../backend/src/main/java/com/libseat/config/AnalyticsConfig.java)，行为与参数见[分析接口](api.md#管理员运营分析)。
 

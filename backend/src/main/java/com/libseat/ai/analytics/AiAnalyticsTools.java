@@ -14,7 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-/** Bounded facts only. Every compound answer is calculated inside one warehouse snapshot. */
+/** Bounded facts only. Every compound answer uses one snapshot of the startup-selected source. */
 @Service @RequiredArgsConstructor
 public class AiAnalyticsTools {
     public enum Metric {
@@ -36,10 +36,21 @@ public class AiAnalyticsTools {
     private final AnalyticsService analytics;
     private final AiAnalyticsAccess access;
     private final Clock clock;
+    private com.libseat.analytics.AnalyticsFacade facade;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setFacade(com.libseat.analytics.AnalyticsFacade facade){this.facade=facade;}
+    public boolean online(){return facade!=null && facade.isOnline();}
+    public record Status() {}
+    public Map<String,Object> status(UUID owner,Status query){return facade.status(owner);}
+    private com.libseat.analytics.online.OnlineAnalytics.Query onlineQuery(Range r,UUID library,Integer floor,String area){return new com.libseat.analytics.online.OnlineAnalytics.Query(r.from(),r.to(),library,floor,area);}
+    private com.libseat.analytics.online.OnlineAnalytics.Metric onlineMetric(Metric m){return m==null?null:com.libseat.analytics.online.OnlineAnalytics.Metric.valueOf(m.name());}
+    private com.libseat.analytics.online.OnlineAnalytics.Group onlineGroup(Group g){return g==null?null:com.libseat.analytics.online.OnlineAnalytics.Group.valueOf(g.name());}
+    private com.libseat.analytics.online.OnlineAnalytics.Direction onlineDirection(Direction d){return d==null?null:com.libseat.analytics.online.OnlineAnalytics.Direction.valueOf(d.name());}
     private record Range(LocalDate from,LocalDate to) {}
     private record Where(String sql,List<Object> args) {}
 
     public Map<String,Object> filters(UUID owner,Filters q) {
+        if(online())return facade.toolFilters(owner,q.name(),q.page());
         return authorized(owner,() -> analytics.readSnapshot(jdbc -> {
             int page=q.page()==null?1:q.page(); require(page>=1 && page<=1000,Messages.text("aiAnalyticsTools.message"));
             String name=q.name()==null?"":q.name().strip().toLowerCase(Locale.ROOT);
@@ -53,11 +64,13 @@ public class AiAnalyticsTools {
     }
     public Map<String,Object> query(UUID owner,Query q) {
         var range=range(q.dateFrom(),q.dateTo()); validate(range,q.libraryId(),q.floor(),q.area());
+        if(online())return facade.toolQuery(owner,onlineQuery(range,q.libraryId(),q.floor(),q.area()),onlineMetric(q.metric()),onlineGroup(q.groupBy()),onlineDirection(q.direction()));
         return authorized(owner,() -> analytics.readSnapshot(jdbc -> result(jdbc,range,null,q.libraryId(),q.floor(),q.area(),
                 metric(q.metric()),q.groupBy()==null?Group.TOTAL:q.groupBy(),q.direction()==null?Direction.DESC:q.direction())));
     }
     public Map<String,Object> compare(UUID owner,Comparison q) {
         var current=range(q.dateFrom(),q.dateTo()); validate(current,q.libraryId(),q.floor(),q.area());
+        if(online())return facade.toolCompare(owner,onlineQuery(current,q.libraryId(),q.floor(),q.area()),q.previousFrom(),q.previousTo(),onlineMetric(q.metric()),onlineGroup(q.groupBy()),onlineDirection(q.direction()));
         long days=ChronoUnit.DAYS.between(current.from(),current.to())+1;
         var previous=q.previousFrom()==null && q.previousTo()==null ? new Range(current.from().minusDays(days),current.from().minusDays(1)) : range(q.previousFrom(),q.previousTo());
         validate(previous,q.libraryId(),q.floor(),q.area());
@@ -71,6 +84,7 @@ public class AiAnalyticsTools {
     }
     /** Both weeks, all metrics and publication evidence belong to the same repeatable-read snapshot. */
     public Map<String,Object> report(UUID owner, LocalDate monday, UUID library, Integer floor, String area) {
+        if(online())return facade.report(owner,monday,library,floor,area);
         var today=LocalDate.now(clock.withZone(ZoneId.of("Asia/Shanghai")));
         require(monday!=null && monday.getDayOfWeek()==DayOfWeek.MONDAY && monday.plusDays(6).isBefore(today),Messages.text("aiAnalyticsTools.message3"));
         validate(new Range(monday,monday.plusDays(6)),library,floor,area);

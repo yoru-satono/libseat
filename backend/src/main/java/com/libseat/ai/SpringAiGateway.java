@@ -80,7 +80,7 @@ public final class SpringAiGateway implements AiGateway {
                 if(analytics==null) {sink.error(new IllegalStateException("Analytics tools unavailable"));return;}
                 spec.toolCallbacks(execution.analyticsCallbacks(analytics));
                 spec.system(s -> s.text(Messages.text("springAiGateway.message3"))
-                        .param("instructions",AiText.prompt("analytics-prompt", request.locale())).param("now",OffsetDateTime.now(clock).toString()));
+                        .param("instructions",AiText.prompt(analytics.online()?"analytics-online-prompt":"analytics-prompt", request.locale())).param("now",OffsetDateTime.now(clock).toString()));
             } else if (tools != null) {
                 spec.toolCallbacks(execution.callbacks(tools,actions,result -> sink.next(new Chunk("",0,0,null,null,result))));
                 spec.system(s -> s.text(Messages.text("springAiGateway.message3"))

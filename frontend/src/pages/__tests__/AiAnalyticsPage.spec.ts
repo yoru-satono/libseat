@@ -30,4 +30,12 @@ describe('管理员运营助手', () => {
     const p = page(); await flushPromises(); await p.get('textarea').setValue('比较两期'); await p.get('form').trigger('submit'); await flushPromises()
     expect(adminAiApi.stream).toHaveBeenCalledTimes(1); expect(p.text()).toContain('分析服务暂时不可用'); expect(p.text()).toContain('未完成 ·'); expect((p.get('textarea').element as HTMLTextAreaElement).value).toBe('比较两期'); p.unmount()
   })
+  it('在线模式展示当前服务状态，BUSY 保留输入供手动发送', async () => {
+    vi.mocked(adminAiApi.status).mockResolvedValue({ data: { data: { enabled: true, analyticsEnabled: true, analyticsMode: 'online' } } } as any)
+    vi.mocked(adminAiApi.stream).mockRejectedValue({ reason: 'ANALYTICS_BUSY', message: 'busy' })
+    const p = page(); await flushPromises(); expect(p.text()).toContain('在线业务数据'); expect(p.text()).not.toContain('离线数据')
+    await p.get('textarea').setValue('查询指标'); await p.get('form').trigger('submit'); await flushPromises()
+    expect(p.text()).toContain('手动重试'); expect((p.get('textarea').element as HTMLTextAreaElement).value).toBe('查询指标')
+    expect(adminAiApi.stream).toHaveBeenCalledTimes(1); p.unmount()
+  })
 })

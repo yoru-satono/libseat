@@ -11,6 +11,7 @@ import { useAuthStore } from '@/stores/auth'
 const auth = useAuthStore()
 const storageKey = `libseat.ai.analytics.${auth.currentUser?.id}`
 const enabled = ref(false), analyticsEnabled = ref(false), loading = ref(true), busy = ref(false), stopping = ref(false)
+const online = ref(false)
 const conversationId = ref(''), requestId = ref(''), draft = ref(''), error = ref('')
 const messages = ref<(AiMessage<AnalyticsResult> & { incomplete?: boolean })[]>([])
 const transcript = ref<HTMLElement>()
@@ -22,14 +23,14 @@ const starters = computed(() => ([
   { title: t('admin.AiAnalyticsPage.title'), text: t('admin.AiAnalyticsPage.text') },
   { title: t('admin.AiAnalyticsPage.title2'), text: t('admin.AiAnalyticsPage.text2') },
   { title: t('admin.AiAnalyticsPage.title3'), text: t('admin.AiAnalyticsPage.text3') },
-  { title: t('admin.AiAnalyticsPage.title4'), text: t('admin.AiAnalyticsPage.text4') },
+  { title: t(online.value ? 'admin.online.statusTitle' : 'admin.AiAnalyticsPage.title4'), text: t(online.value ? 'admin.online.statusQuestion' : 'admin.AiAnalyticsPage.text4') },
 ]))
 async function scroll() { await nextTick(); transcript.value?.scrollTo({ top: transcript.value.scrollHeight, behavior: 'smooth' }) }
 async function initialize() {
   loading.value = true; error.value = ''
   try {
     const state = (await adminAiApi.status()).data.data
-    enabled.value = state.enabled; analyticsEnabled.value = state.analyticsEnabled
+    enabled.value = state.enabled; analyticsEnabled.value = state.analyticsEnabled; online.value = state.analyticsMode === 'online'
     const saved = sessionStorage.getItem(storageKey)
     if (saved && enabled.value) {
       try {
@@ -64,7 +65,7 @@ async function send() {
     })
   } catch (failure: any) {
     if (!signal.aborted) {
-      error.value = failure?.message || t('admin.AiAnalyticsPage.message3'); draft.value = text
+      error.value = failure?.reason === 'ANALYTICS_BUSY' ? t('admin.online.busy') : failure?.message || t('admin.AiAnalyticsPage.message3'); draft.value = text
       if (failure?.code === 'A0410') { conversationId.value = ''; sessionStorage.removeItem(storageKey) }
       if (failure?.code === 'A0301') { messages.value = []; sessionStorage.removeItem(storageKey) }
     }
@@ -100,7 +101,7 @@ onUnmounted(() => { disposed = true; void stop() })
         <p class="hidden xl:block text-xs leading-6 text-surface-400">{{ t('admin.AiAnalyticsPage.p3') }}</p>
       </aside>
       <section class="min-w-0 bg-white rounded-xl border border-surface-200 overflow-hidden shadow-sm">
-        <div class="flex justify-between gap-3 px-4 sm:px-6 py-3 border-b border-surface-100 text-xs text-surface-500"><span class="flex gap-2 items-center"><span class="w-1.5 h-1.5 rounded-full" :class="ready ? 'bg-success-500' : 'bg-surface-400'"/>{{ loading ? t('admin.AiAnalyticsPage.text5') : !enabled ? t('admin.AiAnalyticsPage.text6') : !analyticsEnabled ? t('admin.AiAnalyticsPage.text7') : t('admin.AiAnalyticsPage.text8') }}</span><span>{{ t('admin.AiAnalyticsPage.span') }}</span></div>
+        <div class="flex justify-between gap-3 px-4 sm:px-6 py-3 border-b border-surface-100 text-xs text-surface-500"><span class="flex gap-2 items-center"><span class="w-1.5 h-1.5 rounded-full" :class="ready ? 'bg-success-500' : 'bg-surface-400'"/>{{ loading ? t('admin.AiAnalyticsPage.text5') : !enabled ? t('admin.AiAnalyticsPage.text6') : !analyticsEnabled ? t('admin.AiAnalyticsPage.text7') : t('admin.AiAnalyticsPage.text8') }}</span><span>{{ t(online ? 'admin.online.assistantScope' : 'admin.AiAnalyticsPage.span') }}</span></div>
         <div ref="transcript" class="h-[clamp(20rem,calc(100dvh-26rem),42rem)] overflow-y-auto px-4 sm:px-6 py-6 space-y-6" :aria-label="t('admin.AiAnalyticsPage.arialabel')" aria-live="polite" :aria-busy="busy">
           <div v-if="!messages.length" class="min-h-64 flex flex-col items-center justify-center text-center max-w-md mx-auto"><ChatBubbleLeftRightIcon class="w-9 h-9 text-primary-500 mb-4"/><h2 class="font-display text-xl font-semibold text-surface-800">{{ ready ? t('admin.AiAnalyticsPage.text9') : t('admin.AiAnalyticsPage.text10') }}</h2><p class="text-sm leading-6 text-surface-500 mt-3">{{ ready ? t('admin.AiAnalyticsPage.text11') : loading ? t('admin.AiAnalyticsPage.text12') : !enabled ? t('admin.AiAnalyticsPage.text13') : t('admin.AiAnalyticsPage.text14') }}</p></div>
           <article v-for="(message, i) in messages" :key="i" class="space-y-3">

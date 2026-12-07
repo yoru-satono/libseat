@@ -1,0 +1,30 @@
+import type { Metrics, AnalyticsFilters } from './analytics'
+import type { AnalyticsMetric } from './ai'
+export interface AnalyticsMetadata { contractVersion: 'online-v1'; metricVersion: string; source: 'BUSINESS_DB'; timezone: string; asOf: string; queriedAt: string }
+export interface OnlineQuality { status: 'PASS' | 'WARN'; issues: { code: string; count: number }[] }
+export interface OnlinePeriod {
+  dateFrom: string; dateTo: string; periodStatus: 'COMPLETE' | 'IN_PROGRESS'; dataStatus: 'EMPTY' | 'HAS_RECORDS'
+  quality: OnlineQuality; summary: Metrics
+  daily: { businessDate: string; periodStatus: 'COMPLETE' | 'IN_PROGRESS'; dataStatus: 'EMPTY' | 'HAS_RECORDS'; metrics: Metrics }[]
+}
+export interface OnlineDashboard { metadata: AnalyticsMetadata; filter: { libraryId: string | null; libraryName: string | null; floor: number | null; area: string | null }; period: OnlinePeriod; hours: { businessDate: string; hour: number; usageSeconds: number }[] }
+export interface OnlineChange { delta: number | null; percentagePoints: number | null; relativeChange: number | null; reasonCode: string | null }
+export interface OnlineComparison {
+  metadata: AnalyticsMetadata
+  filter: OnlineDashboard['filter']; current: OnlinePeriod; previous: OnlinePeriod | null; comparable: boolean; comparisonReason: string | null
+  changes: Record<AnalyticsMetric, OnlineChange | null>
+  ranking: { rank: number; libraryId: string; libraryName: string; value: number; numerator: number | null; denominator: number | null; smallSample: boolean; previousValue: number | null; change: OnlineChange | null }[]
+  totalLibraries: number; excludedLibraries: number
+}
+export interface OnlineAnalyticsPayload extends OnlineComparison {
+  kind: 'METRICS' | 'COMPARISON'; metric: AnalyticsMetric; groupBy: 'TOTAL' | 'LIBRARY'; direction: 'ASC' | 'DESC'; change: OnlineChange | null
+}
+export interface OnlineStatus { kind: 'STATUS'; mode: 'online'; enabled: boolean; available: boolean; reason: string | null }
+export type OnlineFilters = AnalyticsFilters
+export function isOnline(value: unknown): value is OnlineAnalyticsPayload {
+  return hasOnlineMetadata(value) && 'current' in value && 'kind' in value
+}
+export function isOnlineDashboard(value: unknown): value is OnlineDashboard { return hasOnlineMetadata(value) && 'period' in value }
+function hasOnlineMetadata(value: unknown): value is { metadata: AnalyticsMetadata } {
+  return !!value && typeof value === 'object' && 'metadata' in value && (value as { metadata?: AnalyticsMetadata }).metadata?.contractVersion === 'online-v1'
+}

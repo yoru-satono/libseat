@@ -37,7 +37,8 @@ class AiAnalyticsToolsTest {
         var execution=execution(AiConversations.Purpose.ANALYTICS,UserRole.ADMIN);var query=execution.analyticsCallbacks(tools).get(1);var context=new ToolContext(Map.of(AiToolExecution.CONTEXT_KEY,execution));var json=new ObjectMapper();
         for(String input:List.of("{\"userId\":\""+owner+"\"}","{\"sql\":\"delete from dim.library\"}","{\"metric\":\"ANY_SQL\"}","{\"groupBy\":\"USER\"}"))
             assertThat(json.readTree(query.call(input,context)).path("code").asString()).isEqualTo("A0400");
-        verifyNoInteractions(tools);
+        verify(tools).online();
+        verifyNoMoreInteractions(tools);
         assertThatThrownBy(() -> query.call("{}")).isInstanceOf(IllegalStateException.class);
     }
     @Test void identityIsServerOwnedAndReturnedFactsAreNotModelParameters(){
@@ -45,5 +46,12 @@ class AiAnalyticsToolsTest {
         when(tools.query(eq(owner),any())).thenReturn(Map.of("kind","METRICS","current",Map.of("summary",Map.of("rootReservationCount",7),"daily",List.of(1,2),"partitions",List.of(3))));
         var response=new ObjectMapper().readTree(query.call("{}",context));assertThat(response.path("type").asString()).isEqualTo("queryMetrics");
         assertThat(response.path("data").path("current").has("daily")).isFalse();verify(tools).query(eq(owner),any());
+    }
+    @Test void onlineCardTimestampMatchesTheKernelQueryCompletion(){
+        when(tools.online()).thenReturn(true);
+        when(tools.query(eq(owner),any())).thenReturn(Map.of("metadata",Map.of("contractVersion","online-v1","queriedAt","2026-11-23T02:00:00Z")));
+        var execution=execution(AiConversations.Purpose.ANALYTICS,UserRole.ADMIN);
+        var result=new ObjectMapper().readTree(execution.analyticsCallbacks(tools).get(1).call("{}",new ToolContext(Map.of(AiToolExecution.CONTEXT_KEY,execution))));
+        assertThat(java.time.OffsetDateTime.parse(result.path("queriedAt").asString()).toInstant()).isEqualTo(java.time.Instant.parse("2026-11-23T02:00:00Z"));
     }
 }

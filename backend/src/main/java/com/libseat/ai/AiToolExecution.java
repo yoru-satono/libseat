@@ -65,7 +65,7 @@ final class AiToolExecution {
             callback("getAnalyticsFilters",com.libseat.ai.AiText.tool("getAnalyticsFilters"),AiAnalyticsTools.Filters.class,Set.of(),q -> tools.filters(owner(),q)),
             callback("queryMetrics",com.libseat.ai.AiText.tool("queryMetrics"),AiAnalyticsTools.Query.class,Set.of(),q -> tools.query(owner(),q)),
             callback("comparePeriods",com.libseat.ai.AiText.tool("comparePeriods"),AiAnalyticsTools.Comparison.class,Set.of(),q -> tools.compare(owner(),q)),
-            callback("getPublicationStatus",com.libseat.ai.AiText.tool("getPublicationStatus"),AiAnalyticsTools.Publication.class,Set.of(),q -> tools.publication(owner(),q)));
+            tools.online()?callback("getAnalyticsStatus",com.libseat.ai.AiText.tool("getAnalyticsStatus"),AiAnalyticsTools.Status.class,Set.of(),q -> tools.status(owner(),q)):callback("getPublicationStatus",com.libseat.ai.AiText.tool("getPublicationStatus"),AiAnalyticsTools.Publication.class,Set.of(),q -> tools.publication(owner(),q)));
     }
     List<ToolCallback> callbacks(AiQueryTools tools,AiActionService actions,Consumer<AiActionView> proposed) {
         this.proposed=proposed;
@@ -129,13 +129,18 @@ final class AiToolExecution {
                     if(data instanceof AiActionView view) {
                         proposed.accept(view); outcome="success"; return json.writeValueAsString(view);
                     }
-                    var result = new AiQueryResult(UUID.randomUUID(), name, query, OffsetDateTime.now(clock), data);
+                    var queriedAt=OffsetDateTime.now(clock);
+                    if(request.purpose()==AiConversations.Purpose.ANALYTICS && data instanceof Map<?,?> facts
+                            && facts.get("metadata") instanceof Map<?,?> metadata && "online-v1".equals(metadata.get("contractVersion")))
+                        queriedAt=OffsetDateTime.parse(metadata.get("queriedAt").toString());
+                    var result = new AiQueryResult(UUID.randomUUID(), name, query, queriedAt, data);
                     references.put(result.id(),result);
                     results.accept(result);
                     outcome = "success";
                     return json.writeValueAsString(request.purpose()==AiConversations.Purpose.ANALYTICS ? AiAnalyticsTools.forModel(result) : result);
                 } catch (BusinessException error) {
                     outcome = "rejected";
+                    if(request.purpose()==AiConversations.Purpose.ANALYTICS && error.getReason()!=null && error.getReason().startsWith("ANALYTICS_"))throw error;
                     return json.writeValueAsString(Map.of("code", error.getErrorCode().getCode(), "message",
                             error.getErrorCode().getCode().startsWith("C") ? Messages.text("aiToolExecution.message4") : error.getMessage()));
                 } finally {

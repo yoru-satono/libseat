@@ -59,7 +59,9 @@ SystemRulesPage 将读取作用域、请求序号和 loadedScope 绑定。过时
 
 ## 运营分析页面
 
-`/admin/analytics` 使用同一管理员守卫和布局，导航名为“运营分析”。页面位于 AnalyticsPage.vue，调用 `api/admin/analytics.ts` 的 filters/dashboard 接口；该文件单独声明 Metrics、AnalyticsQuery、AnalyticsFilters、AnalyticsDashboard 类型，共用请求封装和 Result 错误处理。
+`/admin/analytics` 使用同一管理员守卫和布局，导航名为“运营分析”。AnalyticsPage.vue 根据管理员 status 返回的 analyticsMode 分发 OnlineAnalyticsPage 或 LegacyAnalyticsPage；没有客户端模式开关。在线类型集中于 api/admin/online.ts，离线原页面和旧响应保留。页面调用 `api/admin/analytics.ts` 的 filters/dashboard 接口；该文件单独声明 Metrics、AnalyticsQuery、AnalyticsFilters、AnalyticsDashboard 类型，共用请求封装和 Result 错误处理。
+
+在线页面显示统计截止时间、查询完成时间、周期状态和质量警告，小时按需加载并按日期索引，避免逐单元格过滤；BUSY 只手动重试，普通错误保留旧结果，权限变化清除正文，离页取消请求。在线成功无记录为零计数/null 比率，不再显示发布批次。以下发布说明只适用于 LegacyAnalyticsPage。
 
 默认查询截至上海昨天的七天，支持馆、楼层、区域和日期范围（包含两端，1–366 天）。五项核心指标、分子分母、日趋势和小时热力图都来自分析接口，不在浏览器重算业务事实；百分比乘 100 展示，分钟显示两位小数。已发布无事实显示零，未发布显示“—”，空比例显示暂无可判定数据。热力图表示记录使用分钟数，不表示占座率。
 
@@ -77,7 +79,7 @@ AiQueryCard 展示真实工具快照，成功查询可发出准备预约/取消�
 
 ## AI4 管理员运营页面
 
-`/admin/ai` 位于 AdminLayout 下，侧栏“AI 运营助手”与现有运营分析并列。它使用独立 adminAiApi、会话存储键和只读结果类型，复用原 SSE 解析、令牌刷新与知识来源组件；个人 `/ai` 的存储和预约动作不共享。AiAnalyticsCard 直接展示后端摘要、分子分母、比较、排名和证据，浏览器仅进行数值格式化与趋势坐标换算。缺失日期和空分母分别显示；分析未启用时禁用发送并保留原分析页入口。详见 [AI4 指南](../guides/ai-analytics.md)。
+`/admin/ai` 位于 AdminLayout 下，侧栏“AI 运营助手”与现有运营分析并列。它使用独立 adminAiApi、会话存储键和只读结果类型，复用原 SSE 解析、令牌刷新与知识来源组件；个人 `/ai` 的存储和预约动作不共享。AiAnalyticsCard 按在线 Metadata 分发在线卡片或原离线卡片，在线状态用 getAnalyticsStatus；卡片直接展示后端摘要、分子分母、比较、排名和证据，浏览器仅进行数值格式化与趋势坐标换算。缺失日期和空分母分别显示；分析未启用时禁用发送并保留原分析页入口。详见 [AI4 指南](../guides/ai-analytics.md)。
 
 ## AI5 周报页面与恢复
 
@@ -85,7 +87,7 @@ AiQueryCard 展示真实工具快照，成功查询可发出准备预约/取消�
 
 reportsApi 使用现有 Axios、Result 和令牌刷新处理。创建立即取得持久化报告ID，详情及含生成中任务的列表每2秒轮询；页面隐藏或卸载停止读取，重新可见恢复读取，后台生成继续执行。请求序号防止过时响应覆盖当前页面，离页后到达的创建响应不会抢回导航。sessionStorage 按用户暂存未确认收到响应的创建参数及请求ID；同条件手动重试复用ID，失败报告的“重新生成”使用新ID并保留旧记录。
 
-AiReportDocument 渲染后端提供的六部分正文、已格式化指标与文字、两张每日趋势和完整发布证据。浏览器仅计算图表坐标，不重算业务指标或让模型文字替代事实；数据缺口、完全未发布和空分母分别显示，趋势缺失处断线。权限拒绝清除已展示内容；生成所需服务关闭时禁用新生成，仍可读取和下载已有报告。
+AiReportDocument 支持 weekly-v1 与 weekly-online-v1，未知模板不渲染。新模板展示在线来源和统一截止，旧模板保留发布与批次；渲染后端提供的六部分正文、已格式化指标与文字、两张每日趋势和完整发布证据。浏览器仅计算图表坐标，不重算业务指标或让模型文字替代事实；数据缺口、完全未发布和空分母分别显示，趋势缺失处断线。权限拒绝清除已展示内容；生成所需服务关闭时禁用新生成，仍可读取和下载已有报告。
 
 “下载 PDF”通过受认证的 blob 请求取得后端附件并创建临时对象URL，下载后释放URL；JSON错误继续走统一处理。导出使用已保存快照，不从浏览器重新查询数仓或调用模型。使用、迁移和限制见 [AI5 指南](../guides/ai-reports.md)，实际回归见[测试记录](../guides/testing.md#2026年11月27日-ai5-周报与交付验收)。
 

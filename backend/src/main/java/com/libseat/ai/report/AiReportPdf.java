@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class AiReportPdf {
     public byte[] render(AiReportView report) {
-        if(!report.status().equals("READY") || !ReportContent.VERSION.equals(report.templateVersion()))
+        if(!report.status().equals("READY") || !Set.of(ReportContent.VERSION,ReportContent.ONLINE_VERSION).contains(report.templateVersion()))
             throw new com.libseat.exception.BusinessException(com.libseat.common.ErrorCode.PARAM_INVALID,Messages.text("aiReportPdf.message"));
         return Messages.withLocale(Messages.language(report.locale()), () -> renderSnapshot(report));
     }
@@ -27,6 +27,7 @@ public class AiReportPdf {
             if(fontStream==null)throw new IOException("Missing report font");
             var font=PDType0Font.load(doc,fontStream,true);var layout=new Layout(doc,font);
             var d=report.document();var e=d.evidence();
+            if(ReportContent.ONLINE_VERSION.equals(report.templateVersion()) && !e.path("metadata").path("contractVersion").asString().equals("online-v1"))throw new IllegalArgumentException("Unsupported report evidence");
             layout.title(Messages.text("aiReportPdf.message2"));
             layout.text(e.path("current").path("dateFrom").asString()+" - "+e.path("current").path("dateTo").asString(),15,Color.DARK_GRAY);
             layout.text(scope(e.path("filter")),11,Color.DARK_GRAY);
@@ -53,7 +54,8 @@ public class AiReportPdf {
             layout.text(Messages.text("aiReportPdf.text6")+report.id(),9,Color.GRAY);
             layout.text(Messages.text("aiReportPdf.text7")+report.provider()+" / "+report.model()+Messages.text("aiReportPdf.message18")+report.promptVersion()+Messages.text("aiReportPdf.message19")+report.templateVersion(),9,Color.GRAY);
             layout.text(Messages.text("aiReportPdf.text8")+report.inputTokens()+" / "+report.outputTokens()+Messages.text("aiReportPdf.message20")+(report.usageKnown()?Messages.text("aiReportPdf.message21"):Messages.text("aiReportPdf.message22"))+Messages.text("aiReportPdf.message23")+report.durationMs()+"ms",9,Color.GRAY);
-            for(String period:List.of("current","previous")){
+            if(e.has("metadata")) {layout.text(Messages.text("online.source"));layout.text(Messages.text("online.cutoff")+e.path("metadata").path("asOf").asString());}
+            else for(String period:List.of("current","previous")){
                 layout.ensure(95);
                 layout.text(period.equals("current")?Messages.text("aiReportPdf.message24"):Messages.text("aiReportPdf.message25"),12,new Color(22,61,70));
                 var p=e.path(period);
@@ -71,8 +73,8 @@ public class AiReportPdf {
             doc.getDocumentInformation().setTitle(Messages.text("aiReportPdf.message2"));var bytes=new ByteArrayOutputStream();doc.save(bytes);return bytes.toByteArray();
         }catch(IOException failure){throw new IllegalStateException("PDF export unavailable",failure);}
     }
-    public static String scope(JsonNode filter){return filter.path("libraryName").asString()+ (filter.path("floor").isNull()?"":" · "+filter.path("floor").asString()+Messages.text("aiReportPdf.message30"))+(filter.path("area").isNull()?"":" · "+switch(filter.path("area").asString()){case "QUIET"->Messages.text("aiReportPdf.message31");case "DISCUSSION"->Messages.text("aiReportPdf.message32");case "COMPUTER"->Messages.text("aiReportPdf.message33");default->"";});}
-    private static String quality(JsonNode p){return p.path("quality").isNull()?Messages.text("aiReportPdf.message34"):p.path("quality").asString();}
+    public static String scope(JsonNode filter){return (filter.path("libraryName").isNull()?Messages.text("aiAnalyticsTools.message5"):filter.path("libraryName").asString())+ (filter.path("floor").isNull()?"":" · "+filter.path("floor").asString()+Messages.text("aiReportPdf.message30"))+(filter.path("area").isNull()?"":" · "+switch(filter.path("area").asString()){case "QUIET"->Messages.text("aiReportPdf.message31");case "DISCUSSION"->Messages.text("aiReportPdf.message32");case "COMPUTER"->Messages.text("aiReportPdf.message33");default->"";});}
+    private static String quality(JsonNode p){return p.path("quality").isNull()?Messages.text("aiReportPdf.message34"):ReportContent.quality(p);}
     private static String nullable(JsonNode n){return n.isNull()?Messages.text("aiReportPdf.message35"):n.asString();}
     private static final class Layout implements AutoCloseable {
         final PDDocument doc;final PDType0Font font;PDPageContentStream stream;float y;

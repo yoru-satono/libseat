@@ -81,7 +81,7 @@ public class AiReportService {
             jdbc.update("""
                     insert into ai_reports(report_id,owner_id,request_id,query,filter_hash,status,provider,model,prompt_version,template_version,created_at,locale)
                     values(?,?,?,?::jsonb,?,'GENERATING',?,?,?,?,?,?)
-                    """,id,owner,query.requestId(),encoded,hash,properties.selectedProvider(),models.getObject().getOptions().getModel(),AiReportWriter.PROMPT_VERSION,ReportContent.VERSION,Timestamp.from(clock.instant()),locale.toLanguageTag());
+                    """,id,owner,query.requestId(),encoded,hash,properties.selectedProvider(),models.getObject().getOptions().getModel(),AiReportWriter.PROMPT_VERSION,analytics.online()?ReportContent.ONLINE_VERSION:ReportContent.VERSION,Timestamp.from(clock.instant()),locale.toLanguageTag());
             executor.submit(() -> Messages.withLocale(locale, () -> generate(owner,id,query,permit,started)));
         } catch(RuntimeException failure){permit.close();fail(id,"UNAVAILABLE",Messages.text("aiReportService.message7"),started);throw failure;}
         return get(owner,id);
@@ -106,9 +106,9 @@ public class AiReportService {
                     elapsed(started),Timestamp.from(clock.instant()),id);
             if(updated==1){outcome="succeeded";meters.counter("libseat.ai.report.tokens","kind","input").increment(result.inputTokens());meters.counter("libseat.ai.report.tokens","kind","output").increment(result.outputTokens());}
         }catch(Exception failure){
-            String code=failure instanceof IllegalArgumentException?"INVALID_OUTPUT":failure instanceof BusinessException b && b.getErrorCode()!=ErrorCode.SERVICE_UNAVAILABLE?"ACCESS_OR_INPUT":
+            String code=failure instanceof BusinessException busy && "ANALYTICS_BUSY".equals(busy.getReason())?"BUSY":failure instanceof IllegalArgumentException?"INVALID_OUTPUT":failure instanceof BusinessException b && b.getErrorCode()!=ErrorCode.SERVICE_UNAVAILABLE?"ACCESS_OR_INPUT":
                     failure instanceof TimeoutException || failure.getCause() instanceof TimeoutException?"TIMEOUT":"UNAVAILABLE";
-            fail(id,code,switch(code){case "INVALID_OUTPUT"->Messages.text("aiReportService.message8");case "ACCESS_OR_INPUT"->Messages.text("aiReportService.message9");case "TIMEOUT"->Messages.text("aiReportService.message10");default->Messages.text("aiReportService.message11");},started);
+            fail(id,code,switch(code){case "BUSY"->Messages.text("online.error.ANALYTICS_BUSY");case "INVALID_OUTPUT"->Messages.text("aiReportService.message8");case "ACCESS_OR_INPUT"->Messages.text("aiReportService.message9");case "TIMEOUT"->Messages.text("aiReportService.message10");default->Messages.text("aiReportService.message11");},started);
         }finally{
             permit.close();
             meters.counter("libseat.ai.report.requests","outcome",outcome).increment();

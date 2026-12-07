@@ -120,4 +120,22 @@ class AiToolCallingTest {
         assertThat(prompt.getValue().getInstructions().get(1).getText()).contains("历史查询快照", "中心馆", "2026-11-26");
         verifyNoInteractions(tools);
     }
+
+    @Test void onlineBusyAbortsActualToolLoopAndOnlyExposesOnlineCallbacks() {
+        var analytics=mock(com.libseat.ai.analytics.AiAnalyticsTools.class);
+        when(analytics.online()).thenReturn(true);
+        var busy=new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,"busy","ANALYTICS_BUSY",Map.of());
+        when(analytics.query(eq(owner),any())).thenThrow(busy);
+        when(model.getOptions()).thenReturn(ToolCallingChatOptions.builder().model("fixture").build());
+        when(model.stream(any(Prompt.class))).thenReturn(Flux.just(response("",List.of(call("queryMetrics","{}")),1,1)));
+        var gateway=new SpringAiGateway(ChatClient.builder(model).build(),tools,clock,meters,null,null,analytics);
+        var request=new AiGateway.Request(owner,request().turns(),()->true,com.libseat.entity.UserRole.ADMIN,null,null,List.of(),AiConversations.Purpose.ANALYTICS);
+        assertThatThrownBy(()->gateway.stream(request).collectList().block(Duration.ofSeconds(5)))
+                .satisfies(error->{Throwable cause=error;while(cause.getCause()!=null)cause=cause.getCause();assertThat(cause).isSameAs(busy);});
+        var prompt=ArgumentCaptor.forClass(Prompt.class);verify(model).stream(prompt.capture());
+        assertThat(((ToolCallingChatOptions)prompt.getValue().getOptions()).getToolCallbacks())
+                .extracting(t->t.getToolDefinition().name()).containsExactly("getAnalyticsFilters","queryMetrics","comparePeriods","getAnalyticsStatus");
+        assertThat(prompt.getValue().getSystemMessage().getText()).contains("在线业务库","手动重试");
+        verify(analytics).query(eq(owner),any());verifyNoInteractions(tools);
+    }
 }

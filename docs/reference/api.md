@@ -57,7 +57,7 @@ SIZE_OUT_OF_RANGE 和 INVALID_VALUE。旧客户端可继续展示顶层 message�
 | R | status: ReservationStatus；dateFrom/dateTo: YYYY-MM-DD，分别包含起止日期；不提供时不限制该边界 |
 | SeatQuery | libraryId: UUID，floor: short，area: SeatArea，hasComputer/hasPower/hasWindow: boolean；availableOnly: boolean 默认 true；date: YYYY-MM-DD，startTime/endTime: HH:mm；P |
 | AuditQuery | adminId: UUID；targetType/targetId: string；dateFrom/dateTo: YYYY-MM-DD 或带偏移 ISO 日期时间；targetType 转小写后精确匹配 |
-| AnalyticsQuery | 必填 dateFrom/dateTo: YYYY-MM-DD，包含两端，共 1–366 天；可选 libraryId: UUID、floor: integer（-32768–32767）、area: QUIET/DISCUSSION/COMPUTER；无分页 |
+| AnalyticsQuery | 必填 dateFrom/dateTo: YYYY-MM-DD，包含两端，共 1–366 天；可选 libraryId: UUID、floor: integer（-32768–32767）、area: QUIET/DISCUSSION/COMPUTER、includeHours: boolean（在线默认 false，离线忽略）；无分页 |
 
 SeatQuery 的 date/startTime/endTime 须全有或全无，且开始早于结束，否则 A0400。匿名座位列表始终仅包含状态 AVAILABLE；availableOnly=false 允许显示时段已占用座位，不能显示停用座位。提供时段时 availableForPeriod 是占用判断，未提供时为 null；它不表示账号资格、额度、开放时间等全部预约条件已满足。座位详情不计算指定时段可用性。
 
@@ -178,14 +178,15 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 
 ### 管理员运营分析
 
-来源：[AnalyticsController](../../backend/src/main/java/com/libseat/controller/AnalyticsController.java)、[AnalyticsService](../../backend/src/main/java/com/libseat/service/AnalyticsService.java)、[前端分析类型](../../frontend/src/api/admin/analytics.ts)。
+来源：[AnalyticsController](../../backend/src/main/java/com/libseat/controller/AnalyticsController.java)、[统一入口 AnalyticsFacade](../../backend/src/main/java/com/libseat/analytics/AnalyticsFacade.java)、[在线类型](../../backend/src/main/java/com/libseat/analytics/online/OnlineAnalytics.java)和[前端分析类型](../../frontend/src/api/admin/analytics.ts)。启动配置选择 online/offline，响应按模式区分；客户端不可指定来源。
 
 | 方法 | 路径 | 权限 | 输入 | 成功 data | 行为 / 主要失败 |
 | --- | --- | --- | --- | --- | --- |
-| GET | `/admin/analytics/filters` | ADMIN | 无查询参数 | `AnalyticsFilters` | 已发布 ADS 涉及的馆和 DWS 中的楼层、区域；分析关闭或连接不可用 C0002 |
-| GET | `/admin/analytics/dashboard` | ADMIN | AnalyticsQuery | `AnalyticsDashboard` | 同一只读快照中的指标、覆盖与发布记录；范围/楼层/区域错误 A0400，日期/UUID 类型或缺参 A0402，分析维度无此馆 A0410，分析不可用 C0002 |
+| GET | `/admin/analytics/filters` | ADMIN | 无查询参数 | `AnalyticsFilters` | online 查询当前业务馆和座位位置；offline 查询数仓维度/DWS；关闭或不可用 C0002 |
+| GET | `/admin/analytics/dashboard` | ADMIN | AnalyticsQuery | online: `OnlineDashboard`；offline: `AnalyticsDashboard` | 同一只读快照；范围/楼层/区域错误 A0400，日期/UUID 类型或缺参 A0402，无此馆 A0410，不可用 C0002 |
+| GET | `/admin/analytics/comparison` | ADMIN | 日期和筛选同上，另有 previousFrom/previousTo、metric、groupBy、direction | online: `OnlineComparison`；offline: 既有 AI 比较结构 | 两期等长；省略前期时使用紧接当前区间之前的等长周期；同一快照计算 |
 
-沿用 ADMIN 权限和 Result 包装；未登录 A0100、令牌过期 A0201、普通用户 A0301。后端默认关闭分析功能，返回 C0002“运营分析尚未启用”；连接或读取失败返回 C0002“分析服务暂时不可用，业务功能仍可使用”，不回退到业务库计算。启用配置见[配置参考](configuration.md#分析连接与数据平台配置)。
+沿用 ADMIN 权限和 Result 包装；未登录 A0100、令牌过期 A0201、普通用户 A0301。后端默认关闭分析功能，返回 C0002“运营分析尚未启用”；连接或读取失败返回 C0002“分析服务暂时不可用，业务功能仍可使用”，不自动切换到另一来源。在线 C0002 另含稳定 reason：ANALYTICS_DISABLED / UNAVAILABLE / BUSY / TIMEOUT / DATA_INVALID / NUMERIC_OVERFLOW（均带 ANALYTICS_ 前缀），严重质量错误的 details 仅含原因码及数量。启用配置见[配置参考](configuration.md#分析连接与数据平台配置)。
 
 ### AI 基础聊天
 
@@ -254,29 +255,30 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 
 | 方法 | 路径 | 输入 | 成功 data 或事件 |
 | --- | --- | --- | --- |
-| GET | `/admin/ai/status` | 无 | `{enabled: boolean, analyticsEnabled: boolean}`，只报告配置开关，不证明连接健康 |
+| GET | `/admin/ai/status` | 无 | `{enabled: boolean, analyticsEnabled: boolean, analyticsMode: "online"|"offline"}`，只报告配置，不证明连接健康 |
 | POST | `/admin/ai/conversations` | 无 | `AiConversation`，绑定 ANALYTICS 用途，actions 为空 |
 | GET | `/admin/ai/conversations/{id}` | UUID | 本人运营会话，包含成功文字、运营工具快照和知识来源 |
 | DELETE | `/admin/ai/conversations/{id}` | UUID | null，删除会话并停止生成 |
 | POST | `/admin/ai/conversations/{id}/messages` | `{message: string}`，非空白、最多2000字符 | SSE，沿用 start/delta/tool_result/knowledge_sources/done/error |
 | POST | `/admin/ai/conversations/{id}/cancel` | `{requestId: UUID}` | null，仅停止对应当前生成 |
 
-除 status 外沿用 AI 开关及会话预算。分析关闭仍可建立会话或解释口径，但数据工具返回 C0002；页面根据 analyticsEnabled 禁用发送。分析故障不返回伪造空数据，也不读取业务库汇总。运营入口与原 `/ai/conversations` 不交叉访问，不注册个人查询或预约准备工具。
+除 status 外沿用 AI 开关及会话预算。分析关闭仍可建立会话或解释口径，但数据工具返回 C0002；页面根据 analyticsEnabled 禁用发送。分析故障不返回伪造空数据，也不自动切换来源。运营入口与原 `/ai/conversations` 不交叉访问，不注册个人查询或预约准备工具。
 
-运营 `tool_result` 沿用 `{id, type, query, queriedAt, data}`；type 为 getAnalyticsFilters/queryMetrics/comparePeriods/getPublicationStatus。完整数据直接展示并随成功历史保存。模型的工具响应及后续历史副本去除冗长趋势和批次明细。运营文本先缓冲，取得工具结果时由后端按事实生成最终 delta 和历史文字；无结果的追问或知识解释使用模型文本。
+运营 `tool_result` 沿用 `{id, type, query, queriedAt, data}`；type 为 getAnalyticsFilters/queryMetrics/comparePeriods，以及 offline 的 getPublicationStatus 或 online 的 getAnalyticsStatus；在线外层 queriedAt 与 metadata.queriedAt 为同一完成时刻。完整数据直接展示并随成功历史保存。模型的工具响应及后续历史副本去除冗长趋势和批次明细。运营文本先缓冲，取得工具结果时由后端按事实生成最终 delta 和历史文字；无结果的追问或知识解释使用模型文本。
 
 | 工具参数 | 字段 |
 | --- | --- |
 | getAnalyticsFilters | 可选 name、page（1–1000，默认1）；固定每页20馆 |
 | queryMetrics | 可选 dateFrom/dateTo、libraryId、floor、area、metric、groupBy、direction |
 | comparePeriods | 同上，另加可选 previousFrom/previousTo；两期须等长 |
-| getPublicationStatus | 可选 dateFrom/dateTo |
+| getPublicationStatus | 仅 offline 注册，可选 dateFrom/dateTo |
+| getAnalyticsStatus | 仅 online 注册，无参数，返回 `{kind:"STATUS", mode:"online", enabled, available, reason}`；不含指标或发布批次 |
 
 日期两端同时省略时默认上海最近七个完整自然日；只给一端 A0400，每期1–366天。前期两端省略时取上一等长周期。floor 为 short 范围整数，area 为 QUIET/DISCUSSION/COMPUTER。metric 为 ROOT_RESERVATIONS（默认）/CHECKIN_RATE/NO_SHOW_RATE/USAGE_MINUTES/WAITLIST_CONVERSION_RATE，groupBy 为 TOTAL（默认）/LIBRARY，direction 为 DESC（默认）/ASC。工具拒绝额外参数与未知枚举；库中不存在的 libraryId 为 A0410。身份由服务端传入，不属于工具参数。
 
 queryMetrics/comparePeriods 的 data 包含 kind（METRICS/COMPARISON）、metric、groupBy、direction、filter（libraryId/libraryName/floor/area）、current、previous、comparable、comparisonReason、change、ranking、excludedLibraries、totalLibraries。getPublicationStatus 的 data 为 `{kind: "PUBLICATION", current}`。getAnalyticsFilters 返回 `{items: [{id,name}], total, page, pageSize, locations: [{libraryId,floor,area}]}`。
 
-每期 current/previous 包含 dateFrom/dateTo、publishedDays/publishedDates、missingDates、coverage（COMPLETE/PARTIAL/NONE）、quality（PASS/WARN/null）、asOfFrom/asOfTo 及 partitions。partitions 沿用分析接口的业务日期、模型/输入批次、截点与发布时间。指标查询另带 summary（复用 Metrics 或 null）和所选指标的 daily（businessDate、published、value、numerator、denominator）。previous 在非比较时为 null。
+以下周期字段及缺失发布规则只适用于 offline；online 使用下文 OnlinePeriod/Metadata，不含发布字段。每期 current/previous 包含 dateFrom/dateTo、publishedDays/publishedDates、missingDates、coverage（COMPLETE/PARTIAL/NONE）、quality（PASS/WARN/null）、asOfFrom/asOfTo 及 partitions。partitions 沿用分析接口的业务日期、模型/输入批次、截点与发布时间。指标查询另带 summary（复用 Metrics 或 null）和所选指标的 daily（businessDate、published、value、numerator、denominator）。previous 在非比较时为 null。
 
 change 为 `{delta, percentagePoints, relativeChange, reason}`，均为后端计算。change 可选 reasonCode 为 ZERO_DENOMINATOR 或 ZERO_BASELINE，分别表示比例不可判定及无法计算相对变化。可计算时省略，历史数据也可能无此字段。比例的 percentagePoints 是百分点值，relativeChange 为小数比例；分母零则变化字段为空，前期零则仅相对变化为空。任一期未完整发布时 change=null、ranking=[]、comparable=false，已发布汇总仍保留。排名行含 rank、libraryId/libraryName、value、numerator/denominator、previousValue、change；最多10行，并列采用竞赛名次，按馆名/ID稳定排序，当前比例分母零不参与排名。空值与发布边界见 [AI4 指南](../guides/ai-analytics.md)。
 
@@ -799,7 +801,22 @@ total 为总条数，totalPages=ceil(total/pageSize)，零条时为 0；列表�
 | `libraries` | array | 每项 `id: UUID, name: string`；按名称、ID 排序，包含已发布但无座位/无事实的馆 |
 | `locations` | array | 每项 `libraryId: UUID, floor: integer, area: string`；从 DWS 去重，按馆/楼层/区域排序 |
 
-### AnalyticsDashboard
+### OnlineDashboard 与 OnlineComparison
+
+公开在线类型见 [OnlineAnalytics.java](../../backend/src/main/java/com/libseat/analytics/online/OnlineAnalytics.java)，前端见 [online.ts](../../frontend/src/api/admin/online.ts)。
+
+| 类型 | 字段及语义 |
+| --- | --- |
+| Metadata | contractVersion=`online-v1`、metricVersion=`1.0`、source=`BUSINESS_DB`、timezone=`Asia/Shanghai`、asOf（统计截止）、queriedAt（查询完成） |
+| OnlinePeriod | dateFrom/dateTo、periodStatus=`COMPLETE/IN_PROGRESS`、dataStatus=`EMPTY/HAS_RECORDS`、quality=`{status:PASS/WARN,issues:[{code,count}]}`、summary（AnalyticsMetrics）、daily（businessDate、periodStatus、dataStatus、metrics） |
+| OnlineDashboard | metadata、filter（libraryId/libraryName/floor/area）、period、hours；includeHours=false 时 hours=[]，true 时每天24项整数秒 |
+| OnlineComparison | metadata、filter、current、previous、comparable、comparisonReason、changes、ranking、excludedLibraries、totalLibraries |
+
+COMPLETE 只表示自然日结束，不保证业务状态全部判定。无记录的成功查询为 EMPTY，完整零计数、零分母比例 null；服务错误不返回空结果。包含今天的比较 comparable=false、comparisonReason=PERIOD_IN_PROGRESS，changes 的五个指标值均为 null，ranking=[]；已结束的空周期仍可比较。未来日期非法。Changes 以五个指标枚举为键，值为 `{delta,percentagePoints,relativeChange,reasonCode}`，零分母/零基数分别为 ZERO_DENOMINATOR/ZERO_BASELINE；relativeChange 是小数比例。排名增加 smallSample，默认阈值20；只排除零分母，不排除小样本。
+
+在线 AI queryMetrics/comparePeriods 另含 kind、metric、groupBy、direction、change 和 queriedAt，复用相同核心结果。统一截止时间由服务端生成，不接受客户端 asOf。完整边界见[在线契约](../drafts/online-analytics-contract.md)。
+
+### AnalyticsDashboard（offline）
 
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
@@ -862,7 +879,9 @@ IN_USE 为兼容状态；CHECKIN_REMINDER/SYSTEM 的枚举存在不代表自动�
 
 视图包含 query、status、locale、document、selection、provider、model、promptVersion、templateVersion、inputTokens/outputTokens、usageKnown、durationMs、failureCode/failureMessage 和创建/完成时间。document 保存 evidence、已格式化 metrics、固定编号 facts、每日 trends 和允许建议集合；summary/highlights/suggestions 是服务端渲染文本。历史读取/导出不要求 AI 或分析连接启用。locale 为首次创建时选定的生成语言，旧记录默认 zh-CN。详情和 PDF 使用快照语言。
 
-状态 `GENERATING / READY / FAILED`。同一所有者和请求 ID 的相同规范化参数复用任务，切换语言不会重生成；另一语言使用新请求 ID；参数不一致返回 A0400。新的重试使用新请求 ID。报告查询不跨所有者，同为管理员也返回 A0410；降权返回 A0301。缺失发布不是失败，而是带明确缺口的报告，禁用差值与排名。模型、分析故障、超时或非法模型引用生成 FAILED；失败码分别包括 UNAVAILABLE、TIMEOUT、INVALID_OUTPUT、ACCESS_OR_INPUT，重启中断为 INTERRUPTED，不提供自动重试接口。
+在线新报告 templateVersion=`weekly-online-v1`，document.evidence 保存 OnlinePeriod 和 Metadata；旧 `weekly-v1` 保留原批次与快照。两版均可在 AI/分析关闭时读取和导出，不重新查询业务记录。未知模板拒绝渲染。
+
+状态 `GENERATING / READY / FAILED`。同一所有者和请求 ID 的相同规范化参数复用任务，切换语言不会重生成；另一语言使用新请求 ID；参数不一致返回 A0400。新的重试使用新请求 ID。报告查询不跨所有者，同为管理员也返回 A0410；降权返回 A0301。offline 缺失发布不是失败，而是带明确缺口的报告，禁用差值与排名；online 成功无记录是零计数/null 比率，BUSY 为终态 FAILED、failureCode=BUSY，用户手动新建请求重试。模型、分析故障、超时或非法模型引用生成 FAILED；失败码分别包括 UNAVAILABLE、TIMEOUT、INVALID_OUTPUT、ACCESS_OR_INPUT，重启中断为 INTERRUPTED，不提供自动重试接口。
 
 ## 错误码
 

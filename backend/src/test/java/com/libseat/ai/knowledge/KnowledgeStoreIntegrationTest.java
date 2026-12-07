@@ -89,6 +89,20 @@ class KnowledgeStoreIntegrationTest {
         assertThatThrownBy(() -> store.section("user", "cancel", "v1", UserRole.STUDENT)).isInstanceOf(BusinessException.class);
         assertThat(store.section("user", "cancel", "v2", UserRole.STUDENT).body()).contains("v2");
     }
+    @Test void liveAnalyticsKnowledgeIsIndexedInBothLanguagesWithAdministratorAcl() {
+        var catalog=new KnowledgeCatalog().load();
+        var sections=catalog.sections().stream().filter(s->Set.of("admin-analytics","metric-conventions").contains(s.sectionId())).toList();
+        var chunks=sections.stream().flatMap(s->KnowledgeCatalog.split(s).stream()).toList();
+        store.sync(new KnowledgeCatalog.Catalog(sections,chunks,"live-analytics-fixture"),false);
+        for(var locale:List.of(Locale.SIMPLIFIED_CHINESE,Locale.US)){
+            var result=store.search("online BUSY COMPLETE",UserRole.ADMIN,0,locale);
+            assertThat(result.sources()).isNotEmpty().allMatch(source->source.sourceId().startsWith("en-")==Locale.US.equals(locale));
+            assertThat(result.sources()).anyMatch(source->source.sectionId().equals("admin-analytics"));
+            for(var source:result.sources())assertThat(store.section(source.sourceId(),source.sectionId(),source.version(),UserRole.ADMIN).body())
+                    .contains("BUSY","COMPLETE");
+            assertThat(store.search("online BUSY",UserRole.STUDENT,0,locale).sources()).isEmpty();
+        }
+    }
     @Test void failedBuildAndModelMismatchNeverReplacePublishedGeneration() {
         store.sync(catalog("v1", true), false); var before = store.active();
         fail.set(true);

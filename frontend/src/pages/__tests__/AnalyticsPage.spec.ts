@@ -4,6 +4,7 @@ import AnalyticsPage from '../admin/AnalyticsPage.vue'
 
 const mocks = vi.hoisted(() => ({ filters: vi.fn(), dashboard: vi.fn() }))
 vi.mock('@/api/admin/analytics', () => ({ analyticsApi: mocks }))
+vi.mock('@/api/admin/ai', () => ({ adminAiApi: { status: async () => ({ data: { data: { analyticsMode: 'offline' } } }) } }))
 
 describe('运营分析', () => {
   it('未发布数据不显示虚构的零指标，查询失败仍保留旧响应', async () => {

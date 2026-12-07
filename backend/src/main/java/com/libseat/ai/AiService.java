@@ -155,10 +155,14 @@ public class AiService {
                     }
                 }, error -> {
                     outcome.set(error instanceof TimeoutException ? "timeout" : "failed");
+                    BusinessException analyticsError=null;
+                    if(analytics)for(Throwable cause=error;cause!=null;cause=cause.getCause())if(cause instanceof BusinessException b && b.getReason()!=null && b.getReason().startsWith("ANALYTICS_")){analyticsError=b;break;}
+                    String failureReason=analyticsError==null?(error instanceof TimeoutException?"AI_RESPONSE_TIMEOUT":"AI_GENERATION_FAILED"):analyticsError.getReason();
+                    String failureMessage=analyticsError==null?(error instanceof TimeoutException?Messages.text(locale,"aiService.message2"):Messages.text(locale,"aiService.message3")):Messages.text(locale,"online.error."+failureReason);
                     if (!lease.isClosed()) {
                         try { send(emitter, "error", Map.of("code", "C0002", "message",
-                                error instanceof TimeoutException ? Messages.text(locale, "aiService.message2") : Messages.text(locale, "aiService.message3"),
-                                "reason", error instanceof TimeoutException ? "AI_RESPONSE_TIMEOUT" : "AI_GENERATION_FAILED")); }
+                                failureMessage,
+                                "reason", failureReason)); }
                         catch (RuntimeException ignored) { /* disconnected client */ }
                     }
                     lease.cancel();

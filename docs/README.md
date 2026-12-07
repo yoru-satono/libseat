@@ -14,6 +14,7 @@
 | 生成、保存和下载运营周报 | [AI5 周报说明](guides/ai-reports.md) |
 | 启用和维护规则知识库 | [AI2 使用说明](guides/ai-knowledge.md) |
 | 在 AI 助手中确认预约和取消、升级已有业务库 | [AI3 使用说明](guides/ai-actions.md) |
+| 启用在线看板、AI 和周报 | [在线接入与升级](guides/online-analytics.md) |
 | 管理员指标问答、周期比较、各馆排名 | [AI4 使用说明](guides/ai-analytics.md) |
 | 切换语言、维护文案与升级双语部署 | [语言资源指南](guides/i18n.md) |
 | 修改代码、联调接口 | [开发指南](guides/development.md)、[接口契约](reference/api.md) |
@@ -49,9 +50,9 @@
 
 ## 改造草稿
 
-[在线分析七阶段实施草稿](drafts/online-analytics-plan.md)与[在线分析指标和接口契约草案](drafts/online-analytics-contract.md)用于后续在线化。第一阶段已交付契约及独立样例，运行接口仍采用现行离线契约；草稿不替代上述使用指南和参考资料。
+[在线分析七阶段实施草稿](drafts/online-analytics-plan.md)与[在线分析指标和接口契约草案](drafts/online-analytics-contract.md)记录分阶段改造。第一至三阶段已交付契约、独立样例、在线内核及看板/AI/周报接入；第四至七阶段待实施。默认仍为 offline，当前在线接口与升级见[在线接入指南](guides/online-analytics.md)及上述参考资料。
 
-第二阶段内核的只读角色、配置、隔离测试与显式负载入口见[在线分析内核验证](guides/online-analytics-kernel.md)。公开接口接入属于第三阶段。
+第二阶段内核的只读角色、配置、隔离测试与显式负载入口见[在线分析内核验证](guides/online-analytics-kernel.md)。第三阶段的公开接口、版本化报告和双语验证见[接入指南](guides/online-analytics.md)。
 
 ## 历史材料
 

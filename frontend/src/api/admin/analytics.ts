@@ -1,4 +1,6 @@
 import http from '../http'
+import type { OnlineDashboard, OnlineComparison } from './online'
+import type { AnalyticsMetric, AnalyticsPayload } from './ai'
 import type { ApiResponse } from '@/types/api'
 
 export interface Metrics {
@@ -21,8 +23,10 @@ export interface AnalyticsDashboard {
   missingDates: string[]; coverage: 'NONE' | 'PARTIAL' | 'COMPLETE'; quality: 'PASS' | 'WARN' | null
   recentRuns: { workflowId: string; mode: string; status: string; dateFrom: string | null; dateTo: string | null; startedAt: string; finishedAt: string | null; errorPhase: string | null; errorType: string | null }[]
 }
-export interface AnalyticsQuery { dateFrom: string; dateTo: string; libraryId?: string; floor?: number; area?: string }
+export interface AnalyticsQuery { dateFrom: string; dateTo: string; libraryId?: string; floor?: number; area?: string; includeHours?: boolean }
 export const analyticsApi = {
-  filters: () => http.get<ApiResponse<AnalyticsFilters>>('/admin/analytics/filters'),
-  dashboard: (params: AnalyticsQuery) => http.get<ApiResponse<AnalyticsDashboard>>('/admin/analytics/dashboard', { params }),
+  filters: (signal?: AbortSignal) => http.get<ApiResponse<AnalyticsFilters>>('/admin/analytics/filters', { signal }),
+  dashboard: (params: AnalyticsQuery, signal?: AbortSignal) => http.get<ApiResponse<AnalyticsDashboard | OnlineDashboard>>('/admin/analytics/dashboard', { params, signal }),
+  comparison: (params: Omit<AnalyticsQuery, 'includeHours'> & { previousFrom?: string; previousTo?: string; metric?: AnalyticsMetric; groupBy?: 'TOTAL' | 'LIBRARY'; direction?: 'ASC' | 'DESC' }, signal?: AbortSignal) =>
+    http.get<ApiResponse<OnlineComparison | AnalyticsPayload>>('/admin/analytics/comparison', { params, signal }),
 }

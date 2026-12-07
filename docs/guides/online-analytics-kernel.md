@@ -1,12 +1,12 @@
 # 在线分析内核开发与验证
 
-日期：2026-12-07。第一阶段基线：`ccf90ae`。第二阶段交付统一在线指标内核；看板、管理员 AI 和周报仍使用原离线接口，第三阶段再接入在线结果。数据与响应定义见[契约草案](../drafts/online-analytics-contract.md)。
+日期：2026-12-07。第一阶段基线：`ccf90ae`。第二阶段交付统一在线指标内核；第三阶段已通过统一入口接入看板、管理员 AI 和周报，升级见[在线接入指南](online-analytics.md)。数据与响应定义见[契约草案](../drafts/online-analytics-contract.md)。
 
 ## 内核与连接
 
-`backend/src/main/java/com/libseat/analytics/online/` 提供类型、配置和服务。服务的 filters、dashboard、query、compare、report 为可信内部方法，均校验当前管理员身份；不新增公开 HTTP 路由。授权复用当前账号检查，读取前后各检查一次，避免降权后交付结果。
+`backend/src/main/java/com/libseat/analytics/online/` 提供类型、配置和服务。服务的 filters、dashboard、query、compare、report 为可信内部方法，均校验当前管理员身份；公开路由由第三阶段统一入口提供。授权复用当前账号检查，读取前后各检查一次，避免降权后交付结果。
 
-默认 `analytics.mode=offline`、`analytics.enabled=false`。`ANALYTICS_MODE=online` 且 `ANALYTICS_ENABLED=true` 时注册独立的 onlineAnalyticsDataSource、onlineAnalyticsTransactionManager 和 OnlineAnalyticsService；旧 analyticsDataSource 不创建。`ANALYTICS_URL`、`ANALYTICS_USER`、`ANALYTICS_PASSWORD` 必须显式填写，不继承业务写账号。当前阶段不要在业务部署中启用在线模式：旧接口会返回 C0002，不会向业务库执行数仓 SQL。
+默认 `analytics.mode=offline`、`analytics.enabled=false`。`ANALYTICS_MODE=online` 且 `ANALYTICS_ENABLED=true` 时注册独立的 onlineAnalyticsDataSource、onlineAnalyticsTransactionManager 和 OnlineAnalyticsService；旧 analyticsDataSource 不创建。`ANALYTICS_URL`、`ANALYTICS_USER`、`ANALYTICS_PASSWORD` 必须显式填写，不继承业务写账号。第三阶段已支持三个公开入口同时在线查询；启用前按接入指南准备专用只读身份及索引。旧 AnalyticsService 仍只处理 offline，不会向业务库执行数仓 SQL。
 
 在线连接池最大 2、最小空闲 0，获取连接最多等待 1 秒。单次只读事务和语句超时均为 5 秒，最多接纳 5 个并发调用；超额立即返回 ANALYTICS_BUSY。查询使用独立 REQUIRES_NEW、REPEATABLE READ 事务，先建立快照再固定服务端 Clock 截止时间；不持有业务记录写锁，不跨模型请求持有事务。
 
