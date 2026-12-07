@@ -1,14 +1,14 @@
 # 在线数据分析指标与接口契约草案
 
-日期：2026-12-07。实现核对基线：`984f67d`，业务代码基线：`b92e187`。第一阶段固定契约，第二至三阶段已实现在线内核与三个入口接入。默认 offline；online 的实际升级与验证见[接入指南](../guides/online-analytics.md)。
+日期：2026-12-07。实现核对基线：`984f67d`，业务代码基线：`b92e187`。第一阶段固定契约，第二至四阶段已实现在线内核、三个入口及候补过程。默认 offline；online 的实际升级与验证见[接入指南](../guides/online-analytics.md)。
 
 本契约供后端、前端和测试实现统一在线指标服务。看板、管理员 AI 和周报使用相同的输入规则、计算口径和返回类型。第一阶段只交付设计、独立样例与校验测试，不切换连接、不新增运行时类型、不修改数据库。
 
 ## 版本与数据边界
 
-指标公式沿用 `1.0`，响应契约为 `online-v1`，数据来源标记为 `BUSINESS_DB`。响应版本与指标版本分开，后续增加指标时单独评估指标版本升级。
+在线指标版本为 `2.0`，响应契约保持兼容扩展的 `online-v1`，来源为 `BUSINESS_DB`。原五项公式不变；weekly-online-v1 适配器继续输出五项投影和指标版本 `1.0`，离线契约不变。
 
-在线查询读取业务库已提交记录及当前馆舍、座位属性，不还原过去任意时刻的状态。查询完成不证明历史采集或业务记录完整。记录使用时长不等于物理占座时长；人数、容量利用率与候补过程分析属于第四阶段及以后。
+在线查询读取业务库已提交记录及当前馆舍、座位属性，不还原过去任意时刻的状态。查询完成不证明历史采集或业务记录完整。记录使用时长不等于物理占座时长；第四阶段新增人数及候补过程，容量利用率仍不在范围内。
 
 读取只使用明确字段和管理员权限，不向模型或普通用户暴露个人明细、密码、邮箱、学工号或 QR token。质量异常的对外响应只返回原因码及聚合数量，记录 ID 仅用于有权限的内部诊断。
 
@@ -24,7 +24,7 @@
 - `dateTo` 早于 `asOf` 对应的上海日期时，`periodStatus=COMPLETE`；包含当天为 `IN_PROGRESS`。这里 COMPLETE 仅指自然日已结束，不表示预约状态均已判定。
 - 分析不修改业务状态，也不按当前时间把 ACTIVE 算作 NO_SHOW。现有预约调度每五分钟、候补调度每分钟处理到期状态；开启自动刷新也不能消除业务调度延迟。
 
-## 五项指标与计算精度
+## 八项指标与计算精度
 
 | 指标 | 精确定义 | 空值与说明 |
 | --- | --- | --- |
@@ -33,6 +33,8 @@
 | 爽约率 | N / (C + N) | 与签到率同分母；不用用户累计爽约次数 |
 | 记录使用分钟数 | 各根链合并有效区间后向下取整秒，再合计，最后除以 60 | 未使用为 0；不能把预约时长当作已使用时长 |
 | 候补记录转化率 | V / (V + E)，V 为 CONVERTED 候补数，E 为 EXPIRED 候补数 | WAITING、NOTIFIED 不进分母；分母 0 为 null |
+
+新增 `checkedInUserCount`：符合现有签到口径的根预约按用户去重。每日、整期、每日单馆、整期单馆独立计算，跨日及跨馆不能相加，用户 ID 不离开数据库聚合。新增 `usageMinutesPerCheckedInUser`：记录秒数÷60÷同期签到人数，人数零为 null。新增 `rootCancellationRate`：取消根预约数÷全部根预约数，保留 `rootCancellationNumerator`、`rootCancellationDenominator`，续约子段不另计取消。
 
 续约链必须属于同一用户、座位、馆和日期。对于 CHECKED_IN、IN_USE、COMPLETED 段，有效起点为预约开始与签到时间的较晚者；有效终点为预约结束、完成时间（存在时）与 `asOf` 的最早者。非正区间为零；其他状态为零。提前签到不增加用时，提前签退截断用时，未来预签到续约段未开始时为零。
 
@@ -44,11 +46,11 @@
 
 ## 结果类型与状态
 
-以下为待实现的公共类型说明，Java 和 TypeScript 定义在后续接入时建立。数值以 JSON number 表达，计算采用整数及十进制类型；若计数或秒数超出 JavaScript 安全整数范围，应拒绝交付并记录诊断，不允许静默精度损失。
+以下公共类型已在 Java 和 TypeScript 中实现。数值以 JSON number 表达，计算采用整数及十进制类型；若计数或秒数超出 JavaScript 安全整数范围，应拒绝交付并记录诊断，不允许静默精度损失。
 
 | 类型 | 字段与含义 |
 | --- | --- |
-| Metadata | `contractVersion="online-v1"`、`metricVersion="1.0"`、`source="BUSINESS_DB"`、`timezone="Asia/Shanghai"`、`asOf`、`queriedAt` |
+| Metadata | `contractVersion="online-v1"`、`metricVersion="2.0"`、`source="BUSINESS_DB"`、`timezone="Asia/Shanghai"`、`asOf`、`queriedAt` |
 | Filter | `libraryId: UUID或null`、`libraryName: string或null`、`floor: integer或null`、`area: enum或null`；全馆时馆 ID 和名称均为 null，展示层翻译“全部馆” |
 | Quality | `status: PASS或WARN`、`issues: [{code, count}]`；按原因码排序、数量为正整数。PASS 的 issues 为空；WARN 只含警告 |
 | Period | `dateFrom`、`dateTo`、`periodStatus: COMPLETE或IN_PROGRESS`、`dataStatus: EMPTY或HAS_RECORDS`、`quality: Quality`、`summary: Metrics`、`daily: Day[]` |
@@ -57,9 +59,9 @@
 | Change | `delta`、`percentagePoints`、`relativeChange`、`reasonCode`；不适用或不可计算的数值为 null |
 | RankingItem | `rank`、`libraryId`、`libraryName`、`value`、`numerator`、`denominator`、`smallSample`、`previousValue`、`change` |
 
-`Metrics` 保留现有 camelCase 数值字段：`rootReservationCount`、`checkedRootCount`、`noShowRootCount`、`activeRootCount`、`cancelledRootCount`、`usageSeconds`、`usageMinutes`、`convertedWaitlistCount`、`expiredWaitlistCount`、`pendingWaitlistCount`，以及 `checkinNumerator`、`checkinDenominator`、`checkinRate`、`noShowNumerator`、`noShowDenominator`、`noShowRate`、`waitlistNumerator`、`waitlistDenominator` 和 `waitlistConversionRate`。除三个 Rate 外均非 null。分母为零时对应 Rate 为 null。
+`Metrics` 保留现有 camelCase 数值字段：`rootReservationCount`、`checkedRootCount`、`noShowRootCount`、`activeRootCount`、`cancelledRootCount`、`usageSeconds`、`usageMinutes`、`convertedWaitlistCount`、`expiredWaitlistCount`、`pendingWaitlistCount`，以及 `checkinNumerator`、`checkinDenominator`、`checkinRate`、`noShowNumerator`、`noShowDenominator`、`noShowRate`、`waitlistNumerator`、`waitlistDenominator` 和 `waitlistConversionRate`。2.0 兼容追加上述五个字段；人数为整数，人数零时人均分钟 null，分母零时对应 Rate 为 null。旧响应可能缺少新字段，显示为空，不伪造零。
 
-`dataStatus` 仅反映过滤后是否有根预约或候补记录：总数为零为 EMPTY，否则 HAS_RECORDS。无记录时 summary 仍是完整 Metrics：计数与秒为零，三个比率为 null；不沿用“无批次时 summary=null”。正常返回不含用户明细。
+`dataStatus` 仅反映过滤后是否有根预约或候补记录：总数为零为 EMPTY，否则 HAS_RECORDS。无记录时 summary 仍是完整 Metrics：计数与秒为零，四个比率及人均分钟为 null；不沿用“无批次时 summary=null”。正常返回不含用户明细。
 
 错误沿用现有 Result 包装和 HTTP 处理习惯，业务消息按请求语言生成。失败响应 `data=null`，不能伪造 PASS、空数据或零指标：
 
@@ -91,7 +93,7 @@
 | AI `getPublicationStatus` | 在线模式不再注册，替换为 `getAnalyticsStatus`，只返回配置启用和连接可用状态，不提供发布批次或改变统计结果 |
 | 周报内部调用 | 使用同一服务，在一份快照中获取两周五项指标、每日点及 Metadata，随后释放事务再调用模型 |
 
-`metric` 枚举沿用 ROOT_RESERVATIONS、CHECKIN_RATE、NO_SHOW_RATE、USAGE_MINUTES、WAITLIST_CONVERSION_RATE，默认 ROOT_RESERVATIONS；`groupBy` 为 TOTAL 或 LIBRARY，默认 TOTAL；`direction` 为 ASC 或 DESC，默认 DESC。`changes` 以全部五个指标枚举为键，值为 Change。排名只针对 metric，TOTAL 时 ranking=[]、excludedLibraries=0、totalLibraries=0。
+`metric` 枚举为 ROOT_RESERVATIONS、CHECKIN_RATE、NO_SHOW_RATE、USAGE_MINUTES、WAITLIST_CONVERSION_RATE、CHECKED_IN_USERS、USAGE_MINUTES_PER_CHECKED_IN_USER、ROOT_CANCELLATION_RATE，默认 ROOT_RESERVATIONS；`groupBy` 为 TOTAL 或 LIBRARY，默认 TOTAL；`direction` 为 ASC 或 DESC，默认 DESC。`changes` 以全部八个指标枚举为键，值为 Change。排名只针对 metric，TOTAL 时 ranking=[]、excludedLibraries=0、totalLibraries=0。
 
 两期都必须等长，长度不合法返回参数错误；包含今天时返回 `comparable=false`、`comparisonReason=PERIOD_IN_PROGRESS`，两期汇总和趋势仍可读，changes 的五个值均为 null，ranking=[]。不提供同期进度比较。只要两个周期均已结束就可比较，即使没有记录；空分母对单个指标的 Change 单独处理，不把整个周期认作缺失。
 
@@ -180,3 +182,22 @@ uv run --frozen --project test pytest test/tests/test_analytics_contract.py
 | 保留依赖 | Ollama、pgvector、PDFBox、报告字体、POI | 仍服务知识检索、报告及 Excel，不属于本次删除范围 |
 
 完整实施顺序见[七阶段草稿](online-analytics-plan.md)，当前运行方式仍见[现行文档索引](../README.md)。
+
+## 候补过程接口（2.0）
+
+管理员 GET `/admin/analytics/waitlist-process` 和只读 AI `getWaitlistProcess` 接受相同日期/馆/楼层/区域，AI 可省略双日期使用默认周期。仅 online 提供，offline 明确拒绝 C0002 / ANALYTICS_ONLINE_ONLY，不注册该 AI 工具。日期按候补目标业务日，维度采用当前业务关系。所有聚合在一次独立只读快照内，统一 Metadata/asOf，读取前后均校验管理员权限。HTTP 和工具均使用同一 `kind=WAITLIST_PROCESS` 结果。
+
+| 字段 | 定义 |
+| --- | --- |
+| metadata/filter/dateFrom/dateTo/periodStatus | 与统一在线查询规则一致 |
+| coverage | collectionStartedAt、completeCount（有创建事件）、incompleteCount（无创建事件）、status=SUFFICIENT/INSUFFICIENT、reasonCodes |
+| terminalReasons | 仅完整且已终结过程，`{reason,count}[]`；无完整样本时 [] |
+| notifiedConversion | numerator、denominator、rate、sources={waitlistConfirm,reservationMatch} |
+| pendingNotifiedCount | 完整、曾通知、未终结的记录数 |
+| creationToTermination / creationToConversion | `{averageMinutes,sampleCount}`，分别针对终结与转换；无样本平均值为 null |
+
+coverage 原因码包括 BEFORE_COLLECTION、INCOMPLETE_PROCESS、NO_COMPLETE_SAMPLES。采集起点一次性保存，迁移重跑不重置；旧候补后续真实动作可以记录，但缺少创建事件不进入完整过程指标。覆盖不足时聚合只代表已覆盖完整样本，不补零历史。
+
+通知后转化率分母为完整、曾通知且已终结的候补，分子为其中成功转换者。多次通知只计一次。来源 WAITLIST_CONFIRM（候补确认）及 RESERVATION_MATCH（普通预约匹配）均计入并分别披露；sources 针对该通知后转换群体，未经通知的转换可进入终结分布和转换等待时长。终结原因 CANCELLED、WAIT_EXPIRED、OFFER_EXPIRED、INELIGIBLE、CONVERTED。等待时长从创建事件至终结事件，秒数÷60 后平均至八位小数。进行中周期照常披露状态，不把未终结样本算作失败。
+
+事件保存前后状态、时间、类型、适用的通知时段与截止、预约及来源。创建/实际通知/终结与业务事务同提交，临时撤回通知无事件，失败整体回滚。部分唯一索引保证最多一条终结；随候补生命周期删除。不新增客户端来源参数或锁，保留状态枚举。

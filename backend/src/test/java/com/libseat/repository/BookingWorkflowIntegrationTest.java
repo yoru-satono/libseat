@@ -249,4 +249,93 @@ class BookingWorkflowIntegrationTest extends RepositoryTestBase {
         error(() -> booking.listMyReservations(owner.getId(), null, null, null, 0, 20), ErrorCode.PARAM_INVALID);
         error(() -> booking.listMyReservations(owner.getId(), null, null, null, 1, 101), ErrorCode.PARAM_INVALID);
     }
+    com.libseat.dto.waitlist.WaitlistResponse joinGuest() {
+        var req=new JoinWaitlistRequest();req.setSeatId(seatId);req.setDate(date);req.setStartTime(LocalTime.of(11,0));req.setEndTime(LocalTime.of(12,0));
+        return queue.joinWaitlist(guest.getId(),req);
+    }
+    long eventCount(UUID id,String type) { return jdbc.queryForObject("select count(*) from waitlist_events where waitlist_id=? and event_type=?",Long.class,id,type); }
+    String terminalReason(UUID id) { return jdbc.queryForObject("select terminal_reason from waitlist_events where waitlist_id=? and event_type='TERMINATED'",String.class,id); }
+    @Test void recordsCreationAndAllTerminalReasonsWithoutGuessingLegacyHistory() {
+        var cancelled=joinGuest();queue.cancelWaitlist(guest.getId(),cancelled.id());
+        assertThat(eventCount(cancelled.id(),"CREATED")).isEqualTo(1);assertThat(terminalReason(cancelled.id())).isEqualTo("CANCELLED");
+        var waiting=joinGuest();time.at("11:31");queue.expire(waiting.id());
+        assertThat(terminalReason(waiting.id())).isEqualTo("WAIT_EXPIRED");
+        time.at("10:00");var reservation=reserve(owner,"11:00","12:00");var offered=joinGuest();
+        booking.cancelReservation(owner.getId(),reservation.id(),null);
+        assertThat(eventCount(offered.id(),"NOTIFIED")).isEqualTo(1);
+        var notification=jdbc.queryForMap("select offered_start_time,offered_end_time,notification_deadline from waitlist_events where waitlist_id=? and event_type='NOTIFIED'",offered.id());
+        assertThat(notification.values()).doesNotContainNull();
+        time.at("10:06");queue.expire(offered.id());assertThat(terminalReason(offered.id())).isEqualTo("OFFER_EXPIRED");
+        time.at("10:00");var occupied=reserve(owner,"13:00","14:00");var ineligible=joinGuest();
+        jdbc.update("update users set status='LOCKED' where user_id=?",guest.getId());
+        queue.notifyNextInQueue(seatId,date,LocalTime.of(11,0),LocalTime.of(12,0));
+        assertThat(terminalReason(ineligible.id())).isEqualTo("INELIGIBLE");
+        jdbc.update("update users set status='ACTIVE' where user_id=?",guest.getId());
+        var legacy=joinGuest();jdbc.update("delete from waitlist_events where waitlist_id=?",legacy.id());queue.cancelWaitlist(guest.getId(),legacy.id());
+        assertThat(eventCount(legacy.id(),"CREATED")).isZero();assertThat(eventCount(legacy.id(),"TERMINATED")).isEqualTo(1);
+    }
+    @Test void confirmationAndOrdinaryMatchingRecordExactlyOneConversionWithReservationLink() {
+        var normal=joinGuest();var booked=reserve(guest,"11:00","12:00");
+        assertThat(jdbc.queryForObject("select conversion_source from waitlist_events where waitlist_id=? and event_type='TERMINATED'",String.class,normal.id())).isEqualTo("RESERVATION_MATCH");
+        assertThat(jdbc.queryForObject("select reservation_id from waitlist_events where waitlist_id=? and event_type='TERMINATED'",UUID.class,normal.id())).isEqualTo(booked.id());
+        booking.cancelReservation(guest.getId(),booked.id(),null);
+        var occupied=reserve(owner,"11:00","12:00");var confirmed=joinGuest();booking.cancelReservation(owner.getId(),occupied.id(),null);
+        queue.convert(guest.getId(),confirmed.id());
+        assertThat(eventCount(confirmed.id(),"TERMINATED")).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select conversion_source from waitlist_events where waitlist_id=? and event_type='TERMINATED'",String.class,confirmed.id())).isEqualTo("WAITLIST_CONFIRM");
+    }
+    @Test void eventWriteFailureRollsBackReservationStatusAndNotificationsTogether() {
+        var occupied=reserve(owner,"11:00","12:00");var candidate=joinGuest();booking.cancelReservation(owner.getId(),occupied.id(),null);
+        long before=jdbc.queryForObject("select count(*) from notifications where user_id=?",Long.class,guest.getId());
+        var occupiedLater=reserve(owner,"13:00","14:00");
+        var req=new JoinWaitlistRequest();req.setSeatId(seatId);req.setDate(date);req.setStartTime(LocalTime.of(13,0));req.setEndTime(LocalTime.of(14,0));
+        var later=queue.joinWaitlist(guest.getId(),req);
+        // An injected database failure verifies the real commit boundary, including deferred JPA writes.
+        jdbc.execute("CREATE FUNCTION phase4_fail_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected event failure'; END $$");
+        jdbc.execute("CREATE TRIGGER phase4_fail_event BEFORE INSERT ON waitlist_events FOR EACH ROW EXECUTE FUNCTION phase4_fail_event()");
+        try {
+            assertThatThrownBy(()->queue.convert(guest.getId(),candidate.id())).isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThat(waitlists.findById(candidate.id()).orElseThrow().getStatus()).isEqualTo(WaitlistStatus.NOTIFIED);
+            assertThat(reservations.findByUserIdAndDate(guest.getId(),date)).isEmpty();
+            assertThat(jdbc.queryForObject("select count(*) from notifications where user_id=?",Long.class,guest.getId())).isEqualTo(before);
+            assertThat(eventCount(candidate.id(),"TERMINATED")).isZero();
+            // A failed notification event rolls back the reservation release, state and station notification.
+            assertThatThrownBy(()->booking.cancelReservation(owner.getId(),occupiedLater.id(),null)).isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThat(booking.getReservation(owner.getId(),occupiedLater.id()).status()).isEqualTo(ReservationStatus.ACTIVE);
+            assertThat(waitlists.findById(later.id()).orElseThrow().getStatus()).isEqualTo(WaitlistStatus.WAITING);
+            assertThat(eventCount(later.id(),"NOTIFIED")).isZero();
+            assertThatThrownBy(()->queue.cancelWaitlist(guest.getId(),candidate.id())).isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThat(waitlists.findById(candidate.id()).orElseThrow().getStatus()).isEqualTo(WaitlistStatus.NOTIFIED);
+            req.setStartTime(LocalTime.of(15,0));req.setEndTime(LocalTime.of(16,0));
+            assertThatThrownBy(()->queue.joinWaitlist(guest.getId(),req)).isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThat(jdbc.queryForObject("select count(*) from waitlists where user_id=? and start_time='15:00'",Long.class,guest.getId())).isZero();
+        } finally {
+            jdbc.execute("DROP TRIGGER phase4_fail_event ON waitlist_events");jdbc.execute("DROP FUNCTION phase4_fail_event()");
+        }
+    }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"cancel-match","cancel-confirm","expire-match","confirm-match","cancel-expire"})
+    void racingTerminationsHaveOneCommittedEvent(String scenario) throws Exception {
+        var occupied=reserve(owner,"11:00","12:00");var candidate=joinGuest();booking.cancelReservation(owner.getId(),occupied.id(),null);
+        if(scenario.contains("expire"))time.at("10:06");
+        Runnable first=scenario.startsWith("cancel")?()->queue.cancelWaitlist(guest.getId(),candidate.id()):scenario.startsWith("expire")?()->queue.expire(candidate.id()):()->queue.convert(guest.getId(),candidate.id());
+        Runnable second=scenario.endsWith("match")?()->reserve(guest,"11:00","12:00"):scenario.endsWith("confirm")?()->queue.convert(guest.getId(),candidate.id()):()->queue.expire(candidate.id());
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var barrier=new CyclicBarrier(2);
+            var jobs=List.of(first,second).stream().map(action->pool.submit(()->{barrier.await(10,TimeUnit.SECONDS);try{action.run();}catch(BusinessException expected){}return true;})).toList();
+            for(var job:jobs)assertThat(job.get(20,TimeUnit.SECONDS)).isTrue();
+        }
+        assertThat(eventCount(candidate.id(),"TERMINATED")).isEqualTo(1);
+        var stored=waitlists.findById(candidate.id()).orElseThrow();
+        assertThat(stored.getStatus()).isIn(WaitlistStatus.CONVERTED,WaitlistStatus.EXPIRED);
+        assertThat(terminalReason(candidate.id()).equals("CONVERTED")).isEqualTo(stored.getStatus()==WaitlistStatus.CONVERTED);
+    }
+
+    @Test void withdrawnTemporaryNotificationDoesNotProduceAnEvent() {
+        var candidate=joinGuest();time.at("11:30");
+        queue.notifyNextInQueue(seatId,date,LocalTime.of(11,0),LocalTime.of(12,0));
+        assertThat(waitlists.findById(candidate.id()).orElseThrow().getStatus()).isEqualTo(WaitlistStatus.WAITING);
+        assertThat(eventCount(candidate.id(),"NOTIFIED")).isZero();
+    }
+
 }

@@ -29,7 +29,7 @@ public final class ReportContent {
         var facts=new ArrayList<Fact>();var rows=new ArrayList<MetricRow>();
         facts.add(new Fact("F01",coverage(Messages.text("reportContent.message6"),a)));facts.add(new Fact("F02",coverage(Messages.text("reportContent.message7"),b)));
         int index=0;
-        for(var metric:Metric.values()) {
+        for(var metric:com.libseat.ai.analytics.AiAnalyticsTools.WEEKLY_METRICS) {
             index++;String label=label(metric);var current=a.path("summary");var previous=b.path("summary");
             String av=value(current.get(metric.key),metric),bv=value(previous.get(metric.key),metric);
             if(current.isMissingNode() || current.isNull())av=Messages.text("reportContent.message8");
@@ -74,7 +74,7 @@ public final class ReportContent {
     private static IllegalArgumentException invalid(){return new IllegalArgumentException("Invalid report selection");}
     public static List<String> statements(Document d,List<String> ids){return ids.stream().map(id -> d.facts().stream().filter(f -> f.id().equals(id)).findFirst().orElseThrow()).map(f -> "["+f.id()+"] "+f.text()).toList();}
     public static List<String> suggestions(Selection s){return s.suggestions().stream().map(SUGGESTIONS::get).map(Messages::text).toList();}
-    public static String label(Metric m){return switch(m){case ROOT_RESERVATIONS->Messages.text("reportContent.message21");case CHECKIN_RATE->Messages.text("reportContent.message22");case NO_SHOW_RATE->Messages.text("reportContent.message23");case USAGE_MINUTES->Messages.text("reportContent.message24");case WAITLIST_CONVERSION_RATE->Messages.text("reportContent.message25");};}
+    public static String label(Metric m){return switch(m){case ROOT_RESERVATIONS->Messages.text("reportContent.message21");case CHECKIN_RATE->Messages.text("reportContent.message22");case NO_SHOW_RATE->Messages.text("reportContent.message23");case USAGE_MINUTES->Messages.text("reportContent.message24");case WAITLIST_CONVERSION_RATE->Messages.text("reportContent.message25");default->throw new IllegalArgumentException("Unsupported weekly metric: "+m);};}
     private static String value(JsonNode value,Metric metric){if(value==null || value.isNull())return Messages.text("reportContent.message10");return number(value.decimalValue().multiply(metric.numerator==null?BigDecimal.ONE:BigDecimal.valueOf(100)))+(metric.numerator==null?(metric==Metric.USAGE_MINUTES?Messages.text("reportContent.message11"):""):"%");}
     private static String fraction(JsonNode value,Metric metric){return metric.numerator==null || value.isNull() || value.isMissingNode()?"":value.path(metric.numerator).asString()+" / "+value.path(metric.denominator).asString();}
     private static String signed(BigDecimal v){return (v.signum()>0?"+":"")+number(v);}

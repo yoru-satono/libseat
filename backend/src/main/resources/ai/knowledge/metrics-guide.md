@@ -1,9 +1,9 @@
 # LibSeat 运营指标口径
 
-仅向 ADMIN 发布，依据 data-platform/docs/metrics.md 的 v1.0 契约整理，发布于 2026-11-26。
+仅向 ADMIN 发布。在线指标版本 2.0（2026-12-07），响应契约 online-v1；离线及 weekly-online-v1 周报保留原五项指标 1.0。
 
 ## metric-conventions | 指标公共时间与根预约口径
-在线与离线采用相同指标公式。在线显示统一统计截止时间，COMPLETE 仅表示自然日已结束，不能证明业务状态全部判定。离线仍核对发布日期和批次。
+原五项指标的在线与离线公式相同。在线显示统一统计截止时间，COMPLETE 仅表示自然日已结束，不能证明业务状态全部判定。离线仍核对发布日期和批次。
 
 业务时间使用 Asia/Shanghai，区间左闭右开。续约沿 parent_id 归并为同一根预约链，根预约用于次数统计，续约段不是独立预约次数。指标的 as_of 是统计截点，不等于查询现在；不同截点快照不能直接相加。业务数据库事实、系统记录使用和真实在馆人数不同，知识解释不能把它们混为一谈。AI 运营助手的日期筛选包含两端；默认最近七个完整自然日，上周为上一周周一至周日。比较只接受等长周期。在线比较只支持完整自然日，包含今天标为 IN_PROGRESS，不计算差值或排名；成功但没有业务记录为 EMPTY，计数为零、零分母比例为 null。离线任一期未完整发布不计算差值或排名，已发布无事实为零，未发布不是零。服务不可用、超时、BUSY 或严重质量异常均为失败，不得当成空数据。跨馆比例按分子之和除分母之和，不能平均百分比。比例差使用百分点，相对变化以前期为基数；前期零无法计算相对变化，分母零无可判定比例。
 
@@ -21,3 +21,15 @@ usage_minutes 仅计算 CHECKED_IN、IN_USE、COMPLETED 段。起点取预订开
 
 ## waitlist-conversion | 候补转化率如何定义
 waitlist_conversion_rate：V 为 CONVERTED 记录数，E 为 EXPIRED 记录数。分子 V，分母 V+E，值为 V/(V+E)；WAITING、NOTIFIED 不进入分母，并保留待判定数量。归属候补自身目标日期及座位所属馆。普通预约也可能转换匹配候补；主动取消与自然到期都为 EXPIRED，因此不能命名为通知点击转化率，也不能单凭状态区分取消或超时。分母为零时没有可计算比率。
+
+## metric-attendance | 签到人数与人均记录使用分钟
+checkedInUserCount（CHECKED_IN_USERS）对符合现有签到状态及签到时间口径的根预约按用户去重。每日、整期、每日单馆、整期单馆各自重新去重；跨日及跨馆人数不可相加。用户 ID 仅在数据库内部参与聚合，不进入公共结果。
+usageMinutesPerCheckedInUser（USAGE_MINUTES_PER_CHECKED_IN_USER）=记录使用秒数÷60÷同期签到人数；人数零返回 null。表示系统记录时长的人均值，不代表物理在馆人数或占座时长。人数及分钟比较使用数值变化，前期零时相对变化为空。
+
+## metric-cancellation | 根预约取消率
+rootCancellationRate（ROOT_CANCELLATION_RATE）=已取消根预约数÷根预约总数；同时提供 rootCancellationNumerator 和 rootCancellationDenominator。续约子段取消不另计，全部根数包含 ACTIVE、NO_SHOW 等状态。零分母返回 null，比较按百分点，小样本继续标注。
+
+## metric-waitlist-process | 候补过程与覆盖
+仅 online 模式通过 getWaitlistProcess 查询，日期按候补目标业务日，馆、楼层及区域采用当前业务维度。采集起点持久化且迁移重跑不重置；无创建事件的旧候补过程不完整，历史原因未知，不补推测事件。创建、实际通知（每次单独记录）及终结与业务状态、预约和站内通知在同一事务提交。
+终结原因区分主动取消 CANCELLED、等待到期 WAIT_EXPIRED、通知机会到期 OFFER_EXPIRED、资格不符 INELIGIBLE、转换 CONVERTED。分布只统计完整且已终结记录。通知后转化率分母为完整、曾通知且已终结的候补，成功转换为分子；重复通知只计一次，包含候补确认 WAITLIST_CONFIRM 及普通预约匹配 RESERVATION_MATCH，两种来源分别披露。完整、曾通知但未终结的记录单列待判定，不进入分母。
+创建至终结及创建至转换平均等待分钟分别披露样本量，无样本为 null。历史范围未采集或存在不完整过程时标注覆盖不足；没有完整样本不把未知历史补成零。原候补记录转化率 V/(V+E) 保持不变，区别于上述通知后转化率。周报及 PDF 仍按保存的指标和模板版本读取。

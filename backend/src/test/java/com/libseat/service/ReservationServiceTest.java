@@ -34,6 +34,7 @@ class ReservationServiceTest {
     @Mock SystemRulesRepository systemRulesRepository;
     @Mock UserRepository userRepository;
     @Mock NotificationRepository notificationRepository;
+    @Mock WaitlistEventService events;
     @Mock WaitlistService waitlistService;
     @InjectMocks ReservationService reservationService;
 

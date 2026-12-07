@@ -14,7 +14,7 @@ const choices = computed(() => ({
   USAGE_MINUTES: { label: t('ai.AiAnalyticsCard.label4'), key: 'usageMinutes', unit: t('ai.AiAnalyticsCard.unit2'), rate: false },
   WAITLIST_CONVERSION_RATE: { label: t('ai.AiAnalyticsCard.label5'), key: 'waitlistConversionRate', unit: '%', rate: true },
 } as const))
-const choice = computed(() => choices.value[data.value?.metric || 'ROOT_RESERVATIONS'])
+const choice = computed(() => units(data.value?.metric || 'ROOT_RESERVATIONS'))
 const periods = computed(() => data.value ? [data.value.current, data.value.previous].filter((p): p is AnalyticsPeriod => !!p) : [])
 const max = computed(() => Math.max(1, ...(data.value?.current.daily || []).map(p => p.value || 0)))
 const fmt = (n: number | null | undefined, rate = false) => n == null ? '—' : (n * (rate ? 100 : 1)).toLocaleString(appLocale.value, { maximumFractionDigits: 2 })
@@ -30,7 +30,7 @@ function denominator(period: AnalyticsPeriod) {
   }
 }
 const signed = (n: number | null | undefined, rate = false) => n == null ? '—' : `${n > 0 ? '+' : ''}${fmt(n, rate)}`
-const units = (metric: AnalyticsMetric) => choices.value[metric]
+const units = (metric: AnalyticsMetric) => choices.value[metric as keyof typeof choices.value] || choices.value.ROOT_RESERVATIONS
 const areaNames = computed<Record<string, string>>(() => ({ QUIET: t('ai.AiAnalyticsCard.QUIET'), DISCUSSION: t('ai.AiAnalyticsCard.DISCUSSION'), COMPUTER: t('ai.AiAnalyticsCard.COMPUTER') }))
 </script>
 <template>

@@ -507,3 +507,35 @@ Windows / PowerShell、JDK 25.0.3、Maven 3.9.16、Node 24.18.0、pnpm 11.16.0�
 - 模板 AST 复扫剩余字面文本为品牌、IP 和标准秒单位符号；资源键与占位符检查通过，`git diff --check` 通过。
 
 升级前需备份并应用 `backend/sql/migrations/20261202_i18n_read_time.sql`。旧通知、取消原因和错误回执不从原句回填，缺少结构化信息时仍显示历史原文。
+
+## 2026年12月7日 在线分析第四阶段验收
+
+最终代码在隔离环境验证；没有切换日常运行模式、执行日常业务库迁移、同步日常知识索引或调用真实聊天模型。后端沿用 Java 25.0.5.1、PostgreSQL 17.12 和显式命名的 Testcontainers；知识验证使用独立 pgvector 与确定性嵌入替身。默认 offline 和关闭分析的配置不变。
+
+实际命令（前三条从仓库根运行；后续从 frontend 运行）：
+
+```sh
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod
+uv run --frozen --project test pytest test/tests/test_analytics_contract.py -q
+# 审查空白差异
+git diff --check
+cd frontend
+pnpm run build
+NODE_OPTIONS=--no-experimental-webstorage pnpm exec vitest run --no-file-parallelism
+NODE_OPTIONS=--no-experimental-webstorage pnpm exec vitest run src/pages/__tests__/AiAnalyticsPage.spec.ts src/pages/__tests__/OnlineAnalytics.spec.ts --no-file-parallelism
+# 独立终端启动 preview 后执行浏览器检查
+pnpm exec vite preview --host 127.0.0.1 --port 4173
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 pnpm exec playwright test e2e/online-analytics.spec.ts --config=/tmp/libseat-phase3-playwright.config.mjs --workers=1 --retries=0
+```
+
+最终后端71个套件共566项，556通过、10项按默认配置跳过，0失败/错误；前端构建与类型检查通过，21个测试文件172项通过。最后一处 Vue 模板引用修正后，重新构建，并再次运行相关两个文件16项及最终浏览器四项，均通过；不将重叠测试数相加。固定契约67项通过。曾发现知识章节数量与检索断言、浏览器重复文字定位及模板类型检查问题，已修正后复验；上列记录为最终结果。
+
+`OnlinePhaseFourIntegrationTest` 使用人工算术期望：同人同日多次、跨日跨馆去重、续约子段取消、根取消、人均时长、零人数及零分母；全期180分钟/2人=90分钟，6个根中取消1个。核对日及馆分组、比较的数值/百分点、排名和公共结果不含用户身份。候补样例包含重复通知、两种转换来源、未经通知的转换、待判定和无创建事件的历史；通知后转换2/4、终结等待65分钟/8样本、转换等待56.66666667分钟/3样本。核对当前维度筛选、覆盖与空比例、截止时间。
+
+迁移测试从真实旧结构升级，重跑保存同一采集起点，旧记录不回填，部分唯一索引拒绝第二次终结，事件随候补删除，分析身份不能修改事件或采集配置。空库初始化由所有业务集成测试共同验证。`BookingWorkflowIntegrationTest` 验证全部终结原因、真实转换来源及预约关联，临时撤回通知不记事件，并通过数据库触发故障验证创建、释放/通知、取消、转换与站内通知整体回滚。取消/普通匹配、取消/确认、到期/普通匹配、确认/普通匹配、取消/到期五组并发均只有一条终结。
+
+HTTP 测试核对候补接口和 AI 工具的非空聚合一致，SSE 数字由服务端事实生成，不采用模型伪数字；普通用户拒绝、BUSY、今日/空数据、新旧周报及 PDF、历史不重算继续通过。周报 evidence 的 summary/daily 仅保留原字段，changes 仅五项，metadata.metricVersion=1.0，模板不变。离线新指标和候补过程明确返回 ANALYTICS_ONLINE_ONLY。双语知识资料实际同步到隔离 pgvector，验证新章节、版本、语言和管理员 ACL；没有进行真实 Ollama 召回评估。
+
+浏览器使用固定 API 事实，覆盖中英文×390/1440px、八项卡片、过程覆盖不足与两种来源、小时按需、BUSY 手动重试、新旧报告及横向溢出；截图在忽略的 frontend/test-results/online-analytics/ 并已检查移动端。权限变化、1.0 响应不请求新接口、新字段缺失不补零由单元测试覆盖。临时浏览器配置沿用第三阶段路径及本机 Chromium，不修改依赖；测试 preview 完成后停止。
+
+升级依次执行候补过程追加迁移、只读授权、应用更新、知识同步及管理员验收，详见[在线接入指南](online-analytics.md)。本阶段没有重做长时间性能验收，不宣称解决既有密集并发限流或七日 P95 差距；没有扩池、延长超时、增加利用率/下钻或新版周报。

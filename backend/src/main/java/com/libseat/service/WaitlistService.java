@@ -32,6 +32,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
     private final SeatRepository seatRepository;
     private final UserRepository userRepository;
     private final NotificationRepository notificationRepository;
+    private final WaitlistEventService events;
 
     @Transactional
     public WaitlistResponse joinWaitlist(UUID userId, JoinWaitlistRequest req) {
@@ -68,6 +69,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
         w.setExpiresAt(LocalDateTime.of(date, endTime).minusMinutes(reservationService.rulesFor(seat.getLibrary().getId()).getSingleMinMinutes())
                 .atOffset(timestamp().getOffset()));
         waitlistRepository.save(w);
+        events.created(w, timestamp());
 
         return toResponse(w);
     }
@@ -95,7 +97,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
             throw new BusinessException(ErrorCode.WAITLIST_NOT_CANCELLABLE);
         }
         boolean wasNotified = w.getStatus() == WaitlistStatus.NOTIFIED;
-        w.setStatus(WaitlistStatus.EXPIRED);
+        events.terminate(w, WaitlistEvent.Reason.CANCELLED, null, null, timestamp());
         if (wasNotified) {
             waitlistRepository.flush();
             notifyNextInQueue(w.getSeat().getId(), w.getDate(),
@@ -118,7 +120,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
                 && existing.getOfferedStartTime().isBefore(endTime) && existing.getOfferedEndTime().isAfter(startTime)) return;
         }
         for (var first : queue) {
-            try { checkUserCanReserve(first.getUser()); } catch (BusinessException e) { first.setStatus(WaitlistStatus.EXPIRED); continue; }
+            try { checkUserCanReserve(first.getUser()); } catch (BusinessException e) { events.terminate(first, WaitlistEvent.Reason.INELIGIBLE, null, null, timestamp()); continue; }
             var seat = first.getSeat();
             int min = reservationService.rulesFor(seat.getLibrary().getId()).getSingleMinMinutes();
             LocalDateTime from = LocalDateTime.of(date, first.getStartTime().isAfter(startTime) ? first.getStartTime() : startTime);
@@ -145,7 +147,8 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
             Notification notif = new Notification(); notif.setUser(first.getUser()); notif.setType(NotificationType.WAITLIST_AVAILABLE);
             notif.setTitle(Messages.text(Messages.language(notif.getUser().getPreferredLocale()), "waitlistService.setTitle"));
             com.libseat.common.NotificationText.prepare(notif, seat.getSeatNo(), date, from.toLocalTime(), offerEnd.toLocalTime());
-            notif.setRelatedId(first.getId()); notificationRepository.save(notif); return;
+            notif.setRelatedId(first.getId()); notificationRepository.save(notif);
+            events.notified(first, WaitlistStatus.WAITING, first.getNotifiedAt()); return;
         }
     }
 
@@ -163,7 +166,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
         var earliest = com.libseat.common.BusinessTime.ceilMinute(now()); if (earliest.isAfter(start)) start = earliest;
         var req = new com.libseat.dto.reservation.CreateReservationRequest(); req.setSeatId(w.getSeat().getId()); req.setDate(w.getDate());
         req.setStartTime(start.toLocalTime()); req.setEndTime(w.getOfferedEndTime());
-        var result = reservationService.createReservation(userId, req); w.setStatus(WaitlistStatus.CONVERTED); return result;
+        return reservationService.createFromWaitlist(userId, req, w.getId());
     }
 
     @Transactional
@@ -173,7 +176,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
         var w = waitlistRepository.lockById(id).orElseThrow();
         if (locks != null) locks.refresh(w);
         if (!EnumSet.of(WaitlistStatus.WAITING, WaitlistStatus.NOTIFIED).contains(w.getStatus()) || w.getExpiresAt().isAfter(timestamp())) return;
-        w.setStatus(WaitlistStatus.EXPIRED); waitlistRepository.flush();
+        events.terminate(w, w.getStatus() == WaitlistStatus.NOTIFIED ? WaitlistEvent.Reason.OFFER_EXPIRED : WaitlistEvent.Reason.WAIT_EXPIRED, null, null, timestamp()); waitlistRepository.flush();
         notifyNextInQueue(w.getSeat().getId(), w.getDate(), w.getOfferedStartTime() == null ? w.getStartTime() : w.getOfferedStartTime(), w.getOfferedEndTime() == null ? w.getEndTime() : w.getOfferedEndTime());
     }
 

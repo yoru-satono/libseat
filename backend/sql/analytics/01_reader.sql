@@ -13,3 +13,6 @@ GRANT SELECT (reservation_id,parent_id,user_id,seat_id,date,start_time,end_time,
  ON reservations TO libseat_analytics_reader;
 GRANT SELECT (waitlist_id,user_id,seat_id,date,start_time,end_time,status)
  ON waitlists TO libseat_analytics_reader;
+GRANT SELECT ON waitlist_collection_config TO libseat_analytics_reader;
+GRANT SELECT (waitlist_id,occurred_at,event_type,terminal_reason,conversion_source)
+ ON waitlist_events TO libseat_analytics_reader;

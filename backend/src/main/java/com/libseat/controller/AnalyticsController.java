@@ -26,6 +26,12 @@ public class AnalyticsController {
             @RequestParam(required=false) String area,@RequestParam(defaultValue="false") boolean includeHours) {
         return Result.success(facade.dashboard(user.getId(),new OnlineAnalytics.Query(dateFrom,dateTo,libraryId,floor,area),includeHours));
     }
+    @GetMapping("/waitlist-process")
+    public Result<?> waitlistProcess(@AuthenticationPrincipal User user,
+        @RequestParam LocalDate dateFrom,@RequestParam LocalDate dateTo,@RequestParam(required=false) UUID libraryId,
+        @RequestParam(required=false) Integer floor,@RequestParam(required=false) String area) {
+        return Result.success(facade.waitlistProcess(user.getId(),new OnlineAnalytics.Query(dateFrom,dateTo,libraryId,floor,area)));
+    }
     @GetMapping("/comparison")
     public Result<?> comparison(@AuthenticationPrincipal User user,
         @RequestParam LocalDate dateFrom,@RequestParam LocalDate dateTo,@RequestParam(required=false) UUID libraryId,

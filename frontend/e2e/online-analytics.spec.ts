@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { dashboard, payload, onlineReport } from './fixtures/online-analytics'
+import { dashboard, payload, onlineReport, process } from './fixtures/online-analytics'
 import legacy from './fixtures/ai5-report.json' with { type: 'json' }
 import zh from '../src/i18n/zh-CN/admin.json' with { type: 'json' }
 import en from '../src/i18n/en-US/admin.json' with { type: 'json' }
@@ -19,6 +19,7 @@ for (const locale of ['zh-CN', 'en-US'] as const) for (const width of [390, 1440
       if (path === '/users/me') data = { id: 'fixture-admin', realName: 'Fixture', userNo: 'fixture', role: 'ADMIN', status: 'ACTIVE', preferredLocale: locale }
       else if (path === '/admin/ai/status') data = { enabled: true, analyticsEnabled: true, analyticsMode: 'online' }
       else if (path === '/admin/analytics/filters') data = { libraries: [], locations: [] }
+      else if (path === '/admin/analytics/waitlist-process') data = process
       else if (path === '/admin/analytics/dashboard') {
         requests++
         if (busy) { await route.fulfill({ json: { code: 'C0002', message: 'busy', reason: 'ANALYTICS_BUSY', data: null } }); return }
@@ -36,7 +37,10 @@ for (const locale of ['zh-CN', 'en-US'] as const) for (const width of [390, 1440
     const noOverflow = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBeTruthy()
     await page.goto('/admin/analytics')
     await expect(page.getByRole('heading', { name: labels.online.title, exact: true })).toBeVisible()
-    await expect(page.getByText(labels.online.cutoff, { exact: false })).toBeVisible()
+    await expect(page.getByText(labels.online.cutoff, { exact: false }).first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: labels.online.processTitle, exact: true })).toBeVisible()
+    await expect(page.getByText(labels.online.insufficient, { exact: true })).toBeVisible()
+    await expect(page.getByText(labels.online.matchSource, { exact: false }).last()).toBeVisible()
     expect(requests).toBe(1)
     await page.getByRole('button', { name: labels.online.loadHours }).click()
     await expect(page.locator('[style*="grid-template-columns"] > div')).toHaveCount(24)

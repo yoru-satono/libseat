@@ -21,11 +21,12 @@
 以下命令只在计划使用的业务数据库执行，管理员自行提供安全的连接方式；验证测试自动创建独立数据库，不执行这些命令到日常数据库。
 
 ```sh
+psql -v ON_ERROR_STOP=1 -f backend/sql/migrations/20261207_waitlist_process.sql
 psql -v ON_ERROR_STOP=1 -f backend/sql/analytics/01_reader.sql
 psql -v ON_ERROR_STOP=1 -f backend/sql/migrations/20261207_online_analytics_indexes.sql
 ```
 
-权限脚本可重复执行，只创建 NOLOGIN 的 libseat_analytics_reader 权限角色，授予 public schema USAGE 和五张表所需列的 SELECT。不会创建带密码的账号或修改业务写账号。数据库管理员为部署创建专用登录账号并加入该角色，例如在交互式 psql 中执行：
+权限脚本可重复执行，只创建 NOLOGIN 的 libseat_analytics_reader 权限角色，授予 public schema USAGE 和业务事实表所需列的 SELECT。第四阶段扩展 `waitlist_events` 聚合所需列及 `waitlist_collection_config`，执行权限脚本前须完成 `20261207_waitlist_process.sql` 迁移。不会创建带密码的账号或修改业务写账号。数据库管理员为部署创建专用登录账号并加入该角色，例如在交互式 psql 中执行：
 
 ```sql
 CREATE ROLE libseat_analytics_app LOGIN IN ROLE libseat_analytics_reader;

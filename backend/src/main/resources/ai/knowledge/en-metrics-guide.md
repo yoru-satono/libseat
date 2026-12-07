@@ -1,6 +1,6 @@
 # LibSeat operations metric definitions
 
-Available to administrators. Definitions follow the v1.0 metric contract.
+Available to administrators. Live metrics use version 2.0 (2026-12-07), with contract online-v1. Offline analytics and weekly-online-v1 reports retain the original five v1.0 metrics.
 
 ## metric-conventions | Business dates and root reservations
 Live and offline modes share metric formulas. Live results have a single cutoff; COMPLETE means the calendar period ended, not that all business statuses settled. Offline mode retains publication dates and batches.
@@ -21,3 +21,15 @@ Use CHECKED_IN, IN_USE, and COMPLETED segments. Use the later of booked start an
 
 ## waitlist-conversion | Waitlist conversion rate
 V counts CONVERTED entries and E counts EXPIRED entries. The rate is V/(V+E), using the waitlist target date and seat's library. WAITING and NOTIFIED are tracked as unresolved and excluded. Regular bookings can convert matching waitlists. Cancellations and natural expiration are both EXPIRED. This rate is not a notification click-through rate. It is undefined when V+E is zero.
+
+## metric-attendance | Checked-in users and recorded minutes per user
+checkedInUserCount (CHECKED_IN_USERS) counts distinct users of roots meeting the existing check-in status and timestamp definition. Each day, whole period, daily library and whole-period library scope is independently deduplicated. Never add counts across days or libraries. User IDs remain inside database aggregation.
+usageMinutesPerCheckedInUser (USAGE_MINUTES_PER_CHECKED_IN_USER) = recorded usage seconds / 60 / distinct checked-in users in the same scope; zero users returns null. This is recorded usage per user, not physical attendance or occupancy. User and minute changes are numeric; a zero baseline has no relative change.
+
+## metric-cancellation | Root cancellation rate
+rootCancellationRate (ROOT_CANCELLATION_RATE) = cancelled roots / all roots, with rootCancellationNumerator and rootCancellationDenominator. Cancelled renewal children do not add cancellations. All roots include active and no-show records. A zero denominator is null. Changes use percentage points and small samples remain labelled.
+
+## metric-waitlist-process | Waitlist process and coverage
+Online-only getWaitlistProcess uses waitlist target business dates and current library, floor and area dimensions. Collection start persists across migration reruns. Older waitlists without a creation event are incomplete; historical reasons remain unknown. Creation, each actual notification and termination commit with business state, bookings and station notifications in one transaction.
+Reasons are CANCELLED, WAIT_EXPIRED, OFFER_EXPIRED, INELIGIBLE and CONVERTED. Distribution includes only complete, terminated processes. Conversion after notification uses complete, notified and terminated waitlists as the denominator; successful conversions form the numerator. Repeated notifications count once. Both WAITLIST_CONFIRM and regular booking RESERVATION_MATCH conversions are included and disclosed separately. Complete notified waitlists with pending outcomes are separate and excluded from the denominator.
+Average minutes from creation to termination and from creation to conversion each disclose sample size; no samples returns null. Mark insufficient coverage for uncollected historical ranges and incomplete processes. Unknown history is not zero. The original waitlist conversion metric V/(V+E) is unchanged. Saved reports and PDFs retain their metric and template versions.

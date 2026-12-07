@@ -20,9 +20,10 @@ let disposed = false
 const ready = computed(() => enabled.value && analyticsEnabled.value && !loading.value)
 const canSend = computed(() => ready.value && !busy.value && !stopping.value && !!draft.value.trim() && draft.value.length <= 2000)
 const starters = computed(() => ([
-  { title: t('admin.AiAnalyticsPage.title'), text: t('admin.AiAnalyticsPage.text') },
+  { title: t('admin.AiAnalyticsPage.title'), text: t(online.value ? 'admin.online.metricsQuestion' : 'admin.AiAnalyticsPage.text') },
   { title: t('admin.AiAnalyticsPage.title2'), text: t('admin.AiAnalyticsPage.text2') },
   { title: t('admin.AiAnalyticsPage.title3'), text: t('admin.AiAnalyticsPage.text3') },
+  ...(online.value ? [{ title: t('admin.online.processTitle'), text: t('admin.online.processQuestion') }] : []),
   { title: t(online.value ? 'admin.online.statusTitle' : 'admin.AiAnalyticsPage.title4'), text: t(online.value ? 'admin.online.statusQuestion' : 'admin.AiAnalyticsPage.text4') },
 ]))
 async function scroll() { await nextTick(); transcript.value?.scrollTo({ top: transcript.value.scrollHeight, behavior: 'smooth' }) }
@@ -98,7 +99,7 @@ onUnmounted(() => { disposed = true; void stop() })
     <div class="grid xl:grid-cols-[14rem_minmax(0,1fr)] gap-6">
       <aside class="space-y-5">
         <div><h2 class="text-xs font-semibold text-surface-500 tracking-wider mb-3">{{ t('admin.AiAnalyticsPage.h2') }}</h2><div class="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-1 gap-2"><button v-for="s in starters" :key="s.title" class="text-left border border-surface-200 rounded-lg bg-white p-3 hover:border-primary-300 hover:bg-primary-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-primary-500" :disabled="!ready || busy || stopping" @click="draft = s.text"><span class="text-xs font-semibold text-primary-700">{{ s.title }}</span><span class="block text-xs text-surface-600 leading-5 mt-1">{{ s.text }}</span></button></div></div>
-        <p class="hidden xl:block text-xs leading-6 text-surface-400">{{ t('admin.AiAnalyticsPage.p3') }}</p>
+        <p class="hidden xl:block text-xs leading-6 text-surface-400">{{ t(online ? 'admin.online.assistantMetrics' : 'admin.AiAnalyticsPage.p3') }}</p>
       </aside>
       <section class="min-w-0 bg-white rounded-xl border border-surface-200 overflow-hidden shadow-sm">
         <div class="flex justify-between gap-3 px-4 sm:px-6 py-3 border-b border-surface-100 text-xs text-surface-500"><span class="flex gap-2 items-center"><span class="w-1.5 h-1.5 rounded-full" :class="ready ? 'bg-success-500' : 'bg-surface-400'"/>{{ loading ? t('admin.AiAnalyticsPage.text5') : !enabled ? t('admin.AiAnalyticsPage.text6') : !analyticsEnabled ? t('admin.AiAnalyticsPage.text7') : t('admin.AiAnalyticsPage.text8') }}</span><span>{{ t(online ? 'admin.online.assistantScope' : 'admin.AiAnalyticsPage.span') }}</span></div>

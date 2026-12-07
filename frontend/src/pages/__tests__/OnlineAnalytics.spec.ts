@@ -5,17 +5,18 @@ import AiAnalyticsCard from '@/components/ai/AiAnalyticsCard.vue'
 import AiReportDocument from '@/components/ai/AiReportDocument.vue'
 import { analyticsApi } from '@/api/admin/analytics'
 import { applyLocale } from '@/i18n'
-import { dashboard, payload, onlineReport } from '../../../e2e/fixtures/online-analytics'
+import { dashboard, payload, onlineReport, process } from '../../../e2e/fixtures/online-analytics'
 import legacyReport from '../../../e2e/fixtures/ai5-report.json'
 import type { AnalyticsResult } from '@/api/admin/ai'
 import type { AiReport } from '@/api/admin/reports'
-vi.mock('@/api/admin/analytics', () => ({ analyticsApi: { filters: vi.fn(), dashboard: vi.fn() } }))
+vi.mock('@/api/admin/analytics', () => ({ analyticsApi: { filters: vi.fn(), dashboard: vi.fn(), waitlistProcess: vi.fn() } }))
 const response = (data: unknown) => ({ data: { data } }) as any
 describe('在线分析入口', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(analyticsApi.filters).mockResolvedValue(response({ libraries: [], locations: [] }))
     vi.mocked(analyticsApi.dashboard).mockResolvedValue(response(structuredClone(dashboard)))
+    vi.mocked(analyticsApi.waitlistProcess).mockResolvedValue(response(structuredClone(process)))
   })
   it('显示在线截点与零分母，小时数据只在点击后查询', async () => {
     const page = mount(OnlineAnalyticsPage); await flushPromises()
@@ -30,7 +31,7 @@ describe('在线分析入口', () => {
     vi.mocked(analyticsApi.dashboard).mockRejectedValueOnce({ reason: 'ANALYTICS_BUSY', message: 'busy' })
     await page.get('form').trigger('submit'); await flushPromises()
     expect(page.get('[role="alert"]').text()).toContain('手动重试'); expect(page.text()).toContain('上次查询结果')
-    expect(page.findAll('article')).toHaveLength(5); expect(analyticsApi.dashboard).toHaveBeenCalledTimes(2)
+    expect(page.findAll('article')).toHaveLength(8); expect(analyticsApi.dashboard).toHaveBeenCalledTimes(2)
     await page.get('[role="alert"] button').trigger('click'); await flushPromises()
     expect(analyticsApi.dashboard).toHaveBeenCalledTimes(3); expect(page.find('[role="alert"]').exists()).toBe(false); page.unmount()
   })
@@ -41,7 +42,7 @@ describe('在线分析入口', () => {
     const signal = vi.mocked(analyticsApi.dashboard).mock.calls[0]![1]!; page.unmount(); expect(signal.aborted).toBe(true)
   })
   it('权限变化后清除先前显示的运营结果', async () => {
-    const page = mount(OnlineAnalyticsPage); await flushPromises(); expect(page.findAll('article')).toHaveLength(5)
+    const page = mount(OnlineAnalyticsPage); await flushPromises(); expect(page.findAll('article')).toHaveLength(8)
     vi.mocked(analyticsApi.dashboard).mockRejectedValueOnce({ code: 'A0301', message: 'Forbidden' })
     await page.get('form').trigger('submit'); await flushPromises()
     expect(page.findAll('article')).toHaveLength(0); expect(page.get('[role="alert"]').text()).not.toContain('上次查询结果'); page.unmount()
@@ -72,4 +73,39 @@ describe('在线分析入口', () => {
     const cells = card.get('table').findAll('tbody td')
     expect(cells[3]!.text()).toBe('0'); expect(cells[4]!.text()).toBe('1'); card.unmount()
   })
+  it('候补过程展示覆盖和两种来源，旧版新增字段不伪造零', async () => {
+    const old = structuredClone(dashboard)
+    delete old.period.summary.checkedInUserCount; delete old.period.summary.usageMinutesPerCheckedInUser; delete old.period.summary.rootCancellationRate
+    vi.mocked(analyticsApi.dashboard).mockResolvedValue(response(old))
+    const page = mount(OnlineAnalyticsPage); await flushPromises()
+    expect(page.text()).toContain('覆盖不足'); expect(page.text()).toContain('普通预约匹配'); expect(page.text()).toContain('66.67%')
+    const cards = page.findAll('article'); expect(cards[5]!.text()).toContain('—'); expect(cards[6]!.text()).toContain('—'); expect(cards[7]!.text()).not.toContain('0%')
+    const card = mount(AiAnalyticsCard, { props: { result: { id: 'process', type: 'getWaitlistProcess', query: {}, queriedAt: dashboard.metadata.queriedAt, data: process } } })
+    expect(card.text()).toContain('66.67%'); expect(card.text()).toContain('候补确认入口'); expect(card.text()).toContain('创建至转换平均分钟')
+    card.unmount(); page.unmount()
+  })
+  it('候补接口权限拒绝同样清除旧结果，BUSY不重试', async () => {
+    const page = mount(OnlineAnalyticsPage); await flushPromises()
+    vi.mocked(analyticsApi.waitlistProcess).mockRejectedValueOnce({ reason: 'ANALYTICS_BUSY' })
+    await page.get('form').trigger('submit'); await flushPromises()
+    expect(page.get('[role="alert"]').text()).toContain('手动重试'); expect(analyticsApi.waitlistProcess).toHaveBeenCalledTimes(2)
+    vi.mocked(analyticsApi.waitlistProcess).mockRejectedValueOnce({ code: 'A0301', message: 'Forbidden' })
+    await page.get('[role="alert"] button').trigger('click'); await flushPromises()
+    expect(page.findAll('article')).toHaveLength(0); expect(page.find('[aria-label="候补过程"]').exists()).toBe(false)
+    page.unmount()
+  })
+
+  it('旧1.0在线响应不依赖候补过程接口，新指标保留空值', async () => {
+    const old = structuredClone(dashboard); old.metadata.metricVersion = '1.0'
+    for (const metrics of [old.period.summary, ...old.period.daily.map(day => day.metrics)]) {
+      delete metrics.checkedInUserCount; delete metrics.usageMinutesPerCheckedInUser
+      delete metrics.rootCancellationNumerator; delete metrics.rootCancellationDenominator; delete metrics.rootCancellationRate
+    }
+    vi.mocked(analyticsApi.dashboard).mockResolvedValue(response(old))
+    const page = mount(OnlineAnalyticsPage); await flushPromises()
+    expect(analyticsApi.waitlistProcess).not.toHaveBeenCalled(); expect(page.find('[role="alert"]').exists()).toBe(false)
+    expect(page.findAll('article')[5]!.text()).toContain('—'); expect(page.find('[aria-label="候补过程"]').exists()).toBe(false)
+    page.unmount()
+  })
+
 })

@@ -59,6 +59,12 @@ class OnlineAdaptersHttpTest {
     @Test void dashboardToolsSseAndReportShareBusinessFactsWithoutWarehouse()throws Exception{
         String path="/admin/analytics/dashboard?dateFrom=2026-11-19&dateTo=2026-11-19";
         var dash=data("GET",path,null,token).path("data");assertThat(dash.path("metadata").path("contractVersion").asString()).isEqualTo("online-v1");
+        assertThat(dash.path("metadata").path("metricVersion").asString()).isEqualTo("2.0");
+        assertThat(dash.path("period").path("summary").path("checkedInUserCount").asInt()).isEqualTo(1);
+        var process=data("GET","/admin/analytics/waitlist-process?dateFrom=2026-11-19&dateTo=2026-11-19",null,token).path("data");
+        var processTool=json.readTree(json.writeValueAsString(tools.waitlistProcess(admin.getId(),new AiAnalyticsTools.ProcessQuery(LocalDate.of(2026,11,19),LocalDate.of(2026,11,19),null,null,null))));
+        for(String key:List.of("coverage","notifiedConversion","terminalReasons","creationToTermination","creationToConversion"))assertThat(process.path(key)).isEqualTo(processTool.path(key));
+        assertThat(process.path("notifiedConversion").path("rate").isNull()).isTrue();
         assertThat(dash.path("period").path("summary").path("rootReservationCount").asInt()).isEqualTo(1);assertThat(dash.path("hours")).isEmpty();
         assertThat(data("GET",path+"&includeHours=true",null,token).path("data").path("hours")).hasSize(24);
         assertThat(data("GET","/admin/ai/status",null,token).path("data").path("analyticsMode").asString()).isEqualTo("online");
@@ -72,7 +78,13 @@ class OnlineAdaptersHttpTest {
         var query=new AiReportView.Request(UUID.randomUUID(),LocalDate.of(2026,11,16),null,null,null);
         var created=data("POST","/admin/ai/reports",query,token).path("data");var ready=await(created.path("id").asString());
         assertThat(ready.path("status").asString()).isEqualTo("READY");assertThat(ready.path("templateVersion").asString()).isEqualTo("weekly-online-v1");
-        assertThat(ready.path("document").path("evidence").path("current").path("summary")).isEqualTo(dash.path("period").path("summary"));
+        var saved=ready.path("document").path("evidence");
+        assertThat(saved.path("metadata").path("metricVersion").asString()).isEqualTo("1.0");
+        assertThat(saved.path("current").path("summary").has("checkedInUserCount")).isFalse();
+        assertThat(saved.path("changes")).hasSize(5);
+        assertThat(ready.path("document").path("metrics")).hasSize(5);
+        for(String key:List.of("rootReservationCount","checkinRate","noShowRate","usageMinutes","waitlistConversionRate"))
+            assertThat(saved.path("current").path("summary").path(key)).isEqualTo(dash.path("period").path("summary").path(key));
         assertThat(ready.path("document").path("evidence").has("metadata")).isTrue();
         assertThat(data("POST","/admin/ai/reports",query,token).path("data").path("id")).isEqualTo(ready.path("id"));
         String reportPath="/admin/ai/reports/"+ready.path("id").asString();
@@ -142,4 +154,23 @@ class OnlineAdaptersHttpTest {
         verifyNoInteractions(kernel,writer);
     }
     JsonNode await(String id)throws Exception{JsonNode result=null;for(int i=0;i<200;i++){result=data("GET","/admin/ai/reports/"+id,null,token).path("data");if(!result.path("status").asString().equals("GENERATING"))return result;Thread.sleep(20);}throw new AssertionError(result);}
+    @Test void waitlistProcessFactsReachHttpToolsAndServerRenderedSse() throws Exception {
+        UUID id=UUID.randomUUID();
+        f.writer.update("insert into waitlists(waitlist_id,user_id,seat_id,date,start_time,end_time,status,expires_at) select ?,user_id,seat_id,date,start_time,end_time,'CONVERTED','2026-11-19T12:00:00+08:00' from reservations limit 1",id);
+        f.writer.update("insert into waitlist_events(waitlist_id,occurred_at,to_status,event_type) values(?,'2026-11-19T08:00:00+08:00','WAITING','CREATED')",id);
+        f.writer.update("insert into waitlist_events(waitlist_id,occurred_at,from_status,to_status,event_type,offered_start_time,offered_end_time,notification_deadline) values(?,'2026-11-19T08:10:00+08:00','WAITING','NOTIFIED','NOTIFIED','10:00','11:00','2026-11-19T08:15:00+08:00')",id);
+        f.writer.update("insert into waitlist_events(waitlist_id,occurred_at,from_status,to_status,event_type,terminal_reason,conversion_source) values(?,'2026-11-19T08:12:00+08:00','NOTIFIED','CONVERTED','TERMINATED','CONVERTED','RESERVATION_MATCH')",id);
+        String path="/admin/analytics/waitlist-process?dateFrom=2026-11-19&dateTo=2026-11-19";
+        var http=data("GET",path,null,token).path("data");
+        var facts=tools.waitlistProcess(admin.getId(),new AiAnalyticsTools.ProcessQuery(LocalDate.of(2026,11,19),LocalDate.of(2026,11,19),null,null,null));
+        var tool=json.readTree(json.writeValueAsString(facts));
+        for(String key:List.of("coverage","notifiedConversion","pendingNotifiedCount","terminalReasons","creationToTermination","creationToConversion"))assertThat(http.path(key)).isEqualTo(tool.path(key));
+        assertThat(http.path("notifiedConversion").path("rate").decimalValue()).isEqualByComparingTo("1");
+        assertThat(data("GET",path,null,jwt.generateAccessToken(user(UserRole.STUDENT))).path("code").asString()).isEqualTo("A0301");
+        when(gateway.stream(any(AiGateway.Request.class))).thenReturn(Flux.just(new AiGateway.Chunk("untrusted 999",10,2,new AiQueryResult(UUID.randomUUID(),"getWaitlistProcess",Map.of(),OffsetDateTime.now(),facts))));
+        String conversation=data("POST","/admin/ai/conversations",null,token).path("data").path("id").asString();
+        String stream=send("POST","/admin/ai/conversations/"+conversation+"/messages",Map.of("message","process"),token,"en-US").body();
+        assertThat(stream).contains("event:done","Waitlist process","100%","Regular booking match","12").doesNotContain("untrusted 999");
+    }
+
 }

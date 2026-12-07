@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class AnalyticsIsolationTest {
     @Autowired UserRepository users;
     @Autowired AnalyticsService analytics;
+    @Autowired com.libseat.analytics.AnalyticsFacade facade;
+    @Autowired com.libseat.ai.analytics.AiAnalyticsTools tools;
     @Autowired @Qualifier("dataSource") DataSource business;
     @Autowired @Qualifier("analyticsDataSource") DataSource warehouse;
 
@@ -31,4 +33,19 @@ class AnalyticsIsolationTest {
         assertEquals("C0002",error.getErrorCode().getCode());
         assertEquals(0,users.count());
     }
+    @Test void offlineExplicitlyRejectsNewMetricsAndProcessWithoutReadingAnotherSource() {
+        var admin=new com.libseat.entity.User();var id=java.util.UUID.randomUUID().toString();
+        admin.setUserNo(id.substring(0,18));admin.setRealName("fixture");admin.setEmail(id+"@example.test");admin.setPasswordHash("fixture");
+        admin.setRole(com.libseat.entity.UserRole.ADMIN);admin.setStatus(com.libseat.entity.UserStatus.ACTIVE);users.saveAndFlush(admin);
+        try {
+            var day=java.time.LocalDate.of(2026,11,19);
+            var error=assertThrows(BusinessException.class,()->facade.waitlistProcess(admin.getId(),new com.libseat.analytics.online.OnlineAnalytics.Query(day,day,null,null,null)));
+            assertEquals("ANALYTICS_ONLINE_ONLY",error.getReason());
+            for(var metric:java.util.List.of(com.libseat.ai.analytics.AiAnalyticsTools.Metric.CHECKED_IN_USERS,com.libseat.ai.analytics.AiAnalyticsTools.Metric.USAGE_MINUTES_PER_CHECKED_IN_USER,com.libseat.ai.analytics.AiAnalyticsTools.Metric.ROOT_CANCELLATION_RATE)) {
+                var rejected=assertThrows(BusinessException.class,()->tools.query(admin.getId(),new com.libseat.ai.analytics.AiAnalyticsTools.Query(day,day,null,null,null,metric,null,null)));
+                assertEquals("ANALYTICS_ONLINE_ONLY",rejected.getReason());
+            }
+        } finally { users.deleteById(admin.getId()); }
+    }
+
 }

@@ -38,6 +38,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
     private final UserRepository userRepository;
     private final NotificationRepository notificationRepository;
     private final WaitlistService waitlistService;
+    private final WaitlistEventService events;
 
     public PageResult<ReservationResponse> listMyReservations(
             UUID userId, ReservationStatus status,
@@ -79,6 +80,16 @@ public class ReservationService extends com.libseat.common.BusinessTime {
 
     @Transactional
     public ReservationResponse createReservation(UUID userId, CreateReservationRequest req) {
+        return create(userId, req, null);
+    }
+
+    /** Trusted confirmation context, never accepted in a client DTO. */
+    @Transactional
+    ReservationResponse createFromWaitlist(UUID userId, CreateReservationRequest req, UUID confirmedWaitlist) {
+        return create(userId, req, confirmedWaitlist);
+    }
+
+    private ReservationResponse create(UUID userId, CreateReservationRequest req, UUID confirmedWaitlist) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         Seat seat = seatRepository.findById(req.getSeatId())
@@ -106,7 +117,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         notif.setRelatedId(reservation.getId());
         notificationRepository.save(notif);
 
-        convertMatching(reservation);
+        convertMatching(reservation, confirmedWaitlist);
         return toResponse(reservation);
     }
 
@@ -311,10 +322,10 @@ public class ReservationService extends com.libseat.common.BusinessTime {
     public boolean available(UUID seat, LocalDate date, LocalTime start, LocalTime end) {
         return reservationRepository.findConflicting(seat, date, start, end, EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.COMPLETED)).isEmpty();
     }
-    private void convertMatching(Reservation r) {
+    private void convertMatching(Reservation r, UUID confirmedWaitlist) {
         if (waitlists == null) return;
         for (var w : waitlists.findBySeatIdAndDateAndStatusIn(r.getSeat().getId(), r.getDate(), EnumSet.of(WaitlistStatus.WAITING, WaitlistStatus.NOTIFIED))) {
-            if (w.getUser().getId().equals(r.getUser().getId()) && !r.getStartTime().isBefore(w.getStartTime()) && !r.getEndTime().isAfter(w.getEndTime())) w.setStatus(WaitlistStatus.CONVERTED);
+            if (w.getUser().getId().equals(r.getUser().getId()) && !r.getStartTime().isBefore(w.getStartTime()) && !r.getEndTime().isAfter(w.getEndTime())) events.terminate(w, WaitlistEvent.Reason.CONVERTED, r, w.getId().equals(confirmedWaitlist) ? WaitlistEvent.Source.WAITLIST_CONFIRM : WaitlistEvent.Source.RESERVATION_MATCH, timestamp());
         }
     }
     public void release(Reservation r, LocalTime start, LocalTime end) {

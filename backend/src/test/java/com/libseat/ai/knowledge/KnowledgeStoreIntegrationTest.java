@@ -91,14 +91,18 @@ class KnowledgeStoreIntegrationTest {
     }
     @Test void liveAnalyticsKnowledgeIsIndexedInBothLanguagesWithAdministratorAcl() {
         var catalog=new KnowledgeCatalog().load();
-        var sections=catalog.sections().stream().filter(s->Set.of("admin-analytics","metric-conventions").contains(s.sectionId())).toList();
+        var sections=catalog.sections().stream().filter(s->Set.of("admin-analytics","metric-conventions","metric-attendance","metric-cancellation","metric-waitlist-process").contains(s.sectionId())).toList();
         var chunks=sections.stream().flatMap(s->KnowledgeCatalog.split(s).stream()).toList();
         store.sync(new KnowledgeCatalog.Catalog(sections,chunks,"live-analytics-fixture"),false);
+        for(var section:sections)if(section.sectionId().equals("metric-waitlist-process")) {
+            assertThat(store.section(section.sourceId(),section.sectionId(),section.version(),UserRole.ADMIN).body()).contains("WAITLIST_CONFIRM","RESERVATION_MATCH");
+            assertThatThrownBy(()->store.section(section.sourceId(),section.sectionId(),section.version(),UserRole.STUDENT)).isInstanceOf(BusinessException.class);
+        }
         for(var locale:List.of(Locale.SIMPLIFIED_CHINESE,Locale.US)){
             var result=store.search("online BUSY COMPLETE",UserRole.ADMIN,0,locale);
             assertThat(result.sources()).isNotEmpty().allMatch(source->source.sourceId().startsWith("en-")==Locale.US.equals(locale));
             assertThat(result.sources()).anyMatch(source->source.sectionId().equals("admin-analytics"));
-            for(var source:result.sources())assertThat(store.section(source.sourceId(),source.sectionId(),source.version(),UserRole.ADMIN).body())
+            for(var source:result.sources())if(Set.of("admin-analytics","metric-conventions").contains(source.sectionId()))assertThat(store.section(source.sourceId(),source.sectionId(),source.version(),UserRole.ADMIN).body())
                     .contains("BUSY","COMPLETE");
             assertThat(store.search("online BUSY",UserRole.STUDENT,0,locale).sources()).isEmpty();
         }

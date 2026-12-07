@@ -28,3 +28,17 @@ export function isOnlineDashboard(value: unknown): value is OnlineDashboard { re
 function hasOnlineMetadata(value: unknown): value is { metadata: AnalyticsMetadata } {
   return !!value && typeof value === 'object' && 'metadata' in value && (value as { metadata?: AnalyticsMetadata }).metadata?.contractVersion === 'online-v1'
 }
+
+export interface WaitlistProcess {
+  kind?: 'WAITLIST_PROCESS'; metadata: AnalyticsMetadata; filter: OnlineDashboard['filter']
+  dateFrom: string; dateTo: string; periodStatus: 'COMPLETE' | 'IN_PROGRESS'
+  coverage: { collectionStartedAt: string | null; completeCount: number; incompleteCount: number; status: 'SUFFICIENT' | 'INSUFFICIENT'; reasonCodes: string[] }
+  terminalReasons: { reason: string; count: number }[]
+  notifiedConversion: { numerator: number; denominator: number; rate: number | null; sources: { waitlistConfirm: number; reservationMatch: number } }
+  pendingNotifiedCount: number
+  creationToTermination: { averageMinutes: number | null; sampleCount: number }
+  creationToConversion: { averageMinutes: number | null; sampleCount: number }
+}
+export function isWaitlistProcess(value: unknown): value is WaitlistProcess {
+  return hasOnlineMetadata(value) && 'coverage' in value && 'notifiedConversion' in value
+}

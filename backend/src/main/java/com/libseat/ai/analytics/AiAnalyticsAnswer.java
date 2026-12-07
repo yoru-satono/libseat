@@ -11,16 +11,17 @@ import tools.jackson.databind.*;
 public final class AiAnalyticsAnswer {
     private AiAnalyticsAnswer() {}
     private static final ObjectMapper JSON=new ObjectMapper();
-    private static final Map<String,String> LABELS=Map.of("rootReservationCount","aiAnalyticsAnswer.message","checkinRate","aiAnalyticsAnswer.message2","noShowRate","aiAnalyticsAnswer.message3","usageMinutes","aiAnalyticsAnswer.message4","waitlistConversionRate","aiAnalyticsAnswer.message5");
+    private static final Map<String,String> LABELS=Map.of("rootReservationCount","aiAnalyticsAnswer.message","checkinRate","aiAnalyticsAnswer.message2","noShowRate","aiAnalyticsAnswer.message3","usageMinutes","aiAnalyticsAnswer.message4","waitlistConversionRate","aiAnalyticsAnswer.message5","checkedInUserCount","online.checkedInUsers","usageMinutesPerCheckedInUser","online.usagePerUser","rootCancellationRate","online.cancellationRate");
     public static String render(List<AiQueryResult> results) {
         AiQueryResult chosen=null;
-        for(var result:results)if(Set.of("queryMetrics","comparePeriods").contains(result.type()))chosen=result;
+        for(var result:results)if(Set.of("queryMetrics","comparePeriods","getWaitlistProcess").contains(result.type()))chosen=result;
         if(chosen==null)for(var result:results)if(result.type().equals("getPublicationStatus"))chosen=result;
         if(chosen==null)for(var result:results)if(result.type().equals("getAnalyticsStatus")){
             var state=JSON.valueToTree(result.data());return Messages.text(state.path("available").asBoolean()?"online.available":"online.unavailable");
         }
         if(chosen==null)return results.isEmpty()?null:Messages.text("aiAnalyticsAnswer.message6");
         var data=JSON.valueToTree(chosen.data());
+        if(data.path("kind").asString().equals("WAITLIST_PROCESS"))return process(data);
         if(data.has("metadata"))return online(data);var current=data.path("current");var previous=data.path("previous");
         var out=new StringBuilder(Messages.text("aiAnalyticsAnswer.message7")).append(range(current)).append(Messages.text("aiAnalyticsAnswer.message8")).append(current.path("publishedDays").asInt()).append(Messages.text("aiAnalyticsAnswer.message9"));
         if(!previous.isMissingNode() && !previous.isNull())out.append(Messages.text("aiAnalyticsAnswer.message10")).append(range(previous)).append(Messages.text("aiAnalyticsAnswer.message8")).append(previous.path("publishedDays").asInt()).append(Messages.text("aiAnalyticsAnswer.message9"));
@@ -53,8 +54,11 @@ public final class AiAnalyticsAnswer {
         var a=data.path("current");var b=data.path("previous");
         out.append(range(a)).append(" · ").append(Messages.text(a.path("periodStatus").asString().equals("IN_PROGRESS")?"online.inProgress":"online.complete")).append('\n');
         for(var metric:com.libseat.ai.analytics.AiAnalyticsTools.Metric.values()) {
+            if(!a.path("summary").has(metric.key))continue;
             out.append(Messages.text(LABELS.get(metric.key))).append(Messages.text("punctuation.colon"))
-                .append(value(a.path("summary").path(metric.key),metric.numerator!=null)).append(metric==com.libseat.ai.analytics.AiAnalyticsTools.Metric.USAGE_MINUTES?Messages.text("aiAnalyticsAnswer.message12"):"").append('\n');
+                .append(value(a.path("summary").path(metric.key),metric.numerator!=null)).append(metric==com.libseat.ai.analytics.AiAnalyticsTools.Metric.USAGE_MINUTES?Messages.text("aiAnalyticsAnswer.message12"):"");
+            if(metric==AiAnalyticsTools.Metric.ROOT_CANCELLATION_RATE)out.append(" (").append(value(a.path("summary").path(metric.numerator),false)).append(" / ").append(value(a.path("summary").path(metric.denominator),false)).append(')');
+            out.append('\n');
         }
         if(!b.isNull() && !b.isMissingNode()) {
             out.append(range(b)).append('\n');
@@ -64,6 +68,23 @@ public final class AiAnalyticsAnswer {
         if(data.path("ranking").isArray() && !data.path("ranking").isEmpty())out.append(Messages.text("online.rankingFirst")).append(data.path("ranking").get(0).path("libraryName").asString()).append('\n');
         if(a.path("quality").path("status").asString().equals("WARN"))out.append(Messages.text("online.qualityWarning"));
         return out.append(Messages.text("aiAnalyticsAnswer.message24")).toString();
+    }
+    private static String process(JsonNode data) {
+        var out=new StringBuilder(Messages.text("online.processTitle")).append(" · ").append(range(data)).append(" · ").append(data.path("metadata").path("asOf").asString()).append('\n');
+        var coverage=data.path("coverage");
+        out.append(Messages.text("online.coverage")).append(": ").append(value(coverage.path("completeCount"),false)).append(" / ").append(value(coverage.path("incompleteCount"),false)).append('\n');
+        out.append(Messages.text("online.collectionStart")).append(": ").append(coverage.path("collectionStartedAt").asString("—")).append('\n');
+        if(data.path("periodStatus").asString().equals("IN_PROGRESS"))out.append(Messages.text("online.inProgress")).append('\n');
+        if(coverage.path("status").asString().equals("INSUFFICIENT"))out.append(Messages.text("online.insufficient")).append('\n');
+        var c=data.path("notifiedConversion");
+        out.append(Messages.text("online.notifiedConversion")).append(": ").append(value(c.path("rate"),true)).append(" (").append(value(c.path("numerator"),false)).append(" / ").append(value(c.path("denominator"),false)).append(")\n");
+        out.append(Messages.text("online.confirmSource")).append(": ").append(value(c.path("sources").path("waitlistConfirm"),false)).append("; ")
+            .append(Messages.text("online.matchSource")).append(": ").append(value(c.path("sources").path("reservationMatch"),false)).append('\n');
+        out.append(Messages.text("online.pendingNotified")).append(": ").append(value(data.path("pendingNotifiedCount"),false)).append('\n');
+        for(String key:List.of("creationToTermination","creationToConversion"))out.append(Messages.text("online."+key)).append(": ")
+            .append(value(data.path(key).path("averageMinutes"),false)).append(" (").append(Messages.text("online.samples")).append(": ").append(value(data.path(key).path("sampleCount"),false)).append(")\n");
+        for(var reason:data.path("terminalReasons"))out.append(Messages.text("online."+reason.path("reason").asString())).append(": ").append(value(reason.path("count"),false)).append('\n');
+        return out.append(Messages.text("online.notifiedDefinition")).toString();
     }
     private static String range(JsonNode period){return period.path("dateFrom").asString()+Messages.text("aiAnalyticsAnswer.message21")+period.path("dateTo").asString();}
     private static String change(JsonNode change,boolean rate){

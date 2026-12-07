@@ -32,6 +32,7 @@ class WaitlistServiceTest {
     @Mock SeatRepository seatRepository;
     @Mock UserRepository userRepository;
     @Mock NotificationRepository notificationRepository;
+    @org.mockito.Spy WaitlistEventService events = new WaitlistEventService(mock(WaitlistEventRepository.class));
     @Mock ReservationService reservationService;
     @InjectMocks WaitlistService waitlistService;
 

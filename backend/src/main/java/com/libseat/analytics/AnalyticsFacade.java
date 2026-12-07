@@ -38,6 +38,10 @@ public class AnalyticsFacade {
     private static BusinessException failure(String reason){return new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.message("error.C0002"),reason,Map.of());}
     public Object filters(UUID owner){access.requireAdmin(owner);return onlineMode?kernel().filters(owner):legacy.filters();}
     public Object dashboard(UUID owner,Query q,boolean hours){access.requireAdmin(owner);return onlineMode?kernel().dashboard(owner,q,hours):legacy.dashboard(q.dateFrom(),q.dateTo(),q.libraryId(),q.floor(),q.area());}
+    public Map<String,Object> waitlistProcess(UUID owner,Query q) {
+        access.requireAdmin(owner); if(!onlineMode)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("online.only"),"ANALYTICS_ONLINE_ONLY",Map.of());
+        var out=asMap(kernel().waitlistProcess(owner,q));out.put("kind","WAITLIST_PROCESS");return out;
+    }
     public Object comparison(UUID owner,Query q,LocalDate from,LocalDate to,Metric metric,Group group,Direction direction){
         access.requireAdmin(owner);
         if(onlineMode)return kernel().compare(owner,q,from,to,metric,group,direction);
@@ -66,7 +70,23 @@ public class AnalyticsFacade {
     }
     public Map<String,Object> report(UUID owner,LocalDate monday,UUID library,Integer floor,String area){
         var result=kernel().report(owner,monday,library,floor,area);var out=asMap(result);
+        // weekly-online-v1 freezes the original five metrics and metric version.
+        projectWeekly(out);
         out.put("queriedAt",result.metadata().queriedAt().toString());return out;
+    }
+    private static final Set<String> WEEKLY_FIELDS=Set.of("rootReservationCount","checkedRootCount","noShowRootCount","activeRootCount",
+        "cancelledRootCount","usageSeconds","usageMinutes","convertedWaitlistCount","expiredWaitlistCount","pendingWaitlistCount",
+        "checkinNumerator","checkinDenominator","checkinRate","noShowNumerator","noShowDenominator","noShowRate",
+        "waitlistNumerator","waitlistDenominator","waitlistConversionRate");
+    @SuppressWarnings("unchecked") private void projectWeekly(Map<String,Object> evidence) {
+        ((Map<String,Object>)evidence.get("metadata")).put("metricVersion","1.0");
+        ((Map<String,Object>)evidence.get("changes")).keySet().retainAll(AiAnalyticsTools.WEEKLY_METRICS.stream().map(Enum::name).toList());
+        for(String key:List.of("current","previous")) {
+            var period=(Map<String,Object>)evidence.get(key);
+            ((Map<String,Object>)period.get("summary")).keySet().retainAll(WEEKLY_FIELDS);
+            for(var item:(List<Map<String,Object>>)period.get("daily"))
+                ((Map<String,Object>)item.get("metrics")).keySet().retainAll(WEEKLY_FIELDS);
+        }
     }
     public Map<String,Object> status(UUID owner){
         access.requireAdmin(owner);

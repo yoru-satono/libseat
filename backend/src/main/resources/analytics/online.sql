@@ -77,6 +77,14 @@ seats_filtered as (
  floor(coalesce(d.exact_seconds,0))::bigint usage_seconds
  from src r left join durations d on d.root_id=r.reservation_id
  where r.parent_id is null and r.reservation_id in(select reservation_id from seed)
+), period_ranges as (
+ select :from::date from_day,:to::date to_day
+ union select :previousFrom::date,:previousTo::date where :previousFrom::date is not null
+), user_counts as (
+ select p.from_day,p.to_day,s.library_id,s.date,count(distinct s.user_id)::bigint users
+ from period_ranges p join sessions s on s.date between p.from_day and p.to_day
+ where s.status in ('CHECKED_IN','IN_USE','COMPLETED') and s.checkin_at is not null
+ group by p.from_day,p.to_day, grouping sets ((s.library_id,s.date),(s.library_id),(s.date),())
 ), contributions as (
  select library_id,date,count(*)::bigint roots,
  count(*) filter(where status in('CHECKED_IN','IN_USE','COMPLETED') and checkin_at is not null)::bigint checked,
@@ -106,6 +114,7 @@ seats_filtered as (
  union all select 'OVERLAPPING_USAGE','WARN',s.date,count(*) from durations d join src s on s.reservation_id=d.root_id where raw_seconds>exact_seconds group by s.date
 )
 select jsonb_build_object(
+ 'userCounts',coalesce((select jsonb_agg(to_jsonb(u)) from user_counts u),'[]'::jsonb),
  'daily',coalesce((select jsonb_agg(to_jsonb(d)) from daily d),'[]'::jsonb),
  'hours',coalesce((select jsonb_agg(to_jsonb(h)) from hourly h),'[]'::jsonb),
  'issues',coalesce((select jsonb_agg(to_jsonb(i)) from issues i),'[]'::jsonb))::text

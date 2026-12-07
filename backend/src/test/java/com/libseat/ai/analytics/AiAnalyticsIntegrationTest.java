@@ -36,8 +36,8 @@ class AiAnalyticsIntegrationTest {
         var out=new ArrayList<Sample>();var expected=List.of(List.of("24","0.83333333","0.16666667","70.00000000","0.50000000"),
                 List.of("4","0.50000000","0.50000000","10.00000000","0.25000000"),List.of("20","0.90000000","0.10000000","60.00000000","0.75000000"));
         var labels=List.of("全部馆","甲馆0层安静区","乙馆负一层讨论区");
-        for(int scope=0;scope<3;scope++)for(var metric:Metric.values())out.add(new Sample("11月3至4日"+labels.get(scope)+"的"+metric,metric,scope==0?null:scope==1?A:B,expected.get(scope).get(metric.ordinal())));
-        for(var metric:Metric.values()){
+        for(int scope=0;scope<3;scope++)for(var metric:WEEKLY_METRICS)out.add(new Sample("11月3至4日"+labels.get(scope)+"的"+metric,metric,scope==0?null:scope==1?A:B,expected.get(scope).get(metric.ordinal())));
+        for(var metric:WEEKLY_METRICS){
             out.add(new Sample("11月3至4日的"+metric+"比上一等长周期如何",metric,null,expected.getFirst().get(metric.ordinal())));
             out.add(new Sample("11月3至4日各馆"+metric+"排名并比较前期",metric,null,expected.getFirst().get(metric.ordinal())));
         }

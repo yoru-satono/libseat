@@ -20,10 +20,13 @@ public class AiAnalyticsTools {
     public enum Metric {
         ROOT_RESERVATIONS("rootReservationCount",null,null), CHECKIN_RATE("checkinRate","checkinNumerator","checkinDenominator"),
         NO_SHOW_RATE("noShowRate","noShowNumerator","noShowDenominator"), USAGE_MINUTES("usageMinutes",null,null),
-        WAITLIST_CONVERSION_RATE("waitlistConversionRate","waitlistNumerator","waitlistDenominator");
+        WAITLIST_CONVERSION_RATE("waitlistConversionRate","waitlistNumerator","waitlistDenominator"),
+        CHECKED_IN_USERS("checkedInUserCount",null,null), USAGE_MINUTES_PER_CHECKED_IN_USER("usageMinutesPerCheckedInUser",null,null),
+        ROOT_CANCELLATION_RATE("rootCancellationRate","rootCancellationNumerator","rootCancellationDenominator");
         public final String key,numerator,denominator;
         Metric(String key,String numerator,String denominator){this.key=key;this.numerator=numerator;this.denominator=denominator;}
     }
+    public static final List<Metric> WEEKLY_METRICS=List.of(Metric.ROOT_RESERVATIONS,Metric.CHECKIN_RATE,Metric.NO_SHOW_RATE,Metric.USAGE_MINUTES,Metric.WAITLIST_CONVERSION_RATE);
     public enum Group { TOTAL, LIBRARY }
     public enum Direction { ASC, DESC }
     public record Filters(String name,Integer page) {}
@@ -41,6 +44,15 @@ public class AiAnalyticsTools {
     public void setFacade(com.libseat.analytics.AnalyticsFacade facade){this.facade=facade;}
     public boolean online(){return facade!=null && facade.isOnline();}
     public record Status() {}
+    public record ProcessQuery(LocalDate dateFrom,LocalDate dateTo,UUID libraryId,Integer floor,String area) {}
+    public Map<String,Object> waitlistProcess(UUID owner,ProcessQuery q) {
+        var r=range(q.dateFrom(),q.dateTo());return facade.waitlistProcess(owner,onlineQuery(r,q.libraryId(),q.floor(),q.area()));
+    }
+    private void requireOfflineMetric(UUID owner,Metric metric) {
+        if(metric!=null && !WEEKLY_METRICS.contains(metric)) {
+            access.requireAdmin(owner); throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.text("online.only"),"ANALYTICS_ONLINE_ONLY",Map.of());
+        }
+    }
     public Map<String,Object> status(UUID owner,Status query){return facade.status(owner);}
     private com.libseat.analytics.online.OnlineAnalytics.Query onlineQuery(Range r,UUID library,Integer floor,String area){return new com.libseat.analytics.online.OnlineAnalytics.Query(r.from(),r.to(),library,floor,area);}
     private com.libseat.analytics.online.OnlineAnalytics.Metric onlineMetric(Metric m){return m==null?null:com.libseat.analytics.online.OnlineAnalytics.Metric.valueOf(m.name());}
@@ -65,12 +77,14 @@ public class AiAnalyticsTools {
     public Map<String,Object> query(UUID owner,Query q) {
         var range=range(q.dateFrom(),q.dateTo()); validate(range,q.libraryId(),q.floor(),q.area());
         if(online())return facade.toolQuery(owner,onlineQuery(range,q.libraryId(),q.floor(),q.area()),onlineMetric(q.metric()),onlineGroup(q.groupBy()),onlineDirection(q.direction()));
+        requireOfflineMetric(owner,q.metric());
         return authorized(owner,() -> analytics.readSnapshot(jdbc -> result(jdbc,range,null,q.libraryId(),q.floor(),q.area(),
                 metric(q.metric()),q.groupBy()==null?Group.TOTAL:q.groupBy(),q.direction()==null?Direction.DESC:q.direction())));
     }
     public Map<String,Object> compare(UUID owner,Comparison q) {
         var current=range(q.dateFrom(),q.dateTo()); validate(current,q.libraryId(),q.floor(),q.area());
         if(online())return facade.toolCompare(owner,onlineQuery(current,q.libraryId(),q.floor(),q.area()),q.previousFrom(),q.previousTo(),onlineMetric(q.metric()),onlineGroup(q.groupBy()),onlineDirection(q.direction()));
+        requireOfflineMetric(owner,q.metric());
         long days=ChronoUnit.DAYS.between(current.from(),current.to())+1;
         var previous=q.previousFrom()==null && q.previousTo()==null ? new Range(current.from().minusDays(days),current.from().minusDays(1)) : range(q.previousFrom(),q.previousTo());
         validate(previous,q.libraryId(),q.floor(),q.area());
@@ -95,7 +109,7 @@ public class AiAnalyticsTools {
             var previous=period(jdbc,new Range(monday.minusDays(7),monday.minusDays(1)),library,floor,area,Metric.ROOT_RESERVATIONS,true);
             boolean complete="COMPLETE".equals(current.get("coverage")) && "COMPLETE".equals(previous.get("coverage"));
             var changes=new LinkedHashMap<String,Object>();
-            if(complete) for(var metric:Metric.values()) changes.put(metric.name(),change(cast(current.get("summary")),cast(previous.get("summary")),metric));
+            if(complete) for(var metric:WEEKLY_METRICS) changes.put(metric.name(),change(cast(current.get("summary")),cast(previous.get("summary")),metric));
             return map("filter",map("libraryId",library,"libraryName",library==null?Messages.text("aiAnalyticsTools.message5"):jdbc.queryForObject("select name from dim.library where library_id=?",String.class,library),"floor",floor,"area",area),
                     "current",current,"previous",previous,"comparable",complete,"changes",changes,"queriedAt",clock.instant().toString());
         }));

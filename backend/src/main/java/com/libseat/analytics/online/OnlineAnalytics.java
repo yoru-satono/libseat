@@ -10,7 +10,7 @@ import java.util.*;
 /** Shared online facts for HTTP, AI tools and persisted reports. */
 public final class OnlineAnalytics {
     private OnlineAnalytics() {}
-    public enum Metric { ROOT_RESERVATIONS, CHECKIN_RATE, NO_SHOW_RATE, USAGE_MINUTES, WAITLIST_CONVERSION_RATE }
+    public enum Metric { ROOT_RESERVATIONS, CHECKIN_RATE, NO_SHOW_RATE, USAGE_MINUTES, WAITLIST_CONVERSION_RATE, CHECKED_IN_USERS, USAGE_MINUTES_PER_CHECKED_IN_USER, ROOT_CANCELLATION_RATE }
     public enum Group { TOTAL, LIBRARY }
     public enum Direction { ASC, DESC }
     public enum PeriodStatus { COMPLETE, IN_PROGRESS }
@@ -27,31 +27,46 @@ public final class OnlineAnalytics {
             return new Counts(safe(roots+b.roots),safe(checked+b.checked),safe(noShow+b.noShow),safe(active+b.active),
                 safe(cancelled+b.cancelled),safe(seconds+b.seconds),safe(converted+b.converted),safe(expired+b.expired),safe(pending+b.pending));
         }
-        public Metrics metrics() {
+        public Metrics metrics() { return metrics(0); }
+        public Metrics metrics(long users) {
             return new Metrics(safe(roots),safe(checked),safe(noShow),safe(active),safe(cancelled),safe(seconds),
                 divide(seconds,60),safe(converted),safe(expired),safe(pending),checked,safe(checked+noShow),divide(checked,checked+noShow),
-                noShow,checked+noShow,divide(noShow,checked+noShow),converted,safe(converted+expired),divide(converted,converted+expired));
+                noShow,checked+noShow,divide(noShow,checked+noShow),converted,safe(converted+expired),divide(converted,converted+expired),safe(users),users==0?null:BigDecimal.valueOf(seconds).divide(BigDecimal.valueOf(users).multiply(BigDecimal.valueOf(60)),8,RoundingMode.HALF_UP),cancelled,roots,divide(cancelled,roots));
         }
     }
     public record Metrics(long rootReservationCount, long checkedRootCount, long noShowRootCount, long activeRootCount,
         long cancelledRootCount, long usageSeconds, BigDecimal usageMinutes, long convertedWaitlistCount,
         long expiredWaitlistCount, long pendingWaitlistCount, long checkinNumerator, long checkinDenominator,
         BigDecimal checkinRate, long noShowNumerator, long noShowDenominator, BigDecimal noShowRate,
-        long waitlistNumerator, long waitlistDenominator, BigDecimal waitlistConversionRate) {
+        long waitlistNumerator, long waitlistDenominator, BigDecimal waitlistConversionRate, long checkedInUserCount, BigDecimal usageMinutesPerCheckedInUser,
+        long rootCancellationNumerator, long rootCancellationDenominator, BigDecimal rootCancellationRate) {
         public BigDecimal value(Metric m) { return switch(m) {
             case ROOT_RESERVATIONS -> BigDecimal.valueOf(rootReservationCount);
             case CHECKIN_RATE -> checkinRate; case NO_SHOW_RATE -> noShowRate;
+            case CHECKED_IN_USERS -> BigDecimal.valueOf(checkedInUserCount);
+            case USAGE_MINUTES_PER_CHECKED_IN_USER -> usageMinutesPerCheckedInUser;
+            case ROOT_CANCELLATION_RATE -> rootCancellationRate;
             case USAGE_MINUTES -> usageMinutes; case WAITLIST_CONVERSION_RATE -> waitlistConversionRate;
         }; }
         public Long numerator(Metric m) { return switch(m) {
             case CHECKIN_RATE -> checkinNumerator; case NO_SHOW_RATE -> noShowNumerator;
+            case ROOT_CANCELLATION_RATE -> rootCancellationNumerator;
             case WAITLIST_CONVERSION_RATE -> waitlistNumerator; default -> null;
         }; }
         public Long denominator(Metric m) { return switch(m) {
             case CHECKIN_RATE, NO_SHOW_RATE -> checkinDenominator;
-            case WAITLIST_CONVERSION_RATE -> waitlistDenominator; default -> null;
+            case ROOT_CANCELLATION_RATE -> rootCancellationDenominator;
+            case WAITLIST_CONVERSION_RATE -> waitlistDenominator; case USAGE_MINUTES_PER_CHECKED_IN_USER -> checkedInUserCount; default -> null;
         }; }
     }
+    public record ProcessCoverage(Instant collectionStartedAt, long completeCount, long incompleteCount, String status, List<String> reasonCodes) {}
+    public record ReasonCount(String reason,long count) {}
+    public record ConversionSources(long waitlistConfirm,long reservationMatch) {}
+    public record NotifiedConversion(long numerator,long denominator,BigDecimal rate,ConversionSources sources) {}
+    public record WaitingDuration(BigDecimal averageMinutes,long sampleCount) {}
+    public record WaitlistProcess(Metadata metadata,Filter filter,LocalDate dateFrom,LocalDate dateTo,PeriodStatus periodStatus,
+        ProcessCoverage coverage,List<ReasonCount> terminalReasons,NotifiedConversion notifiedConversion,long pendingNotifiedCount,
+        WaitingDuration creationToTermination,WaitingDuration creationToConversion) {}
     public record Day(LocalDate businessDate, PeriodStatus periodStatus, DataStatus dataStatus, Metrics metrics) {}
     public record Period(LocalDate dateFrom, LocalDate dateTo, PeriodStatus periodStatus, DataStatus dataStatus,
                          Quality quality, Metrics summary, List<Day> daily) { public Period { daily=List.copyOf(daily); } }

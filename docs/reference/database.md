@@ -1,5 +1,7 @@
 # 数据库参考
 
+2026-12-07 第四阶段新增 waitlist_events 与 waitlist_collection_config，共14张业务表，原9个 PostgreSQL ENUM 不变。升级先执行 [候补过程追加迁移](../../backend/sql/migrations/20261207_waitlist_process.sql)，再执行[只读授权](../../backend/sql/analytics/01_reader.sql)。
+
 2026-11-27 补充核对：AI5 新增 ai_reports 表和独立增量迁移；此前一致性修复的同用户同字段 PENDING 部分唯一索引，以及 AI3 的 ai_actions 表和增量迁移继续保留，见下文。
 
 核对日期：2026-11-27；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原业务 10 张表加 AI3 的 ai_actions 和 AI5 的 ai_reports，共 12 张表；9 个 ENUM 不变。初始化和业务升级脚本仅指业务库。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，业务 ORM 映射位于 `backend/src/main/java/com/libseat/entity`，ai_actions 和 ai_reports 使用 JdbcTemplate 管理。
@@ -22,6 +24,8 @@ V1 演示业务源、分析库和 Airflow 元数据库是三个独立数据库�
 | seats | seat_id UUID | library_id、seat_no、floor、area、设备布尔值、status、pos_x/y、qr_token、时间戳 |
 | reservations | reservation_id UUID | user_id、seat_id、date、start_time/end_time、status、parent_id 自关联、checkin_at、cancelled_at、cancel_reason、completed_at、时间戳 |
 | waitlists | waitlist_id UUID | user_id、seat_id、date、原时段、status、offered_start_time/end_time、notified_at、expires_at、created_at |
+| waitlist_events | event_id UUID | waitlist_id 级联删除、occurred_at、from_status/to_status、event_type、terminal_reason、适用通知时段与截止、reservation_id、conversion_source；JPA 实体；创建/终结部分唯一索引 |
+| waitlist_collection_config | singleton boolean | 唯一 true 行、started_at；初始化及升级一次保存，重跑不重置；JDBC 只读覆盖查询 |
 | system_rules | rule_id BIGINT identity | 可空 library_id、十项规则参数、updated_by、updated_at；library_id 为 null 表示全局 |
 | user_change_requests | request_id UUID | user_id、field_name、old_value/new_value、status、handled_by、handle_note、created_at/handled_at |
 | notifications | notification_id UUID | user_id、type、title、content、related_id、is_read、read_at、created_at；删除用户时级联删除 |
@@ -40,6 +44,8 @@ erDiagram
     reservations o|--o{ reservations : parent
     users ||--o{ waitlists : joins
     seats ||--o{ waitlists : queued
+    waitlists ||--o{ waitlist_events : records
+    reservations o|--o{ waitlist_events : converts
     users ||--o{ email_tokens : verifies
     users ||--o{ user_change_requests : applies
     users ||--o{ notifications : receives
@@ -117,3 +123,9 @@ Testcontainers 只导入 schema，各测试自行建数据；真实 API 和浏�
 部署前备份并执行 `backend/sql/migrations/20261202_i18n_read_time.sql`；该迁移可重复执行，新库初始化已同步。notifications 新增可空 template_id（VARCHAR(80)）和 template_args（JSONB），reservations 新增可空 cancel_reason_type（VARCHAR(32)，USER / ADMIN / CHECKOUT_UNUSED_RENEWAL）。不回填旧文本，数据平台字段白名单保持不变。
 
 通知接口沿用 title/content，按请求语言渲染可识别的新模板。用户和管理员预约响应增加可空 cancelReasonType，系统 cancelReason 按请求语言生成，用户输入保持原文。Excel 使用相同投影。AI 回执 error JSON 增量保存内部模板和参数，公开错误仍为 code/message/reason/details，读取不重写原始错误证据；旧记录、未知模板和缺参回退原文。接口业务分支不得解析 message。
+
+## 候补过程持久化（第四阶段）
+
+waitlist_events 的 event_type 使用受 CHECK 约束的文本 CREATED/NOTIFIED/TERMINATED，from_status/to_status 沿用候补状态名字但不增加状态枚举。终结原因区分 CANCELLED、WAIT_EXPIRED、OFFER_EXPIRED、INELIGIBLE、CONVERTED；转换来源 WAITLIST_CONFIRM/RESERVATION_MATCH。NOTIFIED 必须有实际通知时段和截止；同一候补允许多次通知，创建和终结各最多一条，由部分唯一索引保证。删除候补时事件级联删除，删除关联预约时事件预约引用置空。
+
+记录服务只参加现有业务事务，不新增锁或外部调用，写失败整体回滚。旧候补无创建事件则过程不完整，即便后续真实通知或终结也不能进入完整过程指标；不存在原因回填。采集起点是持久配置，不是最早事件时间；迁移以事务创建结构并仅在首次插入起点。分析身份只读允许字段，不能修改事件或覆盖配置。

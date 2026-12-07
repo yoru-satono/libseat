@@ -34,8 +34,9 @@ public final class OnlineAnalyticsService {
     private final ObjectMapper json=new ObjectMapper();
     record Fact(UUID library,LocalDate day,Counts counts) {}
     record HourFact(LocalDate day,int hour,long seconds) {}
+    record UserCount(LocalDate from,LocalDate to,UUID library,LocalDate day,long users) {}
     record DatedIssue(LocalDate day,Issue issue) {}
-    record Snapshot(Instant asOf,List<Library> libraries,Set<UUID> eligible,List<Fact> facts,List<HourFact> hours,List<DatedIssue> warnings) {}
+    record Snapshot(Instant asOf,List<Library> libraries,Set<UUID> eligible,List<Fact> facts,List<HourFact> hours,List<DatedIssue> warnings,List<UserCount> users) {}
     public OnlineAnalyticsService(DataSource source,PlatformTransactionManager manager,Clock clock,
         Consumer<UUID> authorize,MeterRegistry meters,int threshold) {
         if(threshold<1) throw new IllegalArgumentException("analytics.small-sample-threshold must be positive");
@@ -59,6 +60,33 @@ public final class OnlineAnalyticsService {
             return new Dashboard(metadata(s),filter(s,query),period(s,query,null),includeHours?hours(s,query):List.of());
         });
     }
+    public WaitlistProcess waitlistProcess(UUID owner,Query q) {
+        return read(owner,jdbc -> {
+            var libraries=libraries(jdbc); var asOf=clock.instant().truncatedTo(ChronoUnit.MICROS); validate(q,asOf);
+            if(q.libraryId()!=null && libraries.stream().noneMatch(l->l.id().equals(q.libraryId())))
+                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.message("error.A0410"),"LIBRARY_NOT_FOUND",Map.of());
+            var s=new Snapshot(asOf,libraries,Set.of(),List.of(),List.of(),List.of(),List.of());
+            var args=new HashMap<String,Object>(); args.put("from",q.dateFrom()); args.put("to",q.dateTo()); args.put("library",q.libraryId());
+            args.put("floor",q.floor()); args.put("area",q.area()); args.put("asOf",asOf.atOffset(ZoneOffset.UTC));
+            var tree=json.readTree(new NamedParameterJdbcTemplate(jdbc).queryForObject(processSql(),args,String.class));
+            Instant start=tree.path("startedAt").isNull()?null:OffsetDateTime.parse(tree.path("startedAt").asString()).toInstant();
+            long complete=n(tree,"complete"),incomplete=n(tree,"incomplete"); var reasons=new ArrayList<String>();
+            if(start==null || q.dateFrom().atStartOfDay(ZONE).toInstant().isBefore(start)) reasons.add("BEFORE_COLLECTION");
+            if(incomplete>0) reasons.add("INCOMPLETE_PROCESS"); if(complete==0) reasons.add("NO_COMPLETE_SAMPLES");
+            var distribution=new ArrayList<ReasonCount>();
+            if(complete>0) for(var reason:com.libseat.entity.WaitlistEvent.Reason.values()) distribution.add(new ReasonCount(reason.name(),tree.path("reasons").has(reason.name())?n(tree.path("reasons"),reason.name()):0));
+            long numerator=n(tree,"convertedNotified"),denominator=n(tree,"terminalNotified");
+            return new WaitlistProcess(metadata(s),filter(s,q),q.dateFrom(),q.dateTo(),status(q.dateTo(),asOf),
+                new ProcessCoverage(start,complete,incomplete,reasons.isEmpty()?"SUFFICIENT":"INSUFFICIENT",List.copyOf(reasons)),List.copyOf(distribution),
+                new NotifiedConversion(numerator,denominator,divide(numerator,denominator),new ConversionSources(n(tree,"confirm"),n(tree,"match"))),n(tree,"pendingNotified"),
+                new WaitingDuration(decimal(tree,"terminationMinutes"),n(tree,"terminalSamples")),new WaitingDuration(decimal(tree,"conversionMinutes"),n(tree,"conversionSamples")));
+        });
+    }
+    private static String processSql() {
+        try { return new ClassPathResource("analytics/waitlist-process.sql").getContentAsString(StandardCharsets.UTF_8); }
+        catch(java.io.IOException e) { throw new IllegalStateException(e); }
+    }
+    private java.math.BigDecimal decimal(JsonNode tree,String key) { return tree.path(key).isNull()?null:tree.path(key).decimalValue().setScale(8,java.math.RoundingMode.HALF_UP); }
     public Comparison compare(UUID owner,Query current,LocalDate previousFrom,LocalDate previousTo,
                               Metric metric,Group group,Direction direction) {
         return read(owner,jdbc -> {
@@ -137,7 +165,10 @@ public final class OnlineAnalyticsService {
         for(var row:tree.path("daily")) facts.add(new Fact(UUID.fromString(row.path("library_id").asString()),LocalDate.parse(row.path("date").asString()),
             new Counts(n(row,"roots"),n(row,"checked"),n(row,"no_show"),n(row,"active"),n(row,"cancelled"),n(row,"seconds"),n(row,"converted"),n(row,"expired"),n(row,"pending"))));
         for(var row:tree.path("hours")) hourFacts.add(new HourFact(LocalDate.parse(row.path("date").asString()),row.path("slot").asInt(),n(row,"seconds")));
-        return new Snapshot(asOf,libraries,Set.copyOf(eligible),List.copyOf(facts),List.copyOf(hourFacts),List.copyOf(warnings));
+        var users=new ArrayList<UserCount>();
+        for(var row:tree.path("userCounts")) users.add(new UserCount(LocalDate.parse(row.path("from_day").asString()),LocalDate.parse(row.path("to_day").asString()),
+            row.path("library_id").isNull()?null:UUID.fromString(row.path("library_id").asString()),row.path("date").isNull()?null:LocalDate.parse(row.path("date").asString()),n(row,"users")));
+        return new Snapshot(asOf,libraries,Set.copyOf(eligible),List.copyOf(facts),List.copyOf(hourFacts),List.copyOf(warnings),List.copyOf(users));
     }
     private long n(JsonNode node,String field) {
         try { return safe(node.path(field).bigIntegerValue().longValueExact()); }
@@ -146,7 +177,7 @@ public final class OnlineAnalyticsService {
     private List<Library> libraries(JdbcTemplate jdbc) {
         return jdbc.query("select library_id,name from libraries order by name,library_id",(r,n)->new Library(r.getObject(1,UUID.class),r.getString(2)));
     }
-    private Metadata metadata(Snapshot s) { return new Metadata("online-v1","1.0","BUSINESS_DB",ZONE.getId(),s.asOf(),clock.instant()); }
+    private Metadata metadata(Snapshot s) { return new Metadata("online-v1","2.0","BUSINESS_DB",ZONE.getId(),s.asOf(),clock.instant()); }
     private Filter filter(Snapshot s,Query q) { return new Filter(q.libraryId(),q.libraryId()==null?null:s.libraries().stream().filter(l->l.id().equals(q.libraryId())).findFirst().orElseThrow().name(),q.floor(),q.area()); }
     private static PeriodStatus status(LocalDate to,Instant asOf) { return to.equals(asOf.atZone(ZONE).toLocalDate())?PeriodStatus.IN_PROGRESS:PeriodStatus.COMPLETE; }
     private static DataStatus data(Counts c) { return c.roots()+c.converted()+c.expired()+c.pending()==0?DataStatus.EMPTY:DataStatus.HAS_RECORDS; }
@@ -157,12 +188,16 @@ public final class OnlineAnalyticsService {
         var daily=new ArrayList<Day>(); Counts total=Counts.zero();
         for(var day=q.dateFrom();!day.isAfter(q.dateTo());day=day.plusDays(1)) {
             var c=days.getOrDefault(day,Counts.zero()); total=total.plus(c);
-            daily.add(new Day(day,status(day,s.asOf()),data(c),c.metrics()));
+            daily.add(new Day(day,status(day,s.asOf()),data(c),c.metrics(users(s,q,library,day))));
         }
         var issues=new TreeMap<String,Long>();
         for(var warning:s.warnings()) if(!warning.day().isBefore(q.dateFrom()) && !warning.day().isAfter(q.dateTo())) issues.merge(warning.issue().code(),warning.issue().count(),Long::sum);
         var quality=new Quality(issues.isEmpty()?"PASS":"WARN",issues.entrySet().stream().map(e->new Issue(e.getKey(),e.getValue())).toList());
-        return new Period(q.dateFrom(),q.dateTo(),status(q.dateTo(),s.asOf()),data(total),quality,total.metrics(),daily);
+        return new Period(q.dateFrom(),q.dateTo(),status(q.dateTo(),s.asOf()),data(total),quality,total.metrics(users(s,q,library,null)),daily);
+    }
+    private long users(Snapshot s,Query q,UUID library,LocalDate day) {
+        return s.users().stream().filter(u->u.from().equals(q.dateFrom()) && u.to().equals(q.dateTo()) && Objects.equals(u.library(),library) && Objects.equals(u.day(),day))
+            .mapToLong(UserCount::users).findFirst().orElse(0);
     }
     private List<Hour> hours(Snapshot s,Query q) {
         Map<LocalDate,long[]> values=new HashMap<>();
