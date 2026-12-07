@@ -13,6 +13,20 @@ public final class AiAnalyticsAnswer {
     private static final ObjectMapper JSON=new ObjectMapper();
     private static final Map<String,String> LABELS=Map.of("rootReservationCount","aiAnalyticsAnswer.message","checkinRate","aiAnalyticsAnswer.message2","noShowRate","aiAnalyticsAnswer.message3","usageMinutes","aiAnalyticsAnswer.message4","waitlistConversionRate","aiAnalyticsAnswer.message5","checkedInUserCount","online.checkedInUsers","usageMinutesPerCheckedInUser","online.usagePerUser","rootCancellationRate","online.cancellationRate");
     public static String render(List<AiQueryResult> results) {
+        var groups=new ArrayList<String>();var seen=new HashSet<String>();
+        for(var result:results)if(Set.of("queryMetrics","comparePeriods","getWaitlistProcess","queryTrends").contains(result.type())) {
+            var tree=JSON.valueToTree(result.data());var canonical=tree.deepCopy();
+            // queriedAt is delivery metadata, while differing calculation cutoffs remain distinct.
+            if(canonical instanceof tools.jackson.databind.node.ObjectNode obj){obj.remove("queriedAt");if(obj.path("metadata") instanceof tools.jackson.databind.node.ObjectNode meta)meta.remove("queriedAt");}
+            if(!seen.add(JSON.writeValueAsString(canonical)))continue;
+            String body=result.type().equals("queryTrends")?com.libseat.analytics.online.TrendAnalysis.render(tree):renderOne(List.of(result));
+            var filter=tree.path("filter");
+            groups.add("["+result.id()+"] "+filter.path("libraryName").asString(Messages.text("aiAnalyticsTools.message5"))+" · "+filter.path("floor").asString("—")+" · "+filter.path("area").asString("—")+" · "+tree.path("metric").asString(tree.path("kind").asString())+"\n"+body);
+        }
+        if(!groups.isEmpty())for(var result:results)if(Set.of("getAnalyticsStatus","getPublicationStatus").contains(result.type()))groups.add("["+result.id()+"] "+renderOne(List.of(result)));
+        return groups.isEmpty()?renderOne(results):String.join("\n\n",groups);
+    }
+    private static String renderOne(List<AiQueryResult> results) {
         AiQueryResult chosen=null;
         for(var result:results)if(Set.of("queryMetrics","comparePeriods","getWaitlistProcess").contains(result.type()))chosen=result;
         if(chosen==null)for(var result:results)if(result.type().equals("getPublicationStatus"))chosen=result;
@@ -67,9 +81,9 @@ public final class AiAnalyticsAnswer {
         }
         if(data.path("ranking").isArray() && !data.path("ranking").isEmpty())out.append(Messages.text("online.rankingFirst")).append(data.path("ranking").get(0).path("libraryName").asString()).append('\n');
         if(a.path("quality").path("status").asString().equals("WARN"))out.append(Messages.text("online.qualityWarning"));
-        return out.append(Messages.text("aiAnalyticsAnswer.message24")).toString();
+        return out.append(Messages.text("online.factNote")).toString();
     }
-    private static String process(JsonNode data) {
+    public static String process(JsonNode data) {
         var out=new StringBuilder(Messages.text("online.processTitle")).append(" · ").append(range(data)).append(" · ").append(data.path("metadata").path("asOf").asString()).append('\n');
         var coverage=data.path("coverage");
         out.append(Messages.text("online.coverage")).append(": ").append(value(coverage.path("completeCount"),false)).append(" / ").append(value(coverage.path("incompleteCount"),false)).append('\n');

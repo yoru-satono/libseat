@@ -48,6 +48,8 @@ public class AnalyticsFacade {
     public Records reservationRecords(UUID owner,Query q,ReservationCohort cohort,int page,int size){return onlineOnly(owner).reservationRecords(owner,q,cohort,page,size);}
     public Records waitlistRecords(UUID owner,Query q,WaitlistCohort cohort,String state,String reason,String source,int page,int size){return onlineOnly(owner).waitlistRecords(owner,q,cohort,state,reason,source,page,size);}
     public Events waitlistEvents(UUID owner,UUID id,int page,int size){return onlineOnly(owner).waitlistEvents(owner,id,page,size);}
+    public Map<String,Object> trends(UUID owner,Query q,Metric metric){return asMap(onlineOnly(owner).trends(owner,q,metric));}
+    public Map<String,Object> reportV2(UUID owner,LocalDate monday,UUID library,Integer floor,String area){return onlineOnly(owner).reportV2(owner,monday,library,floor,area);}
     public Object viewComparison(UUID owner,Query q,LocalDate from,LocalDate to,Metric metric,Group group,Direction direction,boolean compare,boolean exclude) {
         if(!onlineMode){if(!compare || exclude || q.granularity()!=Granularity.DAY)onlineOnly(owner);return comparison(owner,q,from,to,metric,group,direction);}
         var service=onlineOnly(owner);return compare?service.compare(owner,q,from,to,metric,group,direction,exclude):service.query(owner,q,metric,group,direction,exclude);

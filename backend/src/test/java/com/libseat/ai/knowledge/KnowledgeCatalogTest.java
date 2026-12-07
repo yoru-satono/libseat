@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.*;
 class KnowledgeCatalogTest {
     @Test void reviewedCatalogHasStableUniqueVersionsAndExplicitAudiences() {
         var catalog = new KnowledgeCatalog().load();
-        assertThat(catalog.sections()).hasSize(70);
+        assertThat(catalog.sections()).hasSize(72);
         assertThat(catalog.hash()).isEqualTo(new KnowledgeCatalog().load().hash());
         assertThat(catalog.sections()).allSatisfy(s -> {
             assertThat(s.scope()).isEqualTo("GLOBAL"); assertThat(s.version()).hasSize(64);

@@ -1,7 +1,7 @@
 import http from '../http'
 import { streamAiMessage, type AiConversation, type AiEvent } from '../ai'
 import type { ApiResponse } from '@/types/api'
-import type { OnlineAnalyticsPayload, OnlineStatus, WaitlistProcess } from './online'
+import type { OnlineAnalyticsPayload, OnlineStatus, WaitlistProcess, TrendResult } from './online'
 import type { Metrics } from './analytics'
 export type AnalyticsMetric = 'ROOT_RESERVATIONS' | 'CHECKIN_RATE' | 'NO_SHOW_RATE' | 'USAGE_MINUTES' | 'WAITLIST_CONVERSION_RATE' | 'CHECKED_IN_USERS' | 'USAGE_MINUTES_PER_CHECKED_IN_USER' | 'ROOT_CANCELLATION_RATE'
 export interface AnalyticsPeriod {
@@ -20,8 +20,8 @@ export interface AnalyticsPayload {
   excludedLibraries?: number; totalLibraries?: number
 }
 export interface AnalyticsResult {
-  id: string; type: 'getAnalyticsFilters' | 'queryMetrics' | 'comparePeriods' | 'getPublicationStatus' | 'getAnalyticsStatus' | 'getWaitlistProcess'; query: Record<string, unknown>; queriedAt: string
-  data: AnalyticsPayload | OnlineAnalyticsPayload | OnlineStatus | WaitlistProcess | { items: { id: string; name: string }[]; total: number; page: number; pageSize: number; locations: { libraryId: string; floor: number; area: string }[] }
+  id: string; type: 'getAnalyticsFilters' | 'queryMetrics' | 'comparePeriods' | 'getPublicationStatus' | 'getAnalyticsStatus' | 'getWaitlistProcess' | 'queryTrends'; query: Record<string, unknown>; queriedAt: string
+  data: AnalyticsPayload | OnlineAnalyticsPayload | OnlineStatus | WaitlistProcess | TrendResult | { items: { id: string; name: string }[]; total: number; page: number; pageSize: number; locations: { libraryId: string; floor: number; area: string }[] }
 }
 export const adminAiApi = {
   status: () => http.get<ApiResponse<{ enabled: boolean; analyticsEnabled: boolean; analyticsMode?: 'online' | 'offline' }>>('/admin/ai/status'),

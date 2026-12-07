@@ -585,3 +585,37 @@ LIBSEAT_ONLINE_BENCHMARK=true LIBSEAT_ONLINE_BENCHMARK_MODES=analysis LIBSEAT_ON
 时延包含失败请求；峰值活跃连接2、等待者3、平均连接获取472.98ms。产物在忽略的 backend/target/phase5-benchmark/result.json 和 annual-explain.txt，保留原第二阶段正式基线。此次没有重复长时写入/混合负载；采样时长、年度粒度及实现均与历史正式负载不同，不能据此宣称性能改善或SLA通过。短测P95低于原七日1秒/年度3秒目标，但年度仍有BUSY；完整吞吐、HTTP和混合负载验收保留到第七阶段。
 
 升级只需在已有第四阶段结构上重跑分析只读授权，再更新应用；新库仍按完整初始化和授权执行。步骤见[在线接入指南](online-analytics.md#第五阶段看板探索与下钻)。没有新增业务表、业务写动作、用户身份暴露、远端推送或日常环境切换。
+
+## 2026年12月7日 在线分析第六阶段验收
+
+基线为第五阶段 `0962179`。本阶段新增只读 queryTrends、多结果确定性说明与 weekly-online-v2 / weekly-select-v2 报告。验证采用隔离 PostgreSQL 17、实际分析只读角色、隔离 pgvector、固定模型与嵌入替身；没有修改日常库、知识索引、默认 offline 模式或模型预算。
+
+后端全量76个套件583项，573通过、10项按默认开关跳过，零失败/错误，Maven退出0。首轮全量进程被终止（143），没有计为通过；PTY完整重跑完成上述结果。最终仅对历史 PDF 路径和新版来源文案的兼容修订补跑 OnlineAdaptersHttpTest，10项通过。真实模型、外部嵌入与长时间性能测试未开启，不把默认跳过记为验收通过。
+
+```sh
+# 仓库根目录；临时 settings 只对齐 Central 本机缓存，不修改依赖或用户配置
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod -Dtest=OnlineAdaptersHttpTest
+uv run --frozen --project test pytest test/tests/test_analytics_contract.py -q
+git diff --check
+# frontend/
+pnpm run build
+NODE_OPTIONS=--no-experimental-webstorage pnpm exec vitest run --no-file-parallelism
+NODE_OPTIONS=--no-experimental-webstorage pnpm exec vitest run src/components/ai/TrendFactsCard.spec.ts src/pages/__tests__/OnlineAnalytics.spec.ts --no-file-parallelism
+# 单独启动 preview，验证后停止
+pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort
+PLAYWRIGHT_BASE_URL=http://127.0.0.1:4173 pnpm exec playwright test e2e/trend-reports.spec.ts e2e/online-analytics.spec.ts e2e/analytics-exploration.spec.ts --config=/tmp/libseat-phase5-playwright.config.mjs
+```
+
+前端构建和类型检查通过；23个文件184项单元测试通过，最终兼容修订后相关两个文件15项再次通过，不累加重叠数量。固定契约67项通过。浏览器三组共12项通过、零重试/跳过，覆盖中英文×390/1440px；新增报告来源说明后相关两组8项再次通过，最后趋势卡指标/区域/周期状态文案本地化后新增组4项再次通过。临时 Playwright 配置仅指定本机已安装 Chromium 路径，未更改依赖。截图位于忽略的 frontend/test-results/online-analytics/，已复核手机趋势卡与新版周报，没有页面横向溢出。浏览器用固定 API 事实，真实 HTTP/SSE/PDF 由后端测试负责。
+
+服务端验证范围：
+
+- 人工序列校验全部并列极值、并列最大升降、严格升降段、持平/null 中断、零基数、百分点、小样本、空业务日期与今日排除；四十项并列在模型副本中截为十项并披露总数，完整事实不变。
+- 真实 PostgreSQL 对八项趋势逐样本与内核日指标核对，验证筛选、空范围和权限。并发业务提交发生在首次快照读取后，周报指标与两周候补过程仍读取原快照；两周十六组趋势和两个过程 asOf 一致，返回后分析活跃连接为零。
+- 默认七个完整日、离线明确拒绝、不查询其他来源，六个在线工具及原六轮/八次预算均回归。多结果各保留范围、指标、结果ID/事实ID与截止，同事实重复去重，不同截止仍分别说明；SSE 不采用模型伪造数值或原因。
+- 新版保存八项指标、四图、两周趋势与过程；事实编号属于本报告，跨报告引用、无效引用、重复/类别错误、额外自由文字及不适用建议被拒绝；即使 writer 替身越界也只能 FAILED / INVALID_OUTPUT，不能 READY。
+- weekly-v1、weekly-online-v1 的历史 JSONB 与 PDF 在 AI 关闭时仍可读取，不查询指标服务或模型；新版 PDF 保留趋势及过程文字。后续业务状态变化不重算已存报告，归属、降权、BUSY 与手动重试继续回归。
+- 双语资料新增 metric-trends，共72节；实际内容在隔离 pgvector 同步并读取，管理员 ACL、学生拒绝及语言过滤通过。未进行真实 Ollama 语义召回或付费模型的新模板选择质量评测。
+
+部署与升级见[在线指南](online-analytics.md#第六阶段趋势事实与新版周报)。本阶段无新业务迁移、只读授权扩展或自动任务；已有第四/五阶段环境更新应用，再对明确选定的知识库同步双语资料。池大小、限额和超时均未放宽，既有密集负载 BUSY 与七日 P95 差距继续留到第七阶段整体验收。未执行远端推送或离线平台退役。

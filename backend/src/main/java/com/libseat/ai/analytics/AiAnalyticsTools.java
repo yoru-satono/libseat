@@ -44,6 +44,9 @@ public class AiAnalyticsTools {
     public void setFacade(com.libseat.analytics.AnalyticsFacade facade){this.facade=facade;}
     public boolean online(){return facade!=null && facade.isOnline();}
     public record Status() {}
+    public record TrendQuery(LocalDate dateFrom,LocalDate dateTo,UUID libraryId,Integer floor,String area,Metric metric) {}
+    public Map<String,Object> trends(UUID owner,TrendQuery q){var r=range(q.dateFrom(),q.dateTo());return facade.trends(owner,onlineQuery(r,q.libraryId(),q.floor(),q.area()),onlineMetric(q.metric()));}
+    public Map<String,Object> reportV2(UUID owner,LocalDate monday,UUID library,Integer floor,String area){return facade.reportV2(owner,monday,library,floor,area);}
     public record ProcessQuery(LocalDate dateFrom,LocalDate dateTo,UUID libraryId,Integer floor,String area) {}
     public Map<String,Object> waitlistProcess(UUID owner,ProcessQuery q) {
         var r=range(q.dateFrom(),q.dateTo());return facade.waitlistProcess(owner,onlineQuery(r,q.libraryId(),q.floor(),q.area()));
@@ -216,6 +219,10 @@ public class AiAnalyticsTools {
     private static void compact(tools.jackson.databind.JsonNode node){
         if(node instanceof tools.jackson.databind.node.ObjectNode object){
             object.remove(List.of("daily","buckets","partitions","publishedDates"));
+            if("TREND".equals(object.path("kind").asString()))object.remove("period");
+            for(String key:List.of("dates","spans","samples")){
+                var list=object.get(key);if(list!=null && list.isArray() && list.size()>10){object.put(key+"Total",list.size());object.put(key+"Truncated",true);var shortList=object.putArray(key);for(int i=0;i<10;i++)shortList.add(list.get(i));}
+            }
             var missing=object.get("missingDates");if(missing!=null && missing.isArray() && missing.size()>31){object.put("missingDateCount",missing.size());var days=object.putArray("missingDates");for(int i=0;i<31;i++)days.add(missing.get(i));}
             object.propertyStream().forEach(e -> compact(e.getValue()));
         } else if(node.isArray())node.forEach(AiAnalyticsTools::compact);

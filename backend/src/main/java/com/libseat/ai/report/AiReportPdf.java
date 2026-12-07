@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class AiReportPdf {
     public byte[] render(AiReportView report) {
-        if(!report.status().equals("READY") || !Set.of(ReportContent.VERSION,ReportContent.ONLINE_VERSION).contains(report.templateVersion()))
+        if(!report.status().equals("READY") || !Set.of(ReportContent.VERSION,ReportContent.ONLINE_VERSION,ReportContent.ONLINE_V2).contains(report.templateVersion()))
             throw new com.libseat.exception.BusinessException(com.libseat.common.ErrorCode.PARAM_INVALID,Messages.text("aiReportPdf.message"));
         return Messages.withLocale(Messages.language(report.locale()), () -> renderSnapshot(report));
     }
@@ -27,7 +27,7 @@ public class AiReportPdf {
             if(fontStream==null)throw new IOException("Missing report font");
             var font=PDType0Font.load(doc,fontStream,true);var layout=new Layout(doc,font);
             var d=report.document();var e=d.evidence();
-            if(ReportContent.ONLINE_VERSION.equals(report.templateVersion()) && !e.path("metadata").path("contractVersion").asString().equals("online-v1"))throw new IllegalArgumentException("Unsupported report evidence");
+            if((ReportContent.ONLINE_VERSION.equals(report.templateVersion()) || ReportContent.ONLINE_V2.equals(report.templateVersion())) && !e.path("metadata").path("contractVersion").asString().equals("online-v1"))throw new IllegalArgumentException("Unsupported report evidence");
             layout.title(Messages.text("aiReportPdf.message2"));
             layout.text(e.path("current").path("dateFrom").asString()+" - "+e.path("current").path("dateTo").asString(),15,Color.DARK_GRAY);
             layout.text(scope(e.path("filter")),11,Color.DARK_GRAY);
@@ -48,9 +48,15 @@ public class AiReportPdf {
             layout.heading(Messages.text("aiReportPdf.message13"));
             if(report.highlights().isEmpty())layout.text(e.path("comparable").asBoolean()?Messages.text("aiReportPdf.message14"):Messages.text("aiReportPdf.message15"));
             for(var line:report.highlights())layout.text(line);
+            if(ReportContent.ONLINE_V2.equals(report.templateVersion())) {
+                layout.heading(Messages.text("trend.title"));
+                for(var fact:d.facts())if(fact.id().startsWith("T_") || fact.id().startsWith("D_T_"))layout.text("["+fact.id()+"] "+fact.text());
+                layout.heading(Messages.text("online.processTitle"));
+                for(var fact:d.facts())if(fact.id().startsWith("P_"))layout.text("["+fact.id()+"] "+fact.text());
+            }
             layout.heading(Messages.text("aiReportPdf.message16"));for(var line:report.suggestions())layout.text(line);
             layout.heading(Messages.text("aiReportPdf.message17"));
-            layout.text(Messages.text("aiReportPdf.text5"));
+            layout.text(Messages.text(ReportContent.ONLINE_V2.equals(report.templateVersion())?"online.factNote":"aiReportPdf.text5"));
             layout.text(Messages.text("aiReportPdf.text6")+report.id(),9,Color.GRAY);
             layout.text(Messages.text("aiReportPdf.text7")+report.provider()+" / "+report.model()+Messages.text("aiReportPdf.message18")+report.promptVersion()+Messages.text("aiReportPdf.message19")+report.templateVersion(),9,Color.GRAY);
             layout.text(Messages.text("aiReportPdf.text8")+report.inputTokens()+" / "+report.outputTokens()+Messages.text("aiReportPdf.message20")+(report.usageKnown()?Messages.text("aiReportPdf.message21"):Messages.text("aiReportPdf.message22"))+Messages.text("aiReportPdf.message23")+report.durationMs()+"ms",9,Color.GRAY);

@@ -61,11 +61,10 @@ public final class OnlineAnalyticsService {
         });
     }
     public WaitlistProcess waitlistProcess(UUID owner,Query q) {
-        return read(owner,jdbc -> {
-            var libraries=libraries(jdbc); var asOf=clock.instant().truncatedTo(ChronoUnit.MICROS); validate(q,asOf);
-            if(q.libraryId()!=null && libraries.stream().noneMatch(l->l.id().equals(q.libraryId())))
-                throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND,Messages.message("error.A0410"),"LIBRARY_NOT_FOUND",Map.of());
-            var s=new Snapshot(asOf,libraries,Set.of(),List.of(),List.of(),List.of(),List.of());
+        return read(owner,jdbc -> process(jdbc,q,recordSnapshot(jdbc,q)));
+    }
+    private WaitlistProcess process(JdbcTemplate jdbc,Query q,Snapshot s) {
+            var asOf=s.asOf();
             var args=new HashMap<String,Object>(); args.put("from",q.dateFrom()); args.put("to",q.dateTo()); args.put("library",q.libraryId());
             args.put("floor",q.floor()); args.put("area",q.area()); args.put("asOf",asOf.atOffset(ZoneOffset.UTC));
             var tree=json.readTree(new NamedParameterJdbcTemplate(jdbc).queryForObject(processSql(),args,String.class));
@@ -80,7 +79,6 @@ public final class OnlineAnalyticsService {
                 new ProcessCoverage(start,complete,incomplete,reasons.isEmpty()?"SUFFICIENT":"INSUFFICIENT",List.copyOf(reasons)),List.copyOf(distribution),
                 new NotifiedConversion(numerator,denominator,divide(numerator,denominator),new ConversionSources(n(tree,"confirm"),n(tree,"match"))),n(tree,"pendingNotified"),
                 new WaitingDuration(decimal(tree,"terminationMinutes"),n(tree,"terminalSamples")),new WaitingDuration(decimal(tree,"conversionMinutes"),n(tree,"conversionSamples")));
-        });
     }
     private static String processSql() {
         try { return new ClassPathResource("analytics/waitlist-process.sql").getContentAsString(StandardCharsets.UTF_8); }
@@ -108,6 +106,27 @@ public final class OnlineAnalyticsService {
         if(monday==null || monday.getDayOfWeek()!=DayOfWeek.MONDAY || !monday.plusDays(6).isBefore(LocalDate.now(clock.withZone(ZONE))))
             throw invalid("ANALYTICS_INVALID_QUERY");
         return compare(owner,new Query(monday,monday.plusDays(6),library,floor,area),monday.minusDays(7),monday.minusDays(1),Metric.ROOT_RESERVATIONS,Group.TOTAL,Direction.DESC);
+    }
+    public TrendAnalysis.Result trends(UUID owner,Query q,Metric metric) {
+        return read(owner,jdbc->{var s=load(jdbc,q,null,false);return TrendAnalysis.compute(metadata(s),filter(s,q),period(s,q,null),metric==null?Metric.ROOT_RESERVATIONS:metric,threshold);});
+    }
+    public Map<String,Object> reportV2(UUID owner,LocalDate monday,UUID library,Integer floor,String area) {
+        if(monday==null || monday.getDayOfWeek()!=DayOfWeek.MONDAY || !monday.plusDays(6).isBefore(LocalDate.now(clock.withZone(ZONE))))throw invalid("ANALYTICS_INVALID_QUERY");
+        return read(owner,jdbc->{
+            var q=new Query(monday,monday.plusDays(6),library,floor,area);var previous=new Query(monday.minusDays(7),monday.minusDays(1),library,floor,area);
+            var s=load(jdbc,q,previous,false);var result=comparison(s,q,previous,Metric.ROOT_RESERVATIONS,Group.TOTAL,Direction.DESC,false);
+            @SuppressWarnings("unchecked") var out=new LinkedHashMap<String,Object>(json.convertValue(result,Map.class));
+            // All evidence below reads the same established snapshot and fixed cutoff.
+            var meta=result.metadata();var currentProcess=process(jdbc,q,s);var previousProcess=process(jdbc,previous,s);
+            var currentTrends=new ArrayList<TrendAnalysis.Result>();var previousTrends=new ArrayList<TrendAnalysis.Result>();
+            for(var metric:Metric.values()){
+                currentTrends.add(TrendAnalysis.compute(meta,result.filter(),result.current(),metric,threshold));
+                previousTrends.add(TrendAnalysis.compute(meta,result.filter(),result.previous(),metric,threshold));
+            }
+            out.put("smallSampleThreshold",threshold);out.put("currentWaitlist",currentProcess);out.put("previousWaitlist",previousProcess);out.put("currentTrends",currentTrends);out.put("previousTrends",previousTrends);
+            var completed=new Metadata(meta.contractVersion(),meta.metricVersion(),meta.source(),meta.timezone(),meta.asOf(),clock.instant());
+            out.put("metadata",completed);out.put("queriedAt",completed.queriedAt().toString());return out;
+        });
     }
     public Comparison query(UUID owner,Query query,Metric metric,Group group,Direction direction) {
         return query(owner,query,metric,group,direction,false);

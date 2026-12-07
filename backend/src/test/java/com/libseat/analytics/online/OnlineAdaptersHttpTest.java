@@ -45,7 +45,7 @@ class OnlineAdaptersHttpTest {
         settings.setEnabled(true);
         f.load(f.document("cases.json").path("cases").get(0));
         admin=user(UserRole.ADMIN);token=jwt.generateAccessToken(admin);
-        when(writer.write(any(),any())).thenAnswer(call->{ReportContent.Document d=call.getArgument(0);return new AiReportWriter.Result(new ReportContent.Selection(List.of("F01","M01"),List.of(),List.of("REVIEW_DATA_QUALITY")),"fixture",10,2);});
+        when(writer.write(any(),any())).thenAnswer(call->{ReportContent.Document d=call.getArgument(0);return new AiReportWriter.Result(new ReportContent.Selection(d.facts().stream().filter(fact->fact.id().startsWith("F01") || fact.id().startsWith("M01")).map(ReportContent.Fact::id).toList(),List.of(),List.of("REVIEW_DATA_QUALITY")),"fixture",10,2);});
         when(gateway.stream(any(AiGateway.Request.class))).thenAnswer(call->{var data=tools.query(admin.getId(),new AiAnalyticsTools.Query(LocalDate.of(2026,11,19),LocalDate.of(2026,11,19),null,null,null,null,null,null));
             return Flux.just(new AiGateway.Chunk("untrusted 999",10,2,new AiQueryResult(UUID.randomUUID(),"queryMetrics",Map.of(),OffsetDateTime.now(),data)));});
     }
@@ -77,13 +77,13 @@ class OnlineAdaptersHttpTest {
         assertThat(stream).contains("event:done","online-v1","Live business data").doesNotContain("untrusted 999");
         var query=new AiReportView.Request(UUID.randomUUID(),LocalDate.of(2026,11,16),null,null,null);
         var created=data("POST","/admin/ai/reports",query,token).path("data");var ready=await(created.path("id").asString());
-        assertThat(ready.path("status").asString()).isEqualTo("READY");assertThat(ready.path("templateVersion").asString()).isEqualTo("weekly-online-v1");
+        assertThat(ready.path("status").asString()).isEqualTo("READY");assertThat(ready.path("templateVersion").asString()).isEqualTo("weekly-online-v2");
         var saved=ready.path("document").path("evidence");
-        assertThat(saved.path("metadata").path("metricVersion").asString()).isEqualTo("1.0");
-        assertThat(saved.path("current").path("summary").has("checkedInUserCount")).isFalse();
-        assertThat(saved.path("current").has("buckets")).isFalse();
-        assertThat(saved.path("changes")).hasSize(5);
-        assertThat(ready.path("document").path("metrics")).hasSize(5);
+        assertThat(saved.path("metadata").path("metricVersion").asString()).isEqualTo("2.0");
+        assertThat(saved.path("current").path("summary").has("checkedInUserCount")).isTrue();
+        assertThat(saved.path("current").has("buckets")).isTrue();
+        assertThat(saved.path("changes")).hasSize(8);
+        assertThat(ready.path("document").path("metrics")).hasSize(8);
         for(String key:List.of("rootReservationCount","checkinRate","noShowRate","usageMinutes","waitlistConversionRate"))
             assertThat(saved.path("current").path("summary").path(key)).isEqualTo(dash.path("period").path("summary").path(key));
         assertThat(ready.path("document").path("evidence").has("metadata")).isTrue();
@@ -91,7 +91,7 @@ class OnlineAdaptersHttpTest {
         String reportPath="/admin/ai/reports/"+ready.path("id").asString();
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1"+reportPath+"/pdf")).header("Authorization","Bearer "+token).build();
         byte[] pdf=client.send(request,HttpResponse.BodyHandlers.ofByteArray()).body();
-        try(var doc=org.apache.pdfbox.Loader.loadPDF(pdf)){assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(doc)).contains("Live business data").doesNotContain("Published");}
+        try(var doc=org.apache.pdfbox.Loader.loadPDF(pdf)){assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(doc)).contains("Live business data","Trend facts","Waitlist process").doesNotContain("Published","offline analytics snapshots");}
         // A later business update never changes an already stored report snapshot.
         f.writer.execute("update reservations set status='CANCELLED'");assertThat(data("GET",reportPath,null,token).path("data").path("document")).isEqualTo(ready.path("document"));
         assertThat(data("GET",reportPath,null,jwt.generateAccessToken(user(UserRole.ADMIN))).path("code").asString()).isEqualTo("A0410");
@@ -117,15 +117,16 @@ class OnlineAdaptersHttpTest {
     }
     @Test void busyReportTerminatesWithoutCallingWriterOrRetrying()throws Exception{
         doThrow(new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,"fixture","ANALYTICS_BUSY",Map.of()))
-                .when(kernel).report(any(),any(),any(),any(),any());
+                .when(kernel).reportV2(any(),any(),any(),any(),any());
         var query=new AiReportView.Request(UUID.randomUUID(),LocalDate.of(2026,11,16),null,null,null);
         var report=await(data("POST","/admin/ai/reports",query,token).path("data").path("id").asString());
         assertThat(report.path("status").asString()).isEqualTo("FAILED");
         assertThat(report.path("failureCode").asString()).isEqualTo("BUSY");
         assertThat(report.path("failureMessage").asString()).contains("Retry manually later");
-        verify(writer,never()).write(any(),any());verify(kernel).report(any(),any(),any(),any(),any());
+        verify(writer,never()).write(any(),any());verify(kernel).reportV2(any(),any(),any(),any(),any());
     }
-    @Test void storedLegacyReportSurvivesOnlineModeAndDisabledAiWithoutQueryingSources()throws Exception{
+    @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(strings={"weekly-v1","weekly-online-v1"})
+    void storedLegacyReportSurvivesOnlineModeAndDisabledAiWithoutQueryingSources(String template)throws Exception{
         // Historical weekly-v1 JSONB shape, with no online metadata or period-status fields.
         var period=json.readTree("""
             {"dateFrom":"2026-11-16","dateTo":"2026-11-22","coverage":"COMPLETE","publishedDays":7,
@@ -137,22 +138,46 @@ class OnlineAdaptersHttpTest {
         var evidence=json.createObjectNode();evidence.set("current",period);evidence.set("previous",period.deepCopy());
         evidence.set("filter",json.readTree("{\"libraryName\":\"旧馆\",\"libraryId\":null,\"floor\":null,\"area\":null}"));
         evidence.put("comparable",false);
+        if(template.equals("weekly-online-v1")) {
+            var online=f.json.valueToTree(tools.report(admin.getId(),LocalDate.of(2026,11,16),null,null,null));
+            for(String key:List.of("metadata","current","previous","changes","comparable"))evidence.set(key,online.path(key));
+        }
         var document=com.libseat.common.Messages.withLocale(Locale.SIMPLIFIED_CHINESE,()->ReportContent.build(evidence));
         UUID id=UUID.randomUUID();var query=new AiReportView.Request(UUID.randomUUID(),LocalDate.of(2026,11,16),null,null,null);
         f.writer.update("""
             insert into ai_reports(report_id,owner_id,request_id,query,filter_hash,status,document,selection,provider,model,
                 prompt_version,template_version,created_at,completed_at,locale)
-            values(?,?,?,?::jsonb,'fixture','READY',?::jsonb,?::jsonb,'fixture','fixture','weekly-v1','weekly-v1',now(),now(),'zh-CN')
+            values(?,?,?,?::jsonb,'fixture','READY',?::jsonb,?::jsonb,'fixture','fixture','weekly-select-v1',?,now(),now(),'zh-CN')
             """,id,admin.getId(),query.requestId(),json.writeValueAsString(query),json.writeValueAsString(document),
-            json.writeValueAsString(new ReportContent.Selection(List.of("M01"),List.of(),List.of("REVIEW_DATA_QUALITY"))));
+            json.writeValueAsString(new ReportContent.Selection(List.of("M01"),List.of(),List.of("REVIEW_DATA_QUALITY"))),template);
         settings.setEnabled(false);clearInvocations(kernel,writer);
         String path="/admin/ai/reports/"+id;
-        assertThat(data("GET",path,null,token).path("data").path("document")).isEqualTo(json.valueToTree(document));
+        assertThat(data("GET",path,null,token).path("data").path("document")).isEqualTo(json.readTree(json.writeValueAsString(document)));
         var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1"+path+"/pdf")).header("Authorization","Bearer "+token).build();
         try(var pdf=org.apache.pdfbox.Loader.loadPDF(client.send(request,HttpResponse.BodyHandlers.ofByteArray()).body())){
-            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf)).contains("84","legacy-model","旧馆").doesNotContain("Live business data");
+            var text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);assertThat(text).contains("旧馆");
+            if(template.equals("weekly-v1"))assertThat(text).contains("84","legacy-model").doesNotContain("Live business data");
+            else assertThat(text).contains("2026-11-16","在线业务数据").doesNotContain("legacy-model");
         }
         verifyNoInteractions(kernel,writer);
+    }
+    @Test void invalidMockSelectionCannotBecomeReady() throws Exception {
+        doReturn(new AiReportWriter.Result(new ReportContent.Selection(List.of("M01_other_report"),List.of(),List.of("REVIEW_DATA_QUALITY")),"fixture",0,0)).when(writer).write(any(),any());
+        var query=new AiReportView.Request(UUID.randomUUID(),LocalDate.of(2026,11,16),null,null,null);
+        var report=await(data("POST","/admin/ai/reports",query,token).path("data").path("id").asString());
+        assertThat(report.path("status").asString()).isEqualTo("FAILED");
+        assertThat(report.path("failureCode").asString()).isEqualTo("INVALID_OUTPUT");
+        assertThat(report.path("summary")).isEmpty();
+    }
+    @Test void multipleToolResultsAndTrendsReachSseWithoutModelArithmetic() throws Exception {
+        when(gateway.stream(any(AiGateway.Request.class))).thenAnswer(call->{
+            var metric=tools.query(admin.getId(),new AiAnalyticsTools.Query(LocalDate.of(2026,11,19),LocalDate.of(2026,11,19),null,null,null,null,null,null));
+            var trends=tools.trends(admin.getId(),new AiAnalyticsTools.TrendQuery(LocalDate.of(2026,11,16),LocalDate.of(2026,11,22),null,null,null,AiAnalyticsTools.Metric.ROOT_RESERVATIONS));
+            return Flux.just(new AiGateway.Chunk("fake total 999",1,1,new AiQueryResult(UUID.randomUUID(),"queryMetrics",Map.of(),OffsetDateTime.now(),metric)),new AiGateway.Chunk("fake cause",1,1,new AiQueryResult(UUID.randomUUID(),"queryTrends",Map.of(),OffsetDateTime.now(),trends)));
+        });
+        String id=data("POST","/admin/ai/conversations",null,token).path("data").path("id").asString();
+        String stream=send("POST","/admin/ai/conversations/"+id+"/messages",Map.of("message","two questions"),token,"en-US").body();
+        assertThat(stream).contains("event:done","queryMetrics","queryTrends","T_ROOT_RESERVATIONS_MAXIMUM","2026-11-16","2026-11-22").doesNotContain("fake total 999","fake cause");
     }
     JsonNode await(String id)throws Exception{JsonNode result=null;for(int i=0;i<200;i++){result=data("GET","/admin/ai/reports/"+id,null,token).path("data");if(!result.path("status").asString().equals("GENERATING"))return result;Thread.sleep(20);}throw new AssertionError(result);}
     @Test void waitlistProcessFactsReachHttpToolsAndServerRenderedSse() throws Exception {

@@ -23,6 +23,7 @@ const starters = computed(() => ([
   { title: t('admin.AiAnalyticsPage.title'), text: t(online.value ? 'admin.online.metricsQuestion' : 'admin.AiAnalyticsPage.text') },
   { title: t('admin.AiAnalyticsPage.title2'), text: t('admin.AiAnalyticsPage.text2') },
   { title: t('admin.AiAnalyticsPage.title3'), text: t('admin.AiAnalyticsPage.text3') },
+  ...(online.value ? [{ title: t('admin.trend.title'), text: t('admin.trend.question') }] : []),
   ...(online.value ? [{ title: t('admin.online.processTitle'), text: t('admin.online.processQuestion') }] : []),
   { title: t(online.value ? 'admin.online.statusTitle' : 'admin.AiAnalyticsPage.title4'), text: t(online.value ? 'admin.online.statusQuestion' : 'admin.AiAnalyticsPage.text4') },
 ]))

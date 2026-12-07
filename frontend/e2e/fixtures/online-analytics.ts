@@ -52,3 +52,22 @@ export const process: WaitlistProcess = {
   notifiedConversion: { numerator: 2, denominator: 3, rate: 0.66666667, sources: { waitlistConfirm: 1, reservationMatch: 1 } },
   pendingNotifiedCount: 1, creationToTermination: { averageMinutes: 20, sampleCount: 3 }, creationToConversion: { averageMinutes: 15, sampleCount: 2 },
 }
+
+export function trendResult(): import('../../src/api/admin/online').TrendResult {
+  return {
+    kind:'TREND',trendVersion:'trend-v1',metadata:dashboard.metadata,filter:{...dashboard.filter,libraryName:'Fixture Library',floor:0,area:'QUIET'},metric:'ROOT_RESERVATIONS',
+    period:structuredClone(dashboard.period),dateFrom:dashboard.period.dateFrom,dateTo:dashboard.period.dateTo,periodStatus:'COMPLETE',dataStatus:'HAS_RECORDS',quality:dashboard.period.quality,smallSampleThreshold:20,
+    validSampleCount:1,excludedDates:[],reasonCodes:[],facts:[{id:'T_ROOT_RESERVATIONS_MAXIMUM',type:'MAXIMUM',value:1,dates:['2026-11-19'],spans:[],samples:[{date:'2026-11-19',value:1,numerator:null,denominator:null,smallSample:false}],text:'Maximum / 最高值: 1 · 2026-11-19 · Ties / 并列: 1'}],
+  }
+}
+export function onlineReportV2(): AiReport {
+  const report=onlineReport();report.templateVersion='weekly-online-v2';report.promptVersion='weekly-select-v2'
+  const evidence=report.document!.evidence;evidence.metadata={...dashboard.metadata};evidence.reportId=report.id
+  evidence.current=structuredClone(dashboard.period);evidence.previous={...structuredClone(dashboard.period),dateFrom:'2026-11-12',dateTo:'2026-11-12'}
+  evidence.currentTrends=[trendResult()];evidence.previousTrends=[trendResult()]
+  evidence.currentWaitlist=structuredClone(process);evidence.previousWaitlist={...structuredClone(process),dateFrom:'2026-11-12',dateTo:'2026-11-12'}
+  report.document!.metrics.push(...['CHECKED_IN_USERS','USAGE_MINUTES_PER_CHECKED_IN_USER','ROOT_CANCELLATION_RATE'].map(metric=>({metric,label:metric,current:'1',previous:'1',numeratorDenominator:'',previousNumeratorDenominator:'',change:'0'})))
+  report.document!.facts.push({id:'T_current_ROOT_MAXIMUM_report',text:trendResult().facts[0]!.text})
+  report.document!.trends=['Roots','No show','Checked-in users','Cancellation'].map(title=>({title,unit:'',current:[{date:'2026-11-19',value:1}],previous:[{date:'2026-11-12',value:null}]}))
+  return report
+}

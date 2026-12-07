@@ -514,5 +514,15 @@
     "CHECKED_IN": "Checked in",
     "IN_USE": "In use",
     "appliedRank": "Rankings and comparisons use the submitted metric and ordering."
+  },
+  "trend": {
+    "reportSource": "This report preserves live business facts at generation. Rates use aggregate numerators and denominators; distinct users cannot be added across days or libraries. Recorded usage is not physical occupancy, and trends do not establish causes.",
+    "title": "Trend facts",
+    "samples": "Valid daily samples",
+    "note": "At least three consecutive days; nulls and ties break strict runs. Small samples are labelled; trends do not prove causes.",
+    "IN_PROGRESS_POINTS_EXCLUDED": "Today is excluded from trend facts.",
+    "NO_BUSINESS_RECORDS": "No business records in complete days.",
+    "NO_VALID_SAMPLES": "No valid samples; zero denominators remain null.",
+    "question": "Show the peaks and longest rising or falling runs of checked-in users for the last seven complete days."
   }
 }

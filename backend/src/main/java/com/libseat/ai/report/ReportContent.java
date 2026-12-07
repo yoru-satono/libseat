@@ -11,6 +11,7 @@ import tools.jackson.databind.JsonNode;
 public final class ReportContent {
     public static final String VERSION="weekly-v1";
     public static final String ONLINE_VERSION="weekly-online-v1";
+    public static final String ONLINE_V2="weekly-online-v2";
     public record Fact(String id,String text) {}
     public record MetricRow(String metric,String label,String current,String previous,String numeratorDenominator,String previousNumeratorDenominator,String change) {}
     public record Point(String date,Double value) {}
@@ -24,12 +25,14 @@ public final class ReportContent {
             "CHECK_WAITLIST","reportContent.message4",
             "REVIEW_DATA_QUALITY","reportContent.message5");
     private ReportContent() {}
-    public static Document build(JsonNode evidence) {
+    public static Document build(JsonNode evidence) { return build(evidence,false); }
+    public static Document buildV2(JsonNode evidence) { return build(evidence,true); }
+    private static Document build(JsonNode evidence,boolean modern) {
         var a=evidence.path("current");var b=evidence.path("previous");boolean comparable=evidence.path("comparable").asBoolean();
         var facts=new ArrayList<Fact>();var rows=new ArrayList<MetricRow>();
         facts.add(new Fact("F01",coverage(Messages.text("reportContent.message6"),a)));facts.add(new Fact("F02",coverage(Messages.text("reportContent.message7"),b)));
         int index=0;
-        for(var metric:com.libseat.ai.analytics.AiAnalyticsTools.WEEKLY_METRICS) {
+        for(var metric:modern?List.of(Metric.values()):com.libseat.ai.analytics.AiAnalyticsTools.WEEKLY_METRICS) {
             index++;String label=label(metric);var current=a.path("summary");var previous=b.path("summary");
             String av=value(current.get(metric.key),metric),bv=value(previous.get(metric.key),metric);
             if(current.isMissingNode() || current.isNull())av=Messages.text("reportContent.message8");
@@ -53,8 +56,30 @@ public final class ReportContent {
         if(a.path("summary").path("noShowDenominator").asLong()>0)suggestions.add("CHECK_NOSHOW");
         if(a.path("summary").path("waitlistDenominator").asLong()>0)suggestions.add("CHECK_WAITLIST");
         suggestions.add("REVIEW_DATA_QUALITY");
-        var trends=List.of(new Trend(Messages.text("reportContent.message18"),Messages.text("reportContent.message19"),points(a,"rootReservationCount"),points(b,"rootReservationCount")),
-                new Trend(Messages.text("reportContent.message20"),"%",points(a,"noShowRate"),points(b,"noShowRate")));
+        var trends=new ArrayList<>(List.of(new Trend(Messages.text("reportContent.message18"),Messages.text("reportContent.message19"),points(a,"rootReservationCount"),points(b,"rootReservationCount")),
+                new Trend(Messages.text("reportContent.message20"),"%",points(a,"noShowRate"),points(b,"noShowRate"))));
+        if(modern) {
+            trends.add(new Trend(label(Metric.CHECKED_IN_USERS),Messages.text("trend.users"),points(a,"checkedInUserCount"),points(b,"checkedInUserCount")));
+            trends.add(new Trend(label(Metric.ROOT_CANCELLATION_RATE),"%",points(a,"rootCancellationRate"),points(b,"rootCancellationRate")));
+            for(String period:List.of("current","previous")){
+                for(var result:evidence.path(period+"Trends")) {
+                    String context=Messages.text(period.equals("current")?"reportContent.message6":"reportContent.message7")+" · "+label(Metric.valueOf(result.path("metric").asString()))+" · ";
+                    for(var reason:result.path("reasonCodes"))facts.add(new Fact("T_"+period+"_"+result.path("metric").asString()+"_"+reason.asString(),context+Messages.text("trend."+reason.asString())));
+                    for(var fact:result.path("facts")){
+                        String type=fact.path("type").asString();
+                        facts.add(new Fact((type.equals("MAXIMUM") || type.equals("MINIMUM")?"T_":"D_T_")+period+"_"+fact.path("id").asString(),
+                            context+fact.path("text").asString()));
+                    }
+                }
+                facts.add(new Fact("P_"+period,Messages.text(period.equals("current")?"reportContent.message6":"reportContent.message7")+" · "+com.libseat.ai.analytics.AiAnalyticsAnswer.process(evidence.path(period+"Waitlist"))));
+            }
+            int threshold=evidence.path("smallSampleThreshold").asInt(20);
+            if(a.path("summary").path("noShowDenominator").asLong()<threshold)suggestions.remove("CHECK_NOSHOW");
+            var process=evidence.path("currentWaitlist");
+            if(!process.path("coverage").path("status").asString().equals("SUFFICIENT") || process.path("notifiedConversion").path("denominator").asLong()<threshold){suggestions.remove("CHECK_WAITLIST");suggestions.add("REVIEW_DATA_QUALITY");}
+            String namespace=com.libseat.ai.knowledge.KnowledgeCatalog.hash(evidence.has("reportId")?evidence.path("reportId").asString():evidence.toString()).substring(0,16);
+            facts.replaceAll(f->new Fact(f.id()+"_"+namespace,f.text()));
+        }
         return new Document(evidence,List.copyOf(rows),List.copyOf(facts),trends,List.copyOf(new LinkedHashSet<>(suggestions)));
     }
     public static Selection validate(JsonNode json,Document document) {
@@ -74,7 +99,7 @@ public final class ReportContent {
     private static IllegalArgumentException invalid(){return new IllegalArgumentException("Invalid report selection");}
     public static List<String> statements(Document d,List<String> ids){return ids.stream().map(id -> d.facts().stream().filter(f -> f.id().equals(id)).findFirst().orElseThrow()).map(f -> "["+f.id()+"] "+f.text()).toList();}
     public static List<String> suggestions(Selection s){return s.suggestions().stream().map(SUGGESTIONS::get).map(Messages::text).toList();}
-    public static String label(Metric m){return switch(m){case ROOT_RESERVATIONS->Messages.text("reportContent.message21");case CHECKIN_RATE->Messages.text("reportContent.message22");case NO_SHOW_RATE->Messages.text("reportContent.message23");case USAGE_MINUTES->Messages.text("reportContent.message24");case WAITLIST_CONVERSION_RATE->Messages.text("reportContent.message25");default->throw new IllegalArgumentException("Unsupported weekly metric: "+m);};}
+    public static String label(Metric m){return switch(m){case ROOT_RESERVATIONS->Messages.text("reportContent.message21");case CHECKIN_RATE->Messages.text("reportContent.message22");case NO_SHOW_RATE->Messages.text("reportContent.message23");case USAGE_MINUTES->Messages.text("reportContent.message24");case WAITLIST_CONVERSION_RATE->Messages.text("reportContent.message25");case CHECKED_IN_USERS->Messages.text("online.checkedInUsers");case USAGE_MINUTES_PER_CHECKED_IN_USER->Messages.text("online.usagePerUser");case ROOT_CANCELLATION_RATE->Messages.text("online.cancellationRate");};}
     private static String value(JsonNode value,Metric metric){if(value==null || value.isNull())return Messages.text("reportContent.message10");return number(value.decimalValue().multiply(metric.numerator==null?BigDecimal.ONE:BigDecimal.valueOf(100)))+(metric.numerator==null?(metric==Metric.USAGE_MINUTES?Messages.text("reportContent.message11"):""):"%");}
     private static String fraction(JsonNode value,Metric metric){return metric.numerator==null || value.isNull() || value.isMissingNode()?"":value.path(metric.numerator).asString()+" / "+value.path(metric.denominator).asString();}
     private static String signed(BigDecimal v){return (v.signum()>0?"+":"")+number(v);}

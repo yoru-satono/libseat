@@ -91,11 +91,11 @@ class KnowledgeStoreIntegrationTest {
     }
     @Test void liveAnalyticsKnowledgeIsIndexedInBothLanguagesWithAdministratorAcl() {
         var catalog=new KnowledgeCatalog().load();
-        var sections=catalog.sections().stream().filter(s->Set.of("admin-analytics","metric-conventions","metric-attendance","metric-cancellation","metric-waitlist-process").contains(s.sectionId())).toList();
+        var sections=catalog.sections().stream().filter(s->Set.of("admin-analytics","metric-conventions","metric-attendance","metric-cancellation","metric-waitlist-process","metric-trends").contains(s.sectionId())).toList();
         var chunks=sections.stream().flatMap(s->KnowledgeCatalog.split(s).stream()).toList();
         store.sync(new KnowledgeCatalog.Catalog(sections,chunks,"live-analytics-fixture"),false);
-        for(var section:sections)if(section.sectionId().equals("metric-waitlist-process")) {
-            assertThat(store.section(section.sourceId(),section.sectionId(),section.version(),UserRole.ADMIN).body()).contains("WAITLIST_CONFIRM","RESERVATION_MATCH");
+        for(var section:sections)if(Set.of("metric-waitlist-process","metric-trends").contains(section.sectionId())) {
+            assertThat(store.section(section.sourceId(),section.sectionId(),section.version(),UserRole.ADMIN).body()).contains(section.sectionId().equals("metric-trends")?"queryTrends":"WAITLIST_CONFIRM",section.sectionId().equals("metric-trends")?"weekly-online-v2":"RESERVATION_MATCH");
             assertThatThrownBy(()->store.section(section.sourceId(),section.sectionId(),section.version(),UserRole.STUDENT)).isInstanceOf(BusinessException.class);
         }
         for(var locale:List.of(Locale.SIMPLIFIED_CHINESE,Locale.US)){

@@ -28,6 +28,16 @@ class ReportSelectionTest {
         assertThatThrownBy(() -> writer.write(d,java.time.Duration.ofSeconds(2))).isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid report selection");
         org.mockito.Mockito.verify(model,org.mockito.Mockito.times(1)).stream(org.mockito.ArgumentMatchers.any(org.springframework.ai.chat.prompt.Prompt.class));
     }
+    @Test void modernFactsAreScopedToReportAndRejectInapplicableSuggestions(){
+        var evidence=json.readTree("{\"reportId\":\"one\",\"metadata\":{},\"current\":{\"summary\":{},\"daily\":[]},\"previous\":{\"summary\":{},\"daily\":[]}}");
+        var first=ReportContent.buildV2(evidence);((tools.jackson.databind.node.ObjectNode)evidence).put("reportId","two");
+        var second=ReportContent.buildV2(evidence);
+        assertThat(first.facts()).extracting(ReportContent.Fact::id).doesNotContainAnyElementsOf(second.facts().stream().map(ReportContent.Fact::id).toList());
+        var selection=new ReportContent.Selection(List.of(first.facts().getFirst().id()),List.of(),List.of("REVIEW_DATA_QUALITY"));
+        assertThat(ReportContent.validate(json.valueToTree(selection),first)).isEqualTo(selection);
+        assertThatThrownBy(()->ReportContent.validate(json.valueToTree(selection),second)).isInstanceOf(IllegalArgumentException.class);
+        for(String suggestion:List.of("CHECK_WAITLIST","CHECK_NOSHOW","CHECK_PUBLICATION"))assertThatThrownBy(()->ReportContent.validate(json.valueToTree(new ReportContent.Selection(selection.summaryFactIds(),List.of(),List.of(suggestion))),first)).isInstanceOf(IllegalArgumentException.class);
+    }
     @ParameterizedTest @ValueSource(strings={
             "{\"summaryFactIds\":[\"UNKNOWN\"],\"changeFactIds\":[],\"suggestions\":[\"REVIEW_DATA_QUALITY\"]}",
             "{\"summaryFactIds\":[\"M01\",\"M01\"],\"changeFactIds\":[],\"suggestions\":[\"REVIEW_DATA_QUALITY\"]}",

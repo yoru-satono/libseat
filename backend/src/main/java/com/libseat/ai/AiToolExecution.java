@@ -68,6 +68,7 @@ final class AiToolExecution {
             callback("comparePeriods",com.libseat.ai.AiText.tool("comparePeriods"),AiAnalyticsTools.Comparison.class,Set.of(),q -> tools.compare(owner(),q)),
             live?callback("getAnalyticsStatus",com.libseat.ai.AiText.tool("getAnalyticsStatus"),AiAnalyticsTools.Status.class,Set.of(),q -> tools.status(owner(),q)):callback("getPublicationStatus",com.libseat.ai.AiText.tool("getPublicationStatus"),AiAnalyticsTools.Publication.class,Set.of(),q -> tools.publication(owner(),q))));
         if(live)callbacks.add(callback("getWaitlistProcess",com.libseat.ai.AiText.tool("getWaitlistProcess"),AiAnalyticsTools.ProcessQuery.class,Set.of(),q -> tools.waitlistProcess(owner(),q)));
+        if(live)callbacks.add(callback("queryTrends",com.libseat.ai.AiText.tool("queryTrends"),AiAnalyticsTools.TrendQuery.class,Set.of(),q -> tools.trends(owner(),q)));
         return List.copyOf(callbacks);
     }
     List<ToolCallback> callbacks(AiQueryTools tools,AiActionService actions,Consumer<AiActionView> proposed) {

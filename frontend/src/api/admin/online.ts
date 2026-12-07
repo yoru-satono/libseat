@@ -52,3 +52,13 @@ export interface AnalyticsEvents {
   metadata: AnalyticsMetadata; waitlistId: string; complete: boolean; total: number; page: number; pageSize: number
   items: { id: string; occurredAt: string; type: string; fromStatus: string | null; toStatus: string; reason: string | null; source: string | null; offeredStartTime: string | null; offeredEndTime: string | null; notificationDeadline: string | null; reservationId: string | null }[]
 }
+
+export interface TrendObservation { date: string; value: number; numerator: number | null; denominator: number | null; smallSample: boolean }
+export interface TrendSpan { start: TrendObservation; end: TrendObservation; pointCount: number; delta: number; percentagePoints: number | null; relativeChange: number | null; reasonCode: string | null }
+export interface TrendResult {
+  kind: 'TREND'; trendVersion: 'trend-v1'; metadata: AnalyticsMetadata; filter: OnlineDashboard['filter']; metric: AnalyticsMetric; period: OnlinePeriod
+  dateFrom: string; dateTo: string; periodStatus: OnlinePeriod['periodStatus']; dataStatus: OnlinePeriod['dataStatus']; quality: OnlinePeriod['quality']; smallSampleThreshold: number
+  validSampleCount: number; excludedDates: string[]; reasonCodes: string[]
+  facts: { id: string; type: string; value: number; dates: string[]; spans: TrendSpan[]; samples: TrendObservation[]; text: string }[]
+}
+export function isTrend(value: unknown): value is TrendResult { return hasOnlineMetadata(value) && 'kind' in value && value.kind === 'TREND' }

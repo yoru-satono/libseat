@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WaitlistProcessCard from '../analytics/WaitlistProcessCard.vue'
 import { displayLabel } from '@/i18n/display'
 import { computed } from 'vue'
 import { formatList, t } from '@/i18n'
@@ -6,7 +7,7 @@ import type { OnlinePeriod } from '@/api/admin/online'
 import type { AnalyticsPeriod } from '@/api/admin/ai'
 import type { AiReport, ReportPoint } from '@/api/admin/reports'
 const props = defineProps<{ report: AiReport }>()
-const supported = computed(() => ['weekly-v1', 'weekly-online-v1'].includes(props.report.templateVersion))
+const supported = computed(() => ['weekly-v1', 'weekly-online-v1', 'weekly-online-v2'].includes(props.report.templateVersion))
 const legacyPeriods = computed(() => props.report.document ? [props.report.document.evidence.current, props.report.document.evidence.previous].filter((p): p is AnalyticsPeriod => !('periodStatus' in p)) : [])
 const quality = (p: AnalyticsPeriod | OnlinePeriod) => typeof p.quality === 'object' && p.quality ? p.quality.status : p.quality
 
@@ -64,11 +65,13 @@ function segments(points: ReportPoint[], max: number) {
       </div>
     </section>
     <section><h3><span>04</span>{{ t('ai.AiReportDocument.h34') }}</h3><p v-if="!report.highlights.length" class="report-line">{{ report.document.evidence.comparable ? t('ai.AiReportDocument.text6') : t('ai.AiReportDocument.text7') }}</p><p v-for="line in report.highlights" :key="line" class="report-line">{{ line }}</p></section>
+    <section v-if="report.templateVersion === 'weekly-online-v2'"><h3>{{ t('admin.trend.title') }}</h3><p v-for="fact in report.document.facts.filter(f=>f.id.startsWith('T_') || f.id.startsWith('D_T_'))" :key="fact.id" class="report-line">[{{ fact.id }}] {{ fact.text }}</p></section>
+    <section v-if="report.templateVersion === 'weekly-online-v2'" class="space-y-4"><h3>{{ t('admin.online.processTitle') }}</h3><WaitlistProcessCard v-if="report.document.evidence.currentWaitlist" :data="report.document.evidence.currentWaitlist" /><WaitlistProcessCard v-if="report.document.evidence.previousWaitlist" :data="report.document.evidence.previousWaitlist" /></section>
     <section><h3><span>05</span>{{ t('ai.AiReportDocument.h35') }}</h3><p v-for="line in report.suggestions" :key="line" class="report-line">{{ line }}</p></section>
     <section><h3><span>06</span>{{ t('ai.AiReportDocument.h36') }}</h3>
-      <p class="text-sm leading-6 text-surface-500">{{ t('ai.AiReportDocument.p4') }}</p>
+      <p class="text-sm leading-6 text-surface-500">{{ report.templateVersion === 'weekly-online-v2' ? t('admin.trend.reportSource') : t('ai.AiReportDocument.p4') }}</p>
       <dl class="metadata-grid mt-4"><dt>{{ t('ai.AiReportDocument.dt') }}</dt><dd>{{ report.provider }} / {{ report.model }}</dd><dt>{{ t('ai.AiReportDocument.dt2') }}</dt><dd>{{ report.promptVersion }} / {{ report.templateVersion }}</dd><dt>{{ t('ai.AiReportDocument.dt3') }}</dt><dd>{{ report.inputTokens }} / {{ report.outputTokens }}{{ t('ai.AiReportDocument.dd') }}{{ report.usageKnown ? t('ai.AiReportDocument.text8') : t('ai.AiReportDocument.text9') }}）</dd><dt>{{ t('ai.AiReportDocument.dt4') }}</dt><dd>{{ (report.durationMs/1000).toFixed(2) }}s</dd><dt>{{ t('ai.AiReportDocument.dt5') }}</dt><dd>{{ report.id }}</dd></dl>
-      <div v-if="report.templateVersion === 'weekly-online-v1' && report.document.evidence.metadata" class="text-xs mt-4 text-surface-500 break-all">{{ t('admin.online.source') }} · {{ t('admin.online.cutoff') }} {{ report.document.evidence.metadata.asOf }} · {{ t('admin.online.queried') }} {{ report.document.evidence.metadata.queriedAt }}</div>
+      <div v-if="report.templateVersion.startsWith('weekly-online-') && report.document.evidence.metadata" class="text-xs mt-4 text-surface-500 break-all">{{ t('admin.online.source') }} · {{ t('admin.online.cutoff') }} {{ report.document.evidence.metadata.asOf }} · {{ t('admin.online.queried') }} {{ report.document.evidence.metadata.queriedAt }}</div>
       <details v-for="(period,i) in legacyPeriods" :key="i" class="mt-5 border-t border-surface-100 pt-4">
         <summary class="text-sm font-medium cursor-pointer">{{ i === 0 ? t('ai.AiReportDocument.text') : t('ai.AiReportDocument.text2') }}{{ t('ai.AiReportDocument.summary2') }}</summary>
         <p class="text-xs text-surface-500 mt-3 break-all">{{ t('ai.AiReportDocument.p5') }}{{ period.asOfFrom || t('ai.AiReportDocument.text5') }} {{ t('ai.AiReportDocument.p6') }} {{ period.asOfTo || t('ai.AiReportDocument.text5') }}{{ t('ai.AiReportDocument.p7') }}</p>

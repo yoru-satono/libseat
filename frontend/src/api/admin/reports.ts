@@ -1,13 +1,13 @@
 import http from '../http'
 import type { AppLocale } from '@/i18n/locale'
 import type { ApiResponse, PageResult } from '@/types/api'
-import type { OnlinePeriod, AnalyticsMetadata } from './online'
+import type { OnlinePeriod, AnalyticsMetadata, TrendResult, WaitlistProcess } from './online'
 import type { AnalyticsPeriod } from './ai'
 
 export interface ReportRequest { requestId: string; weekStart: string; libraryId?: string | null; floor?: number | null; area?: string | null }
 export interface ReportPoint { date: string; value: number | null }
 export interface ReportDocument {
-  evidence: { filter: { libraryId: string | null; libraryName: string | null; floor: number | null; area: string | null }; current: AnalyticsPeriod | OnlinePeriod; previous: AnalyticsPeriod | OnlinePeriod; metadata?: AnalyticsMetadata; comparable: boolean; queriedAt: string }
+  evidence: { filter: { libraryId: string | null; libraryName: string | null; floor: number | null; area: string | null }; current: AnalyticsPeriod | OnlinePeriod; previous: AnalyticsPeriod | OnlinePeriod; metadata?: AnalyticsMetadata; reportId?: string; currentTrends?: TrendResult[]; previousTrends?: TrendResult[]; currentWaitlist?: WaitlistProcess; previousWaitlist?: WaitlistProcess; comparable: boolean; queriedAt: string }
   metrics: { metric: string; label: string; current: string; previous: string; numeratorDenominator: string; previousNumeratorDenominator: string; change: string }[]
   facts: { id: string; text: string }[]
   trends: { title: string; unit: string; current: ReportPoint[]; previous: ReportPoint[] }[]

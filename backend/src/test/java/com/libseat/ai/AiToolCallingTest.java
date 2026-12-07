@@ -134,7 +134,7 @@ class AiToolCallingTest {
                 .satisfies(error->{Throwable cause=error;while(cause.getCause()!=null)cause=cause.getCause();assertThat(cause).isSameAs(busy);});
         var prompt=ArgumentCaptor.forClass(Prompt.class);verify(model).stream(prompt.capture());
         assertThat(((ToolCallingChatOptions)prompt.getValue().getOptions()).getToolCallbacks())
-                .extracting(t->t.getToolDefinition().name()).containsExactly("getAnalyticsFilters","queryMetrics","comparePeriods","getAnalyticsStatus","getWaitlistProcess");
+                .extracting(t->t.getToolDefinition().name()).containsExactly("getAnalyticsFilters","queryMetrics","comparePeriods","getAnalyticsStatus","getWaitlistProcess","queryTrends");
         assertThat(prompt.getValue().getSystemMessage().getText()).contains("在线业务库","手动重试");
         verify(analytics).query(eq(owner),any());verifyNoInteractions(tools);
     }
