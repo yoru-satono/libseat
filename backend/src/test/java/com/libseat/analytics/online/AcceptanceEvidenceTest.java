@@ -17,6 +17,18 @@ class AcceptanceEvidenceTest {
         assertThat(result.path("successful").path("p95Ms").asDouble()).isEqualTo(600);
         assertThat(result.path("failures").path("ANALYTICS_BUSY").asInt()).isEqualTo(1);
     }
+    @Test void driverDropsAndServerRejectionsBothRemainInTheOfferedTrafficDenominator(){
+        var offers=new OnlineAcceptanceBenchmarkTest.Offers();offers.offered=4;
+        offers.drop("DRIVER_SATURATED");offers.drop("SCHEDULE_LATE");
+        var samples=new OnlineAcceptanceBenchmarkTest.Samples();
+        samples.values.add(new OnlineAcceptanceBenchmarkTest.Sample(1,false,"ANALYTICS_BUSY"));
+        samples.values.add(new OnlineAcceptanceBenchmarkTest.Sample(400,true,""));
+        var row=new ObjectMapper().valueToTree(offers.summary(samples));
+        assertThat(row.path("offered").asInt()).isEqualTo(4);assertThat(row.path("attempts").asInt()).isEqualTo(2);
+        assertThat(row.path("errors").asInt()).isEqualTo(1);assertThat(row.path("driverDropped").asInt()).isEqualTo(2);
+        assertThat(row.path("failureRate").asDouble()).isEqualTo(.5);assertThat(row.path("unservedRate").asDouble()).isEqualTo(.75);
+        assertThat(row.path("successful").path("count").asInt()).isEqualTo(1);
+    }
     @Test void structuredHttpAndSseReasonsRemainFailuresAndDoNotFallBackToUnclassifiedCodes(){
         var json=new ObjectMapper();
         assertThat(OnlineAcceptanceBenchmarkTest.failureReason(json.readTree("{\"code\":\"C0002\",\"reason\":\"AI_CONCURRENCY_LIMIT\"}"),"HTTP_503")).isEqualTo("AI_CONCURRENCY_LIMIT");

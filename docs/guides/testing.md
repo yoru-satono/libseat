@@ -782,3 +782,46 @@ mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dsp
 ```
 
 本轮最终本地提交说明为 `fix: classify AI admission failures and withdraw ineffective SQL trial`。第七阶段仍未完成，原零失败门槛、离线链路、默认模式与全部预算保留；未执行日常切换、数据迁移、卷删除、付费模型请求或远端推送。后续需要重新选择优化方向，而不是将本次单次执行计划或拒绝分类变化当作失败率改善。
+
+## 2026年12月8日 在线分析验收规则拆分
+
+在 `cf48a25` 运行内核上调整测试协议与文档，不修改生产SQL、公式、池、准入名额或超时。原5+5闭环负载保留为LEGACY_STRESS历史压力基线，原两轮失败结果不重判；正常峰值与可用性目标缺少业务依据，按用户选择保持PENDING_CALIBRATION。capacity-v1使用事先固定的1、2、4、8分析工作流/秒，分别测仅分析与混合，不设依据旧拒绝率选择的允许失败百分比。
+
+新驱动固定节拍、最多5客户端且无待发队列，逐项校验offered=attempts+driverDropped；驱动饱和或迟到与服务端失败分开记数，合计未服务率保留。BUSY仍是失败，超时/未知错误、业务错误、写入P95影响超过20%、资源越界与恢复失败仍使安全检查失败。七日1秒、年度3秒及页面1秒数值未变；容量测量完成也不生成正常业务通过或退役资格。每次使用新输出目录，已有result.json时拒绝覆盖。
+
+协议测试覆盖完美正式样例仍待校准、全量容量拒绝不转成功、超时/质量/未知原因、写入与恢复硬条件、驱动丢弃的分母、缺组/漏计数、短测标记、旧零失败判定和输出防覆盖。隔离HTTP使用真实PostgreSQL 17.12、JWT与业务事务，模型为替身；不调用付费模型或修改日常服务。
+
+实际容量诊断命令（仓库根目录）：
+
+```sh
+LIBSEAT_ONLINE_ACCEPTANCE=true LIBSEAT_ONLINE_ACCEPTANCE_PROFILE=CAPACITY \
+LIBSEAT_ONLINE_WARMUP_SECONDS=1 LIBSEAT_ONLINE_SAMPLE_SECONDS=30 \
+LIBSEAT_ONLINE_ACCEPTANCE_OUTPUT=target/capacity-v1-diagnostic-20261208 \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineAcceptanceBenchmarkTest
+```
+
+2026-12-08 16:38–16:42（Asia/Shanghai）完成9组短测，JUnit正常退出，计数与安全检查无失败。以下“错误”为已发工作流错误，“驱动丢弃”为未发出工作流，两者均未改算成功：
+
+| 档位（分析工作流/秒） | 仅分析：计划/已发/错误/驱动丢弃 | 混合：计划/已发/错误/驱动丢弃 |
+| --- | --- | --- |
+| 1 | 30 / 30 / 0 / 0 | 30 / 30 / 0 / 0 |
+| 2 | 60 / 60 / 0 / 0 | 60 / 60 / 0 / 0 |
+| 4 | 120 / 120 / 0 / 0 | 120 / 120 / 0 / 0 |
+| 8 | 240 / 167 / 0 / 73 | 240 / 164 / 4 / 76 |
+
+8档的4次已发错误均为ANALYTICS_BUSY，驱动丢弃均为DRIVER_SATURATED。零已发错误的仅分析8档仍有73次未服务，不能据此说“8档零失败”。写入对照3910次，四个混合档分别4140、4150、4150、4098次，均零业务/准备错误；各项P95未超过20%保护线。短预热对照受JIT/缓存影响，不据负向差值宣称写入加速。峰值连接≤2、在途≤5，9组结束后均恢复；混合8档七日看板的全部已发P95超过1秒，保留为延迟观察项，不降低目标。
+
+产物为忽略的`backend/target/capacity-v1-diagnostic-20261208/`，含完整计数/原因、真实页面响应及执行计划。`formal=false`、`measurementStatus=DIAGNOSTIC`、`safetyValidationPassed=true`，业务档案null、业务验收PENDING_CALIBRATION、性能通过及退役资格均false。**本轮未执行新容量协议的60/300秒正式采样**，这些小样本不确定稳定容量、正常峰值或可用性承诺，未把4档或任何其他档位设为业务负载。
+
+兼容压力诊断使用同一Maven命令，环境改为`LIBSEAT_ONLINE_ACCEPTANCE_PROFILE=LEGACY_STRESS`、预热1秒/采样15秒、输出`target/legacy-stress-v1-diagnostic-20261208`。写入基线1880次、混合2000次均零错误；仅分析3/129失败（2次ANALYTICS_BUSY、1次周报BUSY），混合2/100失败（均ANALYTICS_BUSY）。三组恢复检查通过，`safetyValidationPassed=true`；原零失败判定仍列出三个失败项，`legacyZeroFailureGatePassed=false`，业务通过及退役资格也保持false。这验证“测量程序完成”与“原压力标准/业务验收通过”彼此独立。
+
+最终针对性回归命令：
+
+```sh
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod \
+  -Dtest=AcceptancePolicyTest,AcceptanceEvidenceTest,OnlineAnalyticsIntegrationTest,OnlineAdaptersHttpTest,AiRequestLimiterTest
+```
+
+63项全部通过、零跳过：13项协议/证据检查、39项真实库内核检查、10项HTTP适配检查及1项AI共享许可检查。错误注入日志属于预期路径，没有测试失败。修改文档的本地链接/锚点与`git diff --check`通过；本轮没有前端或生产代码修改，未重跑前端、页面渲染及完整后端回归，不引用旧全量数量作为本轮结果。本地提交说明为`test: separate analytics capacity measurement from business acceptance`；未推送远端，默认offline及离线链路保留。

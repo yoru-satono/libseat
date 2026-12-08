@@ -103,7 +103,7 @@ class OnlineAcceptanceBenchmarkTest {
         when(gateway.stream(any(AiGateway.Request.class))).thenAnswer(call->{AiGateway.Request r=call.getArgument(0);var facts=tools.trends(r.owner(),new AiAnalyticsTools.TrendQuery(LocalDate.of(2026,11,30),LocalDate.of(2026,12,6),null,null,null,AiAnalyticsTools.Metric.ROOT_RESERVATIONS));return Flux.just(new AiGateway.Chunk("",1,1,new AiQueryResult(UUID.randomUUID(),"queryTrends",Map.of(),OffsetDateTime.ofInstant(CUTOFF,ZoneOffset.UTC),facts)));});
         f.writer.execute("analyze");
     }
-    final List<String> operations=List.of("sevenDayDashboard","sevenDayComparison","ranking","hours","trends","process","report","annualDAY","annualWEEK","annualMONTH");
+    final List<String> operations=AcceptancePolicy.OPERATIONS;
     void analysis(String op,String token)throws Exception {
         String dates="dateFrom=2026-11-30&dateTo=2026-12-06";
         switch(op){
@@ -144,28 +144,97 @@ class OnlineAcceptanceBenchmarkTest {
             f.writer.update("delete from notifications where user_id in (?,?)",c.user(),c.guest());
         }
     }
-    Map<String,Object> run(String mode,int seconds,boolean measured)throws Exception {
-        var samples=new ConcurrentHashMap<String,Samples>();long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(seconds);var peak=new AtomicInteger();var waiters=new AtomicInteger();
+    static class Offers {
+        int offered;
+        final Map<String,Integer> dropped=new TreeMap<>();
+        void drop(String reason){dropped.merge(reason,1,Integer::sum);}
+        Map<String,Object> summary(Samples samples){
+            var row=new TreeMap<String,Object>(samples.summary());
+            int missing=dropped.values().stream().mapToInt(Integer::intValue).sum();
+            row.put("offered",offered);row.put("driverDropped",missing);row.put("driverFailures",Map.copyOf(dropped));
+            row.put("unservedRate",offered==0?0:(missing+((Number)row.get("errors")).longValue())/(double)offered);
+            return row;
+        }
+    }
+    int inflight(){var gauge=meters.find("libseat.analytics.inflight").gauge();if(gauge==null)throw new IllegalStateException("Missing inflight gauge");return (int)gauge.value();}
+    Map<String,Object> recovery()throws Exception {
+        long started=System.nanoTime(),deadline=started+TimeUnit.SECONDS.toNanos(5);
+        while((poolBean.getHikariPoolMXBean().getActiveConnections()!=0 || inflight()!=0) && System.nanoTime()<deadline)Thread.sleep(10);
+        boolean drained=poolBean.getHikariPoolMXBean().getActiveConnections()==0 && inflight()==0;
+        String error="";try{request("GET","/admin/analytics/filters",null,admins.getFirst());}catch(Exception e){error=Objects.toString(e.getMessage(),e.getClass().getSimpleName());}
+        return Map.of("passed",drained && error.isEmpty() && poolBean.getHikariPoolMXBean().getActiveConnections()==0 && inflight()==0,
+            "drained",drained,"probeError",error,"elapsedMs",(System.nanoTime()-started)/1e6);
+    }
+    Map<String,Object> run(String mode,int rate,int seconds,boolean measured)throws Exception {
+        var samples=new ConcurrentHashMap<String,Samples>();var offered=new TreeMap<String,Offers>();
+        long started=System.nanoTime(),until=started+TimeUnit.SECONDS.toNanos(seconds);var monitoring=new AtomicBoolean(true);
+        var peak=new AtomicInteger();var waiters=new AtomicInteger();var peakInflight=new AtomicInteger();
         var acquire=meters.find("hikaricp.connections.acquire").tag("pool","libseat-online-analytics").timer();long count=acquire==null?0:acquire.count();double elapsed=acquire==null?0:acquire.totalTime(TimeUnit.MILLISECONDS);
-        try(var pool=Executors.newVirtualThreadPerTaskExecutor()){
-            var jobs=new ArrayList<Future<?>>();
-            jobs.add(pool.submit(()->{long next=System.nanoTime()+TimeUnit.SECONDS.toNanos(30);while(System.nanoTime()<until){var mx=poolBean.getHikariPoolMXBean();if(mx!=null){peak.accumulateAndGet(mx.getActiveConnections(),Math::max);waiters.accumulateAndGet(mx.getThreadsAwaitingConnection(),Math::max);}if(System.nanoTime()>next){System.out.println("ONLINE_ACCEPTANCE "+mode+" measured="+measured+" samples="+samples.values().stream().mapToInt(s->s.values.size()).sum());next+=TimeUnit.SECONDS.toNanos(30);}java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);}}));
-            if(!mode.equals("analysis"))for(var c:clients)jobs.add(pool.submit(()->{for(int n=0;System.nanoTime()<until;n++){writes(c,n,samples,measured);Thread.sleep(50);}return null;}));
-            if(!mode.equals("writes"))for(int i=0;i<5;i++){final int worker=i;jobs.add(pool.submit(()->{for(int n=worker;System.nanoTime()<until;n++){String op=operations.get(n%operations.size());timed(samples,op,()->analysis(op,admins.get(worker)),measured);Thread.sleep(100);}return null;}));}
-            for(var job:jobs)job.get();
+        try(var executor=Executors.newVirtualThreadPerTaskExecutor()){
+            var monitor=executor.submit(()->{long next=System.nanoTime()+TimeUnit.SECONDS.toNanos(30);while(monitoring.get()){
+                var mx=poolBean.getHikariPoolMXBean();if(mx!=null){peak.accumulateAndGet(mx.getActiveConnections(),Math::max);waiters.accumulateAndGet(mx.getThreadsAwaitingConnection(),Math::max);}
+                peakInflight.accumulateAndGet(inflight(),Math::max);
+                if(System.nanoTime()>next){System.out.println("ONLINE_ACCEPTANCE "+mode+" rate="+rate+" measured="+measured+" samples="+samples.values().stream().mapToInt(v->v.values.size()).sum());next+=TimeUnit.SECONDS.toNanos(30);}
+                java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);
+            }});
+            try {
+                var jobs=new ArrayList<Future<?>>();
+                if(!mode.equals("analysis"))for(var c:clients)jobs.add(executor.submit(()->{for(int n=0;System.nanoTime()<until;n++){writes(c,n,samples,measured);Thread.sleep(50);}return null;}));
+                if(!mode.equals("writes")){
+                    if(rate==0)for(int i=0;i<5;i++){final int worker=i;jobs.add(executor.submit(()->{for(int n=worker;System.nanoTime()<until;n++){String op=operations.get(n%operations.size());timed(samples,op,()->analysis(op,admins.get(worker)),measured);Thread.sleep(100);}return null;}));}
+                    else {
+                        var available=new ArrayBlockingQueue<Integer>(5);for(int i=0;i<5;i++)available.add(i);
+                        var schedule=new AcceptancePolicy.Schedule(rate,seconds);
+                        for(int tick=0;tick<schedule.count();tick++){
+                            String op=operations.get(tick%operations.size());var ledger=offered.computeIfAbsent(op,k->new Offers());
+                            long due=schedule.due(started,tick),remaining;
+                            while((remaining=due-System.nanoTime())>0)TimeUnit.NANOSECONDS.sleep(remaining);
+                            ledger.offered++;
+                            // No catch-up bursts and no hidden queue: every scheduled request is accounted for.
+                            if(schedule.late(due,System.nanoTime())){ledger.drop("SCHEDULE_LATE");continue;}
+                            Integer worker=available.poll();if(worker==null){ledger.drop("DRIVER_SATURATED");continue;}
+                            jobs.add(executor.submit(()->{
+                                Throwable failure=null;try{analysis(op,admins.get(worker));}catch(Exception e){failure=e;}
+                                finally{if(measured)samples.computeIfAbsent(op,k->new Samples()).add(due,failure);available.add(worker);}
+                            }));
+                        }
+                    }
+                }
+                for(var job:jobs)job.get();
+                long remaining=until-System.nanoTime();if(remaining>0)TimeUnit.NANOSECONDS.sleep(remaining);
+            } finally {monitoring.set(false);monitor.get();}
         }
         var result=new TreeMap<String,Object>();samples.forEach((k,v)->result.put(k,v.summary()));
-        result.put("pool",Map.of("peakActive",peak.get(),"peakWaiters",waiters.get(),"acquisitions",acquire==null?0:acquire.count()-count,"averageAcquireMs",acquire==null?0:(acquire.totalTime(TimeUnit.MILLISECONDS)-elapsed)/Math.max(1,acquire.count()-count)));
-        return result;
+        if(rate>0 && measured)offered.forEach((k,v)->result.put(k,v.summary(samples.getOrDefault(k,new Samples()))));
+        result.put("pool",Map.of("peakActive",peak.get(),"peakInflight",peakInflight.get(),"peakWaiters",waiters.get(),"acquisitions",acquire==null?0:acquire.count()-count,"averageAcquireMs",acquire==null?0:(acquire.totalTime(TimeUnit.MILLISECONDS)-elapsed)/Math.max(1,acquire.count()-count)));
+        if(rate>0 && measured){
+            long drops=offered.values().stream().flatMap(v->v.dropped.values().stream()).mapToLong(Integer::longValue).sum();
+            result.put("load",Map.of("offeredRatePerSecond",rate,"scheduledRequests",rate*seconds,"driverLimited",drops>0,
+                "driverDropped",drops,"elapsedSeconds",(System.nanoTime()-started)/1e9));
+        }
+        result.put("recovery",recovery());return result;
     }
     @Autowired @org.springframework.beans.factory.annotation.Qualifier("onlineAnalyticsDataSource") com.zaxxer.hikari.HikariDataSource poolBean;
     @Test void acceptance()throws Exception {
-        seed();int warmup=Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_WARMUP_SECONDS","60")),seconds=Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_SAMPLE_SECONDS","300"));
-        var out=Path.of(System.getenv().getOrDefault("LIBSEAT_ONLINE_ACCEPTANCE_OUTPUT","target/phase7-acceptance"));Files.createDirectories(out);var evidence=new LinkedHashMap<String,Object>();
+        var profile=AcceptancePolicy.Profile.parse(System.getenv("LIBSEAT_ONLINE_ACCEPTANCE_PROFILE"));
+        int warmup=Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_WARMUP_SECONDS","60")),seconds=Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_SAMPLE_SECONDS","300"));
+        if(warmup<=0 || seconds<10)throw new IllegalArgumentException("Use positive warmup and at least ten sample seconds to cover all operations");
+        var out=Path.of(System.getenv().getOrDefault("LIBSEAT_ONLINE_ACCEPTANCE_OUTPUT","target/analytics-"+profile.name().toLowerCase(Locale.ROOT)+"-v1"));
+        Path output=AcceptancePolicy.reserveOutput(out);var evidence=new LinkedHashMap<String,Object>();
+        evidence.put("policyVersion",AcceptancePolicy.VERSION);evidence.put("profile",profile);
+        evidence.put("businessTrafficProfile",null);evidence.put("businessAcceptanceStatus","PENDING_CALIBRATION");
+        evidence.put("performanceGatePassed",false);evidence.put("retirementEligible",false);evidence.put("measurementStatus","INCOMPLETE");
+        evidence.put("capacityProtocol",Map.of("ratesPerSecond",AcceptancePolicy.RATES,"operationMix","equal round-robin of ten operations; synthetic, not a business peak",
+            "unit","analysis workflows per second; auxiliary HTTP calls excluded","driverClients",5,"queueCapacity",0,"latencyOrigin","scheduled tick for CAPACITY; dispatch for LEGACY_STRESS",
+            "driverDrops","counted as unserved; never counted as a server attempt or a success"));
+        Files.writeString(output,json.writerWithDefaultPrettyPrinter().writeValueAsString(evidence));
+        assertThat(poolBean.getMaximumPoolSize()).as("Fixed analysis connection budget").isEqualTo(2);
+        assertThat(poolBean.getConnectionTimeout()).as("Fixed connection acquisition deadline").isEqualTo(1000);
+        seed();
         evidence.put("environment",Map.of("java",System.getProperty("java.version"),"os",System.getProperty("os.name"),"processors",Runtime.getRuntime().availableProcessors(),"maxHeap",Runtime.getRuntime().maxMemory(),"postgres",f.writer.queryForObject("select version()",String.class),"cutoff",CUTOFF,"transport","real loopback HTTP; fake model and embedding disabled"));
         var os=(com.sun.management.OperatingSystemMXBean)java.lang.management.ManagementFactory.getOperatingSystemMXBean();
         evidence.put("host",Map.of("totalMemoryBytes",os.getTotalMemorySize(),"availableMemoryBytes",os.getFreeMemorySize(),"systemCpuLoadAtStart",os.getCpuLoad(),"loadAverageAtStart",os.getSystemLoadAverage()));
-        evidence.put("limits",Map.of("analysisClients",5,"writeClients",5,"analysisPool",poolBean.getMaximumPoolSize(),"connectionTimeoutMs",poolBean.getConnectionTimeout(),"transactionSeconds",5,"statementSeconds",5,"betweenAnalysisMs",100,"betweenWriteWorkflowsMs",50));
+        evidence.put("limits",Map.of("analysisClients",5,"writeClients",5,"analysisPool",poolBean.getMaximumPoolSize(),"connectionTimeoutMs",poolBean.getConnectionTimeout(),"transactionSeconds",5,"statementSeconds",5,"betweenAnalysisMs",profile==AcceptancePolicy.Profile.LEGACY_STRESS?100:0,"betweenWriteWorkflowsMs",50));
         evidence.put("sqlHash",com.libseat.ai.knowledge.KnowledgeCatalog.hash(new org.springframework.core.io.ClassPathResource("analytics/online.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8)));
         try(var code=OnlineAnalyticsService.class.getResourceAsStream("OnlineAnalyticsService.class")){evidence.put("kernelClassHash",java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(code.readAllBytes())));}
         try(var connection=poolBean.getConnection()){evidence.put("readerSettings",new org.springframework.jdbc.core.JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true)).queryForList("select name,setting,unit from pg_settings where name in('work_mem','statement_timeout','jit','plan_cache_mode') order by name"));}
@@ -181,17 +250,28 @@ class OnlineAcceptanceBenchmarkTest {
         Files.writeString(fixtures.resolve("process.json"),json.writeValueAsString(request("GET","/admin/analytics/waitlist-process?dateFrom=2025-12-07&dateTo=2026-12-06",null,admins.getFirst())));
         Files.writeString(fixtures.resolve("processSeven.json"),json.writeValueAsString(request("GET","/admin/analytics/waitlist-process?dateFrom=2026-11-30&dateTo=2026-12-06",null,admins.getFirst())));
         Files.writeString(fixtures.resolve("filters.json"),json.writeValueAsString(request("GET","/admin/analytics/filters",null,admins.getFirst())));
-        for(String mode:List.of("writes","analysis","mixed")){run(mode,warmup,false);evidence.put(mode,run(mode,seconds,true));Files.writeString(out.resolve("result.json"),json.writerWithDefaultPrettyPrinter().writeValueAsString(evidence));}
-        var failures=new ArrayList<String>();
-        for(String mode:List.of("analysis","mixed")){var data=json.valueToTree(evidence.get(mode));for(String op:operations){var row=data.path(op);if(row.path("attempts").asInt()==0 || row.path("errors").asInt()>0)failures.add(mode+":"+op+":availability");double limit=op.startsWith("annual")?3000:op.equals("sevenDayComparison") || op.equals("sevenDayDashboard")?1000:Double.POSITIVE_INFINITY;if(row.path("successful").path("p95Ms").asDouble()>limit)failures.add(mode+":"+op+":latency");}}
-        var baseline=json.valueToTree(evidence.get("writes"));var mixed=json.valueToTree(evidence.get("mixed"));for(var entry:baseline.propertyStream().toList())if(!entry.getKey().equals("pool")){var row=mixed.path(entry.getKey());if(entry.getValue().path("errors").asInt()>0 || row.path("errors").asInt()>0 || row.path("attempts").asInt()==0)failures.add("writes:"+entry.getKey()+":availability");if(row.path("successful").path("p95Ms").asDouble()>entry.getValue().path("successful").path("p95Ms").asDouble()*1.2)failures.add("writes:"+entry.getKey()+":impact");}
-        evidence.put("formal",warmup>=60 && seconds>=300);evidence.put("gateFailures",failures);evidence.put("performanceGatePassed",warmup>=60 && seconds>=300 && failures.isEmpty());evidence.put("completedAt",Instant.now());evidence.put("hostAtEnd",Map.of("availableMemoryBytes",os.getFreeMemorySize(),"systemCpuLoad",os.getCpuLoad(),"loadAverage",os.getSystemLoadAverage()));
+        for(String phase:AcceptancePolicy.phases(profile)){
+            String mode=phase.contains("@")?phase.substring(0,phase.indexOf('@')):phase;
+            int rate=phase.contains("@")?Integer.parseInt(phase.substring(phase.indexOf('@')+1)):0;
+            run(mode,rate,warmup,false);evidence.put(phase,run(mode,rate,seconds,true));
+            Files.writeString(output,json.writerWithDefaultPrettyPrinter().writeValueAsString(evidence));
+        }
+        var evaluation=AcceptancePolicy.evaluate(json.valueToTree(evidence),profile,warmup,seconds);
+        evidence.put("formal",warmup>=60 && seconds>=300);evidence.put("evaluation",evaluation);
+        evidence.put("measurementStatus",evaluation.measurementStatus());
+        evidence.put("safetyValidationPassed",evaluation.safetyFailures().isEmpty() && evaluation.evidenceFailures().isEmpty());
+        if(profile==AcceptancePolicy.Profile.LEGACY_STRESS){
+            var legacy=AcceptancePolicy.legacyFailures(json.valueToTree(evidence));evidence.put("legacyZeroFailureGateFailures",legacy);
+            evidence.put("legacyZeroFailureGatePassed",warmup>=60 && seconds>=300 && legacy.isEmpty());
+        }
+        evidence.put("completedAt",Instant.now());evidence.put("hostAtEnd",Map.of("availableMemoryBytes",os.getFreeMemorySize(),"systemCpuLoad",os.getCpuLoad(),"loadAverage",os.getSystemLoadAverage()));
         var timings=new TreeMap<String,Object>();for(var timer:meters.find("libseat.analytics.duration").timers())timings.put(timer.getId().getTags().toString(),Map.of("count",timer.count(),"totalMs",timer.totalTime(TimeUnit.MILLISECONDS),"maxMs",timer.max(TimeUnit.MILLISECONDS)));evidence.put("factReadTimers",timings);
-        Files.writeString(out.resolve("result.json"),json.writerWithDefaultPrettyPrinter().writeValueAsString(evidence));
+        Files.writeString(output,json.writerWithDefaultPrettyPrinter().writeValueAsString(evidence));
         for(boolean annualQuery:List.of(false,true)){
             var args=new HashMap<String,Object>();args.put("from",LocalDate.parse(annualQuery?"2025-12-07":"2026-11-30"));args.put("to",LocalDate.parse("2026-12-06"));args.put("previousFrom",annualQuery?null:LocalDate.parse("2026-11-23"));args.put("previousTo",annualQuery?null:LocalDate.parse("2026-11-29"));args.put("library",null);args.put("floor",null);args.put("area",null);args.put("grain","day");args.put("hours",false);args.put("asOf",CUTOFF.atOffset(ZoneOffset.UTC));
             try(var connection=poolBean.getConnection()) {var source=new org.springframework.jdbc.datasource.SingleConnectionDataSource(connection,true);var jdbc=new org.springframework.jdbc.core.JdbcTemplate(source);jdbc.execute("set work_mem='32MB'; set plan_cache_mode=force_custom_plan; set jit=off");String sql=new org.springframework.core.io.ClassPathResource("analytics/online.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8);Files.write(out.resolve(annualQuery?"annual-explain.txt":"seven-explain.txt"),new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).queryForList("explain(analyze,buffers,format text) "+sql,args,String.class));}
         }
-        if(warmup>=60 && seconds>=300)assertThat(failures).as("Performance gate; preserve offline chain on failure").isEmpty();
+        assertThat(evaluation.evidenceFailures()).as("Complete measurement accounting").isEmpty();
+        assertThat(evaluation.safetyFailures()).as("Business safety and recovery; business acceptance remains pending").isEmpty();
     }
 }
