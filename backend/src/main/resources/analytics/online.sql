@@ -21,11 +21,11 @@ seats_filtered as (
  cross join lateral (select r.reservation_id from reservations r
   where (r.reservation_id=current.parent_id or r.parent_id=current.reservation_id)
   and not exists(select 1 from seed s where s.reservation_id=r.reservation_id)) related
-), connected(id) as (
- select reservation_id from seed union all select id from external
+), connected(id,selected) as (
+ select reservation_id,true from seed union all select id,false from external
 ), src as materialized (
  select r.reservation_id,r.parent_id,r.user_id,r.seat_id,r.date,r.start_time,r.end_time,r.status,
- r.checkin_at,r.completed_at,s.library_id,s.floor,s.area,u.user_id is not null valid_user,l.library_id is not null valid_library
+ r.checkin_at,r.completed_at,c.selected,s.library_id,s.floor,s.area,u.user_id is not null valid_user,l.library_id is not null valid_library
  from reservations r join connected c on c.id=r.reservation_id
  left join seats s on s.seat_id=r.seat_id left join users u on u.user_id=r.user_id
  left join libraries l on l.library_id=s.library_id
@@ -81,29 +81,42 @@ seats_filtered as (
  select *,coalesce((select sum(extract(epoch from(upper(x)-lower(x)))) from unnest(usage_ranges) x),0) exact_seconds from ranges
  union all
  -- A root without checked-in descendants has one interval: no grouped range union is needed.
- select root_id,tstzmultirange(tstzrange(effective_start,effective_end,'[)')) usage_ranges,
+ select root_id,case when :hours::boolean then tstzmultirange(tstzrange(effective_start,effective_end,'[)')) else '{}'::tstzmultirange end usage_ranges,
  extract(epoch from(effective_end-effective_start)) raw_seconds,extract(epoch from(effective_end-effective_start)) exact_seconds
  from segments where parent_id is null and effective_end>effective_start and root_id not in(select root_id from renewed_roots)
-), sessions as (
- select r.*,coalesce(d.usage_ranges,'{}'::tstzmultirange) usage_ranges,
- floor(coalesce(d.exact_seconds,0))::bigint usage_seconds
- from src r left join durations d on d.root_id=r.reservation_id
- where r.parent_id is null and r.reservation_id in(select reservation_id from seed)
+), roots as materialized (
+ -- Counts and distinct users do not need timestamps or materialized usage intervals.
+ select r.reservation_id,r.user_id,r.library_id,r.date,r.status,
+ r.status in('CHECKED_IN','IN_USE','COMPLETED') and r.checkin_at is not null checked
+ from src r where r.parent_id is null and r.selected
+), hour_sessions as (
+ select r.reservation_id,r.library_id,r.date,d.usage_ranges
+ from roots r join durations d on d.root_id=r.reservation_id where :hours::boolean
 ), period_ranges as (
  select :from::date from_day,:to::date to_day
  union select :previousFrom::date,:previousTo::date where :previousFrom::date is not null
 ), user_counts as (
- select p.from_day,p.to_day,s.library_id,s.date,b.bucket_date,grouping(b.bucket_date) bucket_group,count(distinct s.user_id)::bigint users
- from period_ranges p join sessions s on s.date between p.from_day and p.to_day
+ select p.from_day,p.to_day,s.library_id,s.date,null::date bucket_date,count(distinct s.user_id)::bigint users
+ from period_ranges p join roots s on s.date between p.from_day and p.to_day
+ where s.checked
+ group by p.from_day,p.to_day, grouping sets ((s.library_id,s.date),(s.library_id),(s.date),())
+ union all
+ -- DAY buckets reuse the daily counts above; only other grains need independent bucket deduplication.
+ select p.from_day,p.to_day,s.library_id,null::date date,b.bucket_date,count(distinct s.user_id)::bigint users
+ from period_ranges p join roots s on s.date between p.from_day and p.to_day
  cross join lateral (select date_trunc(:grain::text,s.date::timestamp)::date bucket_date) b
- where s.status in ('CHECKED_IN','IN_USE','COMPLETED') and s.checkin_at is not null
- group by p.from_day,p.to_day, grouping sets ((s.library_id,s.date),(s.library_id),(s.date),(),(b.bucket_date),(s.library_id,b.bucket_date))
+ where s.checked and :grain::text<>'day'
+ group by p.from_day,p.to_day, grouping sets ((b.bucket_date),(s.library_id,b.bucket_date))
 ), contributions as (
  select library_id,date,count(*)::bigint roots,
- count(*) filter(where status in('CHECKED_IN','IN_USE','COMPLETED') and checkin_at is not null)::bigint checked,
+ count(*) filter(where checked)::bigint checked,
  count(*) filter(where status='NO_SHOW')::bigint no_show,count(*) filter(where status='ACTIVE')::bigint active,
- count(*) filter(where status='CANCELLED')::bigint cancelled,sum(usage_seconds)::bigint seconds,
- 0::bigint converted,0::bigint expired,0::bigint pending from sessions group by library_id,date
+ count(*) filter(where status='CANCELLED')::bigint cancelled,0::bigint seconds,
+ 0::bigint converted,0::bigint expired,0::bigint pending from roots group by library_id,date
+ union all
+ -- Floor each root's merged duration before summing, exactly as the metric contract requires.
+ select r.library_id,r.date,0,0,0,0,0,sum(floor(d.exact_seconds))::bigint,0,0,0
+ from roots r join durations d on d.root_id=r.reservation_id group by r.library_id,r.date
  union all
  select library_id,date,0,0,0,0,0,0,count(*) filter(where status='CONVERTED'),
  count(*) filter(where status='EXPIRED'),count(*) filter(where status in('WAITING','NOTIFIED')) from waits group by library_id,date
@@ -115,7 +128,7 @@ seats_filtered as (
 ), pieces as (
  select s.reservation_id,s.library_id,s.date,h.slot,
  sum(extract(epoch from(least(upper(x),h.start_at+interval '1 hour')-greatest(lower(x),h.start_at)))) micros
- from sessions s cross join lateral(select n as slot,(s.date+make_time(n,0,0)) at time zone 'Asia/Shanghai' start_at from generate_series(0,23) n) h
+ from hour_sessions s cross join lateral(select n as slot,(s.date+make_time(n,0,0)) at time zone 'Asia/Shanghai' start_at from generate_series(0,23) n) h
  join lateral unnest(s.usage_ranges) x on lower(x)<h.start_at+interval '1 hour' and upper(x)>h.start_at
  where :hours::boolean group by s.reservation_id,s.library_id,s.date,h.slot
 ), cumulative as (
