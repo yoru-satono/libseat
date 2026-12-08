@@ -33,7 +33,8 @@ final class OnlineFixture implements AutoCloseable {
         return service(Clock.fixed(cutoff,ZoneId.of("Asia/Shanghai")),id->{ if(!owner.equals(id)) throw new com.libseat.exception.BusinessException(com.libseat.common.ErrorCode.FORBIDDEN); });
     }
     OnlineAnalyticsService service(Clock clock,java.util.function.Consumer<UUID> access) {
-        return new OnlineAnalyticsService(reader,new OnlineAnalyticsConfiguration().onlineAnalyticsTransactionManager(reader),clock,access,new io.micrometer.core.instrument.simple.SimpleMeterRegistry(),20);
+        var observed=new OnlineAnalyticsDataSource(reader);
+        return new OnlineAnalyticsService(observed,new OnlineAnalyticsConfiguration().onlineAnalyticsTransactionManager(observed),clock,access,new io.micrometer.core.instrument.simple.SimpleMeterRegistry(),20);
     }
     JsonNode document(String name) throws Exception { return json.readTree(new ClassPathResource("analytics-fixtures/"+name).getInputStream()); }
     void reset() { writer.execute("truncate libraries,users cascade"); }

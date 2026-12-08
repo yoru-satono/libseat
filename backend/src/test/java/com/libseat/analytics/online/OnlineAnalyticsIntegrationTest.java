@@ -102,13 +102,14 @@ class OnlineAnalyticsIntegrationTest {
     }
     @Test void sixConcurrentRequestsAreBoundedAndPermitsReturnAfterFailure() throws Exception {
         var c=sample("cross_hour");f.load(c);var entered=new CountDownLatch(5);var release=new CountDownLatch(1);
-        var manager=new org.springframework.jdbc.datasource.DataSourceTransactionManager(f.reader){
+        var observed=new OnlineAnalyticsDataSource(f.reader);
+        var manager=new org.springframework.jdbc.datasource.DataSourceTransactionManager(observed){
             @Override protected void doBegin(Object transaction,org.springframework.transaction.TransactionDefinition definition){
                 entered.countDown();try{if(!release.await(10,TimeUnit.SECONDS))throw new IllegalStateException("test barrier timed out");}
                 catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}super.doBegin(transaction,definition);
             }};
         var metrics=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
-        var service=new OnlineAnalyticsService(f.reader,manager,Clock.fixed(Instant.parse("2026-11-20T12:00:00Z"),ZoneOffset.UTC),id->{},metrics,20);
+        var service=new OnlineAnalyticsService(observed,manager,Clock.fixed(Instant.parse("2026-11-20T12:00:00Z"),ZoneOffset.UTC),id->{},metrics,20);
         try(var pool=Executors.newVirtualThreadPerTaskExecutor()){
             var jobs=new ArrayList<Future<?>>();for(int i=0;i<5;i++)jobs.add(pool.submit(()->service.dashboard(f.owner,OnlineFixture.query(c),false)));
             try{assertThat(entered.await(5,TimeUnit.SECONDS)).isTrue();
@@ -138,10 +139,38 @@ class OnlineAnalyticsIntegrationTest {
         }
         assertThat(f.service(Instant.parse("2026-11-20T12:00:00Z")).filters(f.owner).libraries()).hasSize(1);
     }
+    @Test void actualPoolTimeoutRemainsBusyAfterAConnectionIsReleasedBeforeTheCatch()throws Exception {
+        f.load(sample("cross_hour"));
+        try(var one=f.reader.getConnection();var two=f.reader.getConnection()){
+            var adapter=org.mockito.Mockito.mock(com.zaxxer.hikari.HikariDataSource.class,org.mockito.AdditionalAnswers.delegatesTo(f.reader));
+            org.mockito.Mockito.doAnswer(call->{
+                try{return f.reader.getConnection();}catch(java.sql.SQLException failure){one.close();throw failure;}
+            }).when(adapter).getConnection();
+            var observed=new OnlineAnalyticsDataSource(adapter);var metrics=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+            var failures=new ArrayList<OnlineAnalyticsDiagnostics.Failure>();
+            var service=new OnlineAnalyticsService(observed,new org.springframework.jdbc.datasource.DataSourceTransactionManager(observed),Clock.systemUTC(),id->{},metrics,20,new OnlineAnalyticsDiagnostics(metrics,failures::add));
+            assertThatThrownBy(()->service.filters(f.owner)).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getReason()).isEqualTo("ANALYTICS_BUSY"));
+            assertThat(f.reader.getHikariPoolMXBean().getActiveConnections()).isEqualTo(1);
+            assertThat(failures).singleElement().satisfies(failure->{assertThat(failure.stage()).isEqualTo("acquire");assertThat(failure.timings()).doesNotContainKey("hold");});
+            assertThat(OnlineAnalyticsDiagnostics.current()).isNull();
+        }
+        assertThat(f.reader.getHikariPoolMXBean().getActiveConnections()).isZero();
+    }
+    @Test void realAuthenticationFailureStaysUnavailableAndBusinessWritesStillWork()throws Exception {
+        f.load(sample("cross_hour"));
+        var bad=new org.springframework.jdbc.datasource.DriverManagerDataSource(f.db.getJdbcUrl(),"online_test_reader","wrong-fixture-password");
+        var observed=new OnlineAnalyticsDataSource(bad);var metrics=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();var failures=new ArrayList<OnlineAnalyticsDiagnostics.Failure>();
+        var service=new OnlineAnalyticsService(observed,new org.springframework.jdbc.datasource.DataSourceTransactionManager(observed),Clock.systemUTC(),id->{},metrics,20,new OnlineAnalyticsDiagnostics(metrics,failures::add));
+        assertThatThrownBy(()->service.filters(f.owner)).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getReason()).isEqualTo("ANALYTICS_UNAVAILABLE"));
+        assertThat(failures).singleElement().satisfies(failure->assertThat(failure.causes()).anyMatch(c->"28P01".equals(c.sqlState())));
+        f.writer.execute("update reservations set status='CANCELLED'");assertThat(f.writer.queryForObject("select count(*) from reservations where status='CANCELLED'",Integer.class)).isEqualTo(1);
+        assertThat(OnlineAnalyticsDiagnostics.current()).isNull();
+    }
     @Test void cancelledSlowReadReleasesItsConnectionAndAdmissionWithinStatementDeadline() throws Exception {
         f.load(sample("cross_hour"));
         var metrics=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
-        var service=new OnlineAnalyticsService(f.reader,new org.springframework.jdbc.datasource.DataSourceTransactionManager(f.reader),Clock.fixed(Instant.parse("2026-11-20T12:00:00Z"),ZoneOffset.UTC),id->{},metrics,20);
+        var observed=new OnlineAnalyticsDataSource(f.reader);
+        var service=new OnlineAnalyticsService(observed,new org.springframework.jdbc.datasource.DataSourceTransactionManager(observed),Clock.fixed(Instant.parse("2026-11-20T12:00:00Z"),ZoneOffset.UTC),id->{},metrics,20);
         // Delay only this isolated reader, using a real server-side SELECT and the unchanged five-second timeout.
         f.writer.execute("create function phase7_slow_library() returns boolean language plpgsql as $$ begin perform pg_sleep(10); return true; end $$");
         f.writer.execute("alter table libraries enable row level security");
@@ -159,11 +188,26 @@ class OnlineAnalyticsIntegrationTest {
                 while(System.nanoTime()<releaseDeadline && metrics.find("libseat.analytics.duration").tag("operation","filters").timers().stream().mapToLong(io.micrometer.core.instrument.Timer::count).sum()!=1)java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);
                 assertThat(metrics.get("libseat.analytics.inflight").gauge().value()).isZero();
                 assertThat(f.reader.getHikariPoolMXBean().getActiveConnections()).isZero();
+                assertThat(metrics.find("libseat.analytics.stage.duration").tag("stage","sql").tag("outcome","failure").timers().stream().mapToLong(io.micrometer.core.instrument.Timer::count).sum()).isEqualTo(1);
+                assertThat(metrics.find("libseat.analytics.stage.duration").tag("stage","hold").timers().stream().mapToLong(io.micrometer.core.instrument.Timer::count).sum()).isEqualTo(1);
                 assertThat(metrics.find("libseat.analytics.duration").tag("operation","filters").timers().stream().mapToLong(io.micrometer.core.instrument.Timer::count).sum()).isEqualTo(1);
             } finally {pending.cancel(true);}
         } finally {
             f.writer.execute("drop policy phase7_slow_library on libraries");f.writer.execute("alter table libraries disable row level security");f.writer.execute("drop function phase7_slow_library()");
         }
+        assertThat(service.filters(f.owner).libraries()).hasSize(1);
+    }
+    @Test void actualServerStatementTimeoutRetainsSqlStateAndReleasesResources()throws Exception {
+        f.load(sample("cross_hour"));var metrics=new io.micrometer.core.instrument.simple.SimpleMeterRegistry();var failures=new ArrayList<OnlineAnalyticsDiagnostics.Failure>();
+        var observed=new OnlineAnalyticsDataSource(f.reader);
+        var service=new OnlineAnalyticsService(observed,new org.springframework.jdbc.datasource.DataSourceTransactionManager(observed),Clock.systemUTC(),id->{},metrics,20,new OnlineAnalyticsDiagnostics(metrics,failures::add));
+        f.writer.execute("create function diagnostics_slow_library() returns boolean language plpgsql as $$ begin perform pg_sleep(10); return true; end $$");
+        f.writer.execute("alter table libraries enable row level security");f.writer.execute("create policy diagnostics_slow_library on libraries using(diagnostics_slow_library())");
+        try {
+            assertThatThrownBy(()->service.filters(f.owner)).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getReason()).isEqualTo("ANALYTICS_TIMEOUT"));
+            assertThat(failures).singleElement().satisfies(failure->{assertThat(failure.stage()).isEqualTo("sql");assertThat(failure.causes()).anyMatch(c->"57014".equals(c.sqlState()));assertThat(failure.timings()).containsKeys("sql","hold");});
+            assertThat(f.reader.getHikariPoolMXBean().getActiveConnections()).isZero();assertThat(metrics.get("libseat.analytics.inflight").gauge().value()).isZero();assertThat(OnlineAnalyticsDiagnostics.current()).isNull();
+        } finally {f.writer.execute("drop policy diagnostics_slow_library on libraries");f.writer.execute("alter table libraries disable row level security");f.writer.execute("drop function diagnostics_slow_library()");}
         assertThat(service.filters(f.owner).libraries()).hasSize(1);
     }
     @Test void nanosecondCutoffCannotRoundAcrossAnIntegerSecondInPostgres() throws Exception {

@@ -31,7 +31,7 @@ import tools.jackson.databind.*;
 /** Opt-in acceptance evidence from real loopback HTTP and isolated PostgreSQL, never paid models. */
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"spring.docker.compose.enabled=false","app.scheduling.enabled=false",
     "analytics.mode=online","analytics.enabled=true","ai.enabled=true","ai.provider=deepseek","ai.api-key=fixture","ai.knowledge.enabled=false","logging.level.com.libseat=WARN"})
-@ActiveProfiles("prod") @Import(OnlineAcceptanceBenchmarkTest.Time.class)
+@ActiveProfiles("prod") @Import({OnlineAcceptanceBenchmarkTest.Time.class,OnlineAcceptanceBenchmarkTest.DiagnosticConfiguration.class})
 @EnabledIfEnvironmentVariable(named="LIBSEAT_ONLINE_ACCEPTANCE",matches="true")
 class OnlineAcceptanceBenchmarkTest {
     static OnlineFixture f;
@@ -42,6 +42,12 @@ class OnlineAcceptanceBenchmarkTest {
         r.add("analytics.url",f.db::getJdbcUrl);r.add("analytics.user",()->"online_test_reader");r.add("analytics.password",()->"fixture-only");
     }
     @AfterAll static void close(){if(f!=null)f.close();}
+    static class DiagnosticCapture {
+        final java.util.concurrent.ConcurrentLinkedQueue<OnlineAnalyticsDiagnostics.Failure> failures=new java.util.concurrent.ConcurrentLinkedQueue<>();
+        @org.springframework.context.event.EventListener void capture(OnlineAnalyticsDiagnostics.Failure failure){failures.add(failure);}
+    }
+    @TestConfiguration static class DiagnosticConfiguration {@Bean DiagnosticCapture diagnosticCapture(){return new DiagnosticCapture();}}
+    @Autowired DiagnosticCapture diagnostics;
     @Autowired JwtService jwt;@Autowired UserRepository users;@Autowired AiAnalyticsTools tools;@Autowired MeterRegistry meters;
     @MockitoBean AiReportWriter writer;@MockitoBean AiGateway gateway;
     @LocalServerPort int port;
@@ -165,7 +171,20 @@ class OnlineAcceptanceBenchmarkTest {
         return Map.of("passed",drained && error.isEmpty() && poolBean.getHikariPoolMXBean().getActiveConnections()==0 && inflight()==0,
             "drained",drained,"probeError",error,"elapsedMs",(System.nanoTime()-started)/1e6);
     }
+    Map<String,Map<String,Number>> stageSnapshot(){
+        var result=new TreeMap<String,Map<String,Number>>();
+        for(var timer:meters.find("libseat.analytics.stage.duration").timers())result.put(timer.getId().getTags().toString(),Map.of("count",timer.count(),"totalMs",timer.totalTime(TimeUnit.MILLISECONDS)));
+        return result;
+    }
+    Map<String,Object> stageDelta(Map<String,Map<String,Number>> before){
+        var result=new TreeMap<String,Object>();stageSnapshot().forEach((key,row)->{
+            var old=before.get(key);long count=row.get("count").longValue()-(old==null?0:old.get("count").longValue());
+            double total=row.get("totalMs").doubleValue()-(old==null?0:old.get("totalMs").doubleValue());
+            if(count>0)result.put(key,Map.of("count",count,"totalMs",total,"averageMs",total/count));
+        });return result;
+    }
     Map<String,Object> run(String mode,int rate,int seconds,boolean measured)throws Exception {
+        var stagesBefore=stageSnapshot();var failuresBefore=diagnostics.failures.size();
         var samples=new ConcurrentHashMap<String,Samples>();var offered=new TreeMap<String,Offers>();
         long started=System.nanoTime(),until=started+TimeUnit.SECONDS.toNanos(seconds);var monitoring=new AtomicBoolean(true);
         var peak=new AtomicInteger();var waiters=new AtomicInteger();var peakInflight=new AtomicInteger();
@@ -212,6 +231,8 @@ class OnlineAcceptanceBenchmarkTest {
             result.put("load",Map.of("offeredRatePerSecond",rate,"scheduledRequests",rate*seconds,"driverLimited",drops>0,
                 "driverDropped",drops,"elapsedSeconds",(System.nanoTime()-started)/1e9));
         }
+        result.put("stageTimers",stageDelta(stagesBefore));
+        result.put("diagnosticFailures",diagnostics.failures.stream().skip(failuresBefore).toList());
         result.put("recovery",recovery());return result;
     }
     @Autowired @org.springframework.beans.factory.annotation.Qualifier("onlineAnalyticsDataSource") com.zaxxer.hikari.HikariDataSource poolBean;
@@ -221,7 +242,7 @@ class OnlineAcceptanceBenchmarkTest {
         if(warmup<=0 || seconds<10)throw new IllegalArgumentException("Use positive warmup and at least ten sample seconds to cover all operations");
         var out=Path.of(System.getenv().getOrDefault("LIBSEAT_ONLINE_ACCEPTANCE_OUTPUT","target/analytics-"+profile.name().toLowerCase(Locale.ROOT)+"-v1"));
         Path output=AcceptancePolicy.reserveOutput(out);var evidence=new LinkedHashMap<String,Object>();
-        evidence.put("policyVersion",AcceptancePolicy.VERSION);evidence.put("profile",profile);
+        evidence.put("diagnosticVersion","diagnostics-v1");evidence.put("policyVersion",AcceptancePolicy.VERSION);evidence.put("profile",profile);
         evidence.put("businessTrafficProfile",null);evidence.put("businessAcceptanceStatus","PENDING_CALIBRATION");
         evidence.put("performanceGatePassed",false);evidence.put("retirementEligible",false);evidence.put("measurementStatus","INCOMPLETE");
         evidence.put("capacityProtocol",Map.of("ratesPerSecond",AcceptancePolicy.RATES,"operationMix","equal round-robin of ten operations; synthetic, not a business peak",
@@ -266,6 +287,7 @@ class OnlineAcceptanceBenchmarkTest {
         }
         evidence.put("completedAt",Instant.now());evidence.put("hostAtEnd",Map.of("availableMemoryBytes",os.getFreeMemorySize(),"systemCpuLoad",os.getCpuLoad(),"loadAverage",os.getSystemLoadAverage()));
         var timings=new TreeMap<String,Object>();for(var timer:meters.find("libseat.analytics.duration").timers())timings.put(timer.getId().getTags().toString(),Map.of("count",timer.count(),"totalMs",timer.totalTime(TimeUnit.MILLISECONDS),"maxMs",timer.max(TimeUnit.MILLISECONDS)));evidence.put("factReadTimers",timings);
+        evidence.put("stageTimers",stageSnapshot());evidence.put("diagnosticFailures",List.copyOf(diagnostics.failures));
         Files.writeString(output,json.writerWithDefaultPrettyPrinter().writeValueAsString(evidence));
         for(boolean annualQuery:List.of(false,true)){
             var args=new HashMap<String,Object>();args.put("from",LocalDate.parse(annualQuery?"2025-12-07":"2026-11-30"));args.put("to",LocalDate.parse("2026-12-06"));args.put("previousFrom",annualQuery?null:LocalDate.parse("2026-11-23"));args.put("previousTo",annualQuery?null:LocalDate.parse("2026-11-29"));args.put("library",null);args.put("floor",null);args.put("area",null);args.put("grain","day");args.put("hours",false);args.put("asOf",CUTOFF.atOffset(ZoneOffset.UTC));

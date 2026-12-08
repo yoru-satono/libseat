@@ -30,6 +30,7 @@ public final class OnlineAnalyticsService {
     private final Consumer<UUID> authorize;
     private final MeterRegistry meters;
     private final int threshold;
+    private final OnlineAnalyticsDiagnostics diagnostics;
     private final Semaphore admission=new Semaphore(5);
     private final ObjectMapper json=new ObjectMapper();
     record Fact(UUID library,LocalDate day,Counts counts) {}
@@ -39,9 +40,15 @@ public final class OnlineAnalyticsService {
     record Snapshot(Instant asOf,List<Library> libraries,Set<UUID> eligible,List<Fact> facts,List<HourFact> hours,List<DatedIssue> warnings,Map<UserKey,Long> users) {}
     public OnlineAnalyticsService(DataSource source,PlatformTransactionManager manager,Clock clock,
         Consumer<UUID> authorize,MeterRegistry meters,int threshold) {
+        this(source,manager,clock,authorize,meters,threshold,new OnlineAnalyticsDiagnostics(meters,failure->{}));
+    }
+    OnlineAnalyticsService(DataSource source,PlatformTransactionManager manager,Clock clock,
+        Consumer<UUID> authorize,MeterRegistry meters,int threshold,OnlineAnalyticsDiagnostics diagnostics) {
+        this.diagnostics=diagnostics;
         if(threshold<1) throw new IllegalArgumentException("analytics.small-sample-threshold must be positive");
         this.source=source; this.manager=manager; this.clock=clock; this.authorize=authorize; this.meters=meters; this.threshold=threshold;
-        if(source instanceof com.zaxxer.hikari.HikariDataSource pool && pool.getMetricRegistry()==null) pool.setMetricRegistry(meters);
+        DataSource raw=source instanceof OnlineAnalyticsDataSource observed?observed.getTargetDataSource():source;
+        if(raw instanceof com.zaxxer.hikari.HikariDataSource pool && pool.getMetricRegistry()==null) pool.setMetricRegistry(meters);
         meters.gauge("libseat.analytics.inflight",admission,s->5-s.availablePermits());
     }
     private static String sql() {
@@ -157,35 +164,35 @@ public final class OnlineAnalyticsService {
     private <T> T read(UUID owner,String operation,Function<JdbcTemplate,T> action) {
         authorize.accept(owner);
         long started=System.nanoTime();
-        if(!admission.tryAcquire()) {
-            recordRequest(operation,"busy","ANALYTICS_BUSY",started);throw failure("ANALYTICS_BUSY");
-        }
-        String outcome="failed",reason="NONE";
-        try {
-            var tx=new TransactionTemplate(manager); tx.setReadOnly(true);
-            tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ); tx.setTimeout(5);
-            // Never accidentally reuse a caller's writable/default-isolation transaction.
-            tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-            T value=tx.execute(status -> {
-                var jdbc=new JdbcTemplate(source); jdbc.setQueryTimeout(5);
-                jdbc.execute("SET LOCAL statement_timeout = '5s'");
-                jdbc.execute("SET LOCAL jit=off");
-                jdbc.execute("SET LOCAL plan_cache_mode=force_custom_plan");
-                jdbc.execute("SET LOCAL work_mem='32MB'");
-                return action.apply(jdbc);
-            });
-            authorize.accept(owner); outcome="success"; return value;
-        } catch(BusinessException e) { outcome="rejected";reason=e.getReason()==null?e.getErrorCode().name():e.getReason();throw e; }
-        catch(RuntimeException e) {
-            boolean timeout=e instanceof TransactionTimedOutException;
-            for(Throwable c=e;c!=null;c=c.getCause()) if(c instanceof SQLException sql && "57014".equals(sql.getSQLState())) timeout=true;
-            boolean busy=source instanceof com.zaxxer.hikari.HikariDataSource pool && pool.getHikariPoolMXBean()!=null
-                && pool.getHikariPoolMXBean().getActiveConnections()>=pool.getMaximumPoolSize();
-            outcome=timeout?"timeout":busy?"busy":"unavailable";
-            reason=timeout?"ANALYTICS_TIMEOUT":busy?"ANALYTICS_BUSY":"ANALYTICS_UNAVAILABLE";
-            var error=failure(timeout?"ANALYTICS_TIMEOUT":busy?"ANALYTICS_BUSY":"ANALYTICS_UNAVAILABLE"); error.initCause(e); throw error;
-        } finally {
-            admission.release();recordRequest(operation,outcome,reason,started);
+        try(var observation=diagnostics.begin(operation)) {
+            if(!admission.tryAcquire()) {
+                observation.failedStage=OnlineAnalyticsDiagnostics.Stage.ADMISSION;observation.failure("ANALYTICS_BUSY",null);
+                recordRequest(operation,"busy","ANALYTICS_BUSY",started);throw failure("ANALYTICS_BUSY");
+            }
+            String outcome="failed",reason="NONE";
+            try {
+                var tx=new TransactionTemplate(manager); tx.setReadOnly(true);
+                tx.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ); tx.setTimeout(5);
+                // Never accidentally reuse a caller's writable/default-isolation transaction.
+                tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                T value=tx.execute(status -> {
+                    var jdbc=new JdbcTemplate(source); jdbc.setQueryTimeout(5);
+                    jdbc.execute("SET LOCAL statement_timeout = '5s'");
+                    jdbc.execute("SET LOCAL jit=off");
+                    jdbc.execute("SET LOCAL plan_cache_mode=force_custom_plan");
+                    jdbc.execute("SET LOCAL work_mem='32MB'");
+                    return action.apply(jdbc);
+                });
+                authorize.accept(owner); outcome="success"; return value;
+            } catch(BusinessException e) { outcome="rejected";reason=e.getReason()==null?e.getErrorCode().name():e.getReason();observation.failure(reason,e);throw e; }
+            catch(RuntimeException e) {
+                reason=OnlineAnalyticsDiagnostics.reason(e,observation);
+                outcome=switch(reason){case "ANALYTICS_TIMEOUT"->"timeout";case "ANALYTICS_BUSY"->"busy";default->"unavailable";};
+                observation.failure(reason,e);
+                var error=failure(reason); error.initCause(e); throw error;
+            } finally {
+                admission.release();recordRequest(operation,outcome,reason,started);
+            }
         }
     }
     private void recordRequest(String operation,String outcome,String reason,long started) {

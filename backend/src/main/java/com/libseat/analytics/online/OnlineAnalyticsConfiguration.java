@@ -29,17 +29,27 @@ public class OnlineAnalyticsConfiguration {
         if(value.isBlank()) throw new IllegalArgumentException("Missing "+key);
         return value;
     }
+    @Bean(name="onlineAnalyticsObservedDataSource",defaultCandidate=false,destroyMethod="")
+    @ConditionalOnProperty(name="analytics.enabled",havingValue="true")
+    OnlineAnalyticsDataSource observedDataSource(@Qualifier("onlineAnalyticsDataSource") HikariDataSource source) {
+        return new OnlineAnalyticsDataSource(source);
+    }
+    @Bean
+    @ConditionalOnProperty(name="analytics.enabled",havingValue="true")
+    OnlineAnalyticsDiagnostics onlineAnalyticsDiagnostics(MeterRegistry meters,org.springframework.context.ApplicationEventPublisher events) {
+        return new OnlineAnalyticsDiagnostics(meters,events::publishEvent);
+    }
     @Bean(name="onlineAnalyticsTransactionManager",defaultCandidate=false)
     @ConditionalOnProperty(name="analytics.enabled",havingValue="true")
-    public DataSourceTransactionManager onlineAnalyticsTransactionManager(@Qualifier("onlineAnalyticsDataSource") HikariDataSource source) {
+    public DataSourceTransactionManager onlineAnalyticsTransactionManager(@Qualifier("onlineAnalyticsObservedDataSource") OnlineAnalyticsDataSource source) {
         var tx=new DataSourceTransactionManager(source); tx.setEnforceReadOnly(true); return tx;
     }
     @Bean
     @ConditionalOnProperty(name="analytics.enabled",havingValue="true")
-    public OnlineAnalyticsService onlineAnalyticsService(@Qualifier("onlineAnalyticsDataSource") HikariDataSource source,
+    public OnlineAnalyticsService onlineAnalyticsService(@Qualifier("onlineAnalyticsObservedDataSource") OnlineAnalyticsDataSource source,
         @Qualifier("onlineAnalyticsTransactionManager") DataSourceTransactionManager manager, Clock clock,
-        AiAnalyticsAccess access, MeterRegistry meters, Environment env) {
+        AiAnalyticsAccess access, MeterRegistry meters, Environment env, OnlineAnalyticsDiagnostics diagnostics) {
         return new OnlineAnalyticsService(source,manager,clock,access::requireAdmin,meters,
-            env.getProperty("analytics.small-sample-threshold",Integer.class,20));
+            env.getProperty("analytics.small-sample-threshold",Integer.class,20),diagnostics);
     }
 }

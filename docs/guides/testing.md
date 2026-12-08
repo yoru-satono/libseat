@@ -905,3 +905,70 @@ python3 backend/target/capacity-v1-formal-20261208-231450/verify.py \
 本轮只执行一次完整正式协议，没有选择性重跑或将中断结果拼入本轮；未重跑前端、渲染或全量功能测试，之前63项回归不计作本轮新运行。默认offline、日常环境、全部离线代码/数据卷保持原状，未调用付费模型或推送远端。第七阶段仍未完成。
 
 修改文档的本地链接、标题锚点及`git diff --check`均通过。本地提交说明为 `docs: record formal capacity measurements and safety failure`，提交只保存测量结论和证据索引，不代表安全或业务验收通过。
+
+## 2026年12月9日 在线分析诊断与分类修正
+
+在c577d95基础上增加在线分析数据源观测装饰层、分段计时和受控异常链，修正根据瞬时活跃连接数判断BUSY的竞态。事务管理器与JdbcTemplate使用相同装饰实例，原Hikari池、业务数据源和HTTP响应保持兼容。SQL、公式、固定操作顺序、2连接/5在途、1秒获取及5秒事务/语句预算均未调整；没有应用结果缓存、依赖升级或数据库迁移。
+
+确定性检查覆盖两条真实连接被占满、借连接超时后在异常处理前释放其中一条，仍判BUSY；连接/认证故障、未知异常及非Hikari瞬态异常保持UNAVAILABLE。真实PostgreSQL认证失败保留28P01，真实服务端语句超时保留57014及TIMEOUT。另验证回滚包装不隐藏原异常、取消后连接/许可释放、失败借连接没有虚假hold样本、代理SQLException身份及归还次数、嵌套/虚拟线程上下文、诊断观察者异常隔离，以及事件/新增日志不含原始消息、SQL、凭据或栈文件路径。
+
+验证中纠正两处测试口径：线程中断可能关闭JDBC套接字，不预设等同于服务端语句超时，分别测试两条路径；既有AI HTTP测试误把随机会话UUID中的“999”当作模型编造数字，改为检查SSE叙述文本并固定事实编号，仍禁止实际叙述和历史出现该伪造数字。没有改变AI应用行为或放宽数值断言。
+
+最终后端全量命令：
+
+```sh
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod
+```
+
+2026-12-09 01:08:59–01:13:31（Asia/Shanghai）完成617项，606通过、11项显式开启的验收默认跳过，零失败/错误。此前修订过程中的失败轮次不计入通过结果。最终全量包括13项诊断单测和42项内核真实库检查；先行针对性55项也通过，不叠加重复数量。全量结果与逐套件数量保存到本次短测目录的full-regression-summary.json；普通回归和短测均未调用付费模型。
+
+诊断短测使用同样十万条预约与固定截止时间，仅将预热/采样设置为1/30秒，保持CAPACITY四档及操作顺序。实际命令：
+
+```sh
+LIBSEAT_ONLINE_ACCEPTANCE=true LIBSEAT_ONLINE_ACCEPTANCE_PROFILE=CAPACITY \
+LIBSEAT_ONLINE_WARMUP_SECONDS=1 LIBSEAT_ONLINE_SAMPLE_SECONDS=30 \
+LIBSEAT_ONLINE_ACCEPTANCE_OUTPUT=target/diagnostics-v1-capacity-20261209-011331 \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineAcceptanceBenchmarkTest
+```
+
+2026-12-09 01:13:51–01:18:43（Asia/Shanghai）完成9组，Maven退出0，`measurementStatus=DIAGNOSTIC`，计数和安全检查无失败。成功退出只表示这次诊断流程完成；业务验收仍PENDING_CALIBRATION，性能通过和退役资格均false。
+
+| 档位 | 仅分析：计划/已发/错误/驱动丢弃 | 混合：计划/已发/错误/驱动丢弃 |
+| --- | --- | --- |
+| 1 | 30 / 30 / 0 / 0 | 30 / 30 / 0 / 0 |
+| 2 | 60 / 60 / 0 / 0 | 60 / 60 / 0 / 0 |
+| 4 | 120 / 120 / 0 / 0 | 120 / 120 / 0 / 0 |
+| 8 | 240 / 166 / 7 / 74 | 240 / 149 / 7 / 91 |
+
+写入基线3680次，四个混合档分别3960、4020、3978、3970次，业务和准备错误均为零，各项P95未超过20%保护线。短预热差值受JIT/缓存影响，不据负向差值宣称写入加速；9组资源归零与恢复均通过。
+
+14个诊断事件均在acquire阶段，异常链为CannotCreateTransactionException包装Hikari的SQLTransientConnectionException，无底层cause/nextException或SQLSTATE/非零数据库错误码。仅分析7次失败的借连接计时合计7003.35ms，混合7次为7001.75ms；均没有虚构hold样本，记录为ANALYTICS_BUSY。每条事件的关联编号都可在新增诊断日志中找到。所有驱动丢弃仍计未服务，没有转成功或自动补发。
+
+下表的获取时间包含成功/失败尝试；持有时间只按实际借出的连接计算；SQL比值是累计执行时间/累计连接持有时间，不是CPU占比。三类阶段不可直接相加。
+
+| 组别 | 获取尝试平均ms | 连接持有平均ms | SQL执行累计/持有累计 |
+| --- | --- | --- | --- |
+| analysis@1 | 0.12 | 293.59 | 96.75% |
+| mixed@1 | 0.16 | 322.79 | 96.46% |
+| analysis@2 | 0.19 | 300.89 | 96.62% |
+| mixed@2 | 0.14 | 333.86 | 96.46% |
+| analysis@4 | 83.18 | 300.46 | 96.72% |
+| mixed@4 | 127.51 | 338.95 | 96.73% |
+| analysis@8 | 309.20 | 358.01 | 97.03% |
+| mixed@8 | 423.53 | 412.33 | 96.93% |
+
+阶段计数确认每次成功借出均对应一次归还计时，SQL执行样本存在且异常身份保持；原有结果文件和内核源码哈希检查通过。借连接等待随档位上升而增加，SQL执行约占持有时间的97%，提供了后续查询成本/排队分析的证据，但短测不构成吞吐或优化收益证明。8档七日延迟超标仍保留在latencyObservations；没有放宽原目标。
+
+本轮未复现ANALYTICS_UNAVAILABLE。确定性测试证明并修正了分类竞态，但不能证明历史那次不可用一定由此引起，旧正式记录的安全失败与根因待查状态保留。没有执行新的54分钟正式测量，不把不同预热、时长和机器状态的结果换算为失败率改善。
+
+产物在忽略的 `backend/target/diagnostics-v1-capacity-20261209-011331/`，包括result.json、run.log、preflight.json、阶段计时/受控诊断、diagnostic-verification.json、verify-diagnostics.py、全量日志/逐套件计数及本次JUnit证据。复核命令：
+
+```sh
+python3 backend/target/diagnostics-v1-capacity-20261209-011331/verify-diagnostics.py \
+  backend/target/diagnostics-v1-capacity-20261209-011331
+```
+
+本轮没有前端变化，未重跑前端或页面渲染。默认offline、日常服务和全部离线链路保留；未修改池、名额、超时、应用结果缓存或远端仓库。
+
+本轮文档链接/锚点与`git diff --check`通过。本地提交说明为 `fix: diagnose analytics stages and classify connection failures`；提交不代表历史不可用原因已确认或业务性能验收通过。

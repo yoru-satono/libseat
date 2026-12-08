@@ -20,6 +20,9 @@ class OnlineAnalyticsConfigurationTest {
     @Test void onlineHasIndependentNonDefaultBeans(){runner.withPropertyValues("analytics.enabled=true","analytics.mode=online").run(c->{
         assertThat(c).hasSingleBean(OnlineAnalyticsService.class).hasBean("onlineAnalyticsTransactionManager").doesNotHaveBean("analyticsDataSource");
         var pool=c.getBean("onlineAnalyticsDataSource",com.zaxxer.hikari.HikariDataSource.class);
+        var observed=c.getBean("onlineAnalyticsObservedDataSource",OnlineAnalyticsDataSource.class);
+        assertThat(observed.getTargetDataSource()).isSameAs(pool);
+        assertThat(c.getBean("onlineAnalyticsTransactionManager",org.springframework.jdbc.datasource.DataSourceTransactionManager.class).getDataSource()).isSameAs(observed);
         assertThat(pool.getMaximumPoolSize()).isEqualTo(2);assertThat(pool.getConnectionTimeout()).isEqualTo(1000);
         assertThat(((org.springframework.beans.factory.support.AbstractBeanDefinition)c.getBeanFactory().getBeanDefinition("onlineAnalyticsDataSource")).isDefaultCandidate()).isFalse();
     });}

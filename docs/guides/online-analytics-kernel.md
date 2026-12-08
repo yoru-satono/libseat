@@ -127,3 +127,32 @@ LIBSEAT_ONLINE_BENCHMARK=true LIBSEAT_ONLINE_BENCHMARK_MODES=analysis,mixed mvn 
 ## 验收规则校准状态
 
 2026-12-08 将5+5客户端历史密集压力负载与业务正常峰值区分。运行内核与资源限额未调整，BUSY仍计失败，不按旧拒绝率设置放行线。正常峰值及可用性目标待校准，先按固定1、2、4、8分析工作流/秒测量；容量结果不产生业务性能通过或离线退役资格。当前版本化协议、驱动丢弃计数和保留历史判定的方法见[整体验收指南](online-analytics-acceptance.md)。
+
+## 2026-12-09 分段计时与异常诊断
+
+在线分析使用内部`onlineAnalyticsObservedDataSource`装饰层；只读事务管理器和JdbcTemplate使用同一个实例，保持事务连接复用。原`onlineAnalyticsDataSource`仍是2连接Hikari池，名称、池指标、关闭流程及业务数据源均不变；两个分析数据源bean均非默认候选。默认offline和分析关闭时不创建这套在线bean。
+
+新增`libseat.analytics.stage.duration`，标签仅为固定`operation`、`stage`及`outcome=success/failure`：
+
+| stage | 计时边界 | 样本单位 |
+| --- | --- | --- |
+| acquire | 借连接调用开始至返回或抛出异常 | 每次借连接尝试；失败也计时 |
+| hold | 成功借出至第一次归还连接调用结束 | 每条成功借出的连接；未借到连接没有hold样本 |
+| sql | JDBC `execute*`开始至返回或抛出异常 | 每次语句执行，包括事务设置、维度读取及聚合SQL |
+
+hold包含SQL执行、结果处理和事务收尾，不能将三类时间相加当成请求耗时。sql不含`ResultSet.next`后续读取及Java组装，按语句统计的平均值也不是整个HTTP工作流耗时。stage的outcome表示该阶段调用是否抛错；例如SQL失败但连接正常归还，会产生sql.failure与hold.success，后者不代表请求成功。已有请求总耗时、结果计数与在途指标继续保留。
+
+每次只读调用建立可嵌套的线程上下文，退出时恢复父上下文或清除；连接和语句代理将数据记到借用时的上下文。事务管理器与查询共享资源键，代理保留SQLException身份、标准unwrap行为及连接归还语义。不跨线程继承请求上下文，不包装业务连接。
+
+新增受控诊断事件及对应WARN日志包含随机关联编号、实际发生时间、固定内核入口、失败阶段、原因、请求耗时及阶段累计值。异常链最多32个去重节点，覆盖cause、SQLException.nextException和Spring回滚包装中的applicationException；每节点只保留异常类型、合法五位SQLSTATE、数据库错误码及最多8个类名/方法/行号帧。新增诊断不保存原始异常消息、SQL、参数、文件路径、凭据或用户身份，不增加公开端点或响应字段。诊断观察者失败不覆盖原业务结果。
+
+分类不再依赖捕获异常时的活跃连接快照：
+
+- 原准入拒绝仍为ANALYTICS_BUSY。
+- 明确事务超时或异常链中的SQLSTATE 57014为ANALYTICS_TIMEOUT，包括被回滚异常包裹的原始超时。
+- 只有借连接阶段捕获、仍属于本次抛出异常链的Hikari 7池等待异常（确切类型SQLTransientConnectionException，且无cause、nextException、SQLSTATE或非零数据库错误码）才判ANALYTICS_BUSY。
+- 底层连接/认证故障、其他运行异常或缺乏上述证据均保持ANALYTICS_UNAVAILABLE，不因连接池正满而降级；权限、质量及参数等业务异常保持原语义。
+
+此规则对Hikari 7.0.2的异常结构有明确依赖，升级连接池时需复验。它采用保守判定：即使超时异常携带的是较早的连接故障证据，也不擅自忽略该证据而判BUSY。旧正式运行的不可用事件缺少原始异常链，不能用新规则追溯改判，亦不能将分类变化声称为失败率下降。
+
+压测证据兼容增加`diagnosticVersion=diagnostics-v1`、`stageTimers`及`diagnosticFailures`，原字段与验收规则保持不变。每组阶段计时为采样前后计数/累计毫秒之差，失败事件取本组新增事件；二者不含本组恢复探测，顶层汇总另含首次调用、预热与恢复。失败事件关联编号可对应日志，但不含日期条件或客户端工作流身份；入口粒度是内核operation。分组stageTimers含count、totalMs及averageMs，顶层保留count/totalMs，不伪称阶段P95。观察与验证结果见[诊断验证记录](testing.md#2026年12月9日-在线分析诊断与分类修正)。

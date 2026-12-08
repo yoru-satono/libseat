@@ -58,10 +58,15 @@ class AiAnalyticsHttpIntegrationTest {
     }
     @Test void numericNarrativeAndHistoryAreRenderedFromFactsRatherThanModelText()throws Exception{
         var period=Map.of("dateFrom","2026-11-03","dateTo","2026-11-03","coverage","COMPLETE","publishedDays",1,"summary",Map.of("rootReservationCount",7));
-        var result=new AiQueryResult(UUID.randomUUID(),"queryMetrics",Map.of(),OffsetDateTime.now(),Map.of("current",period,"metric","ROOT_RESERVATIONS"));
+        var result=new AiQueryResult(UUID.fromString("00000000-0000-0000-0000-000000000007"),"queryMetrics",Map.of(),OffsetDateTime.now(),Map.of("current",period,"metric","ROOT_RESERVATIONS"));
         when(gateway.stream(any(AiGateway.Request.class))).thenReturn(Flux.just(new AiGateway.Chunk("",0,0,result),new AiGateway.Chunk("模型误称有999条预约和缺少发布",10,3)));
         String id=create();var response=send("POST","/admin/ai/conversations/"+id+"/messages","{\"message\":\"查根预约数\"}",token);
-        assertThat(response.body()).contains("根预约数：7","event:done").doesNotContain("999","模型误称");
+        assertThat(response.body()).contains("event:done");
+        // Check narrative text: random request/conversation identifiers may legitimately contain "999".
+        String narrative=response.body().lines().filter(line->line.startsWith("data:"))
+            .map(line->json.readTree(line.substring(5))).filter(node->node.has("text"))
+            .map(node->node.path("text").asString()).collect(java.util.stream.Collectors.joining());
+        assertThat(narrative).contains("根预约数：7").doesNotContain("999","模型误称");
         var history=body(send("GET","/admin/ai/conversations/"+id,null,token)).path("data").path("messages").get(1).path("content").asString();
         assertThat(history).contains("根预约数：7").doesNotContain("999");
     }
