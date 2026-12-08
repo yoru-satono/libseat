@@ -41,6 +41,22 @@ class OnlineExplorationIntegrationTest {
         assertThat(compare.ranking()).isEmpty();assertThat(compare.excludedLibraries()).isEqualTo(1);
         assertThat(service().query(f.owner,q(Granularity.MONTH),Metric.CHECKIN_RATE,Group.LIBRARY,null).ranking()).hasSize(1);
     }
+    @Test void dailyBucketsMatchDailyDistinctUsersWhileLongerPeriodsDeduplicateIndependently(){
+        cloneRoot(1,"COMPLETED");cloneRoot(4,"COMPLETED");cloneRoot(12,"COMPLETED");
+        var daily=service().dashboard(f.owner,q(Granularity.DAY),true);
+        for(int i=0;i<daily.period().daily().size();i++)assertThat(daily.period().buckets().get(i).metrics()).isEqualTo(daily.period().daily().get(i).metrics());
+        assertThat(daily.period().summary().checkedInUserCount()).isEqualTo(1);
+        assertThat(daily.period().daily().stream().mapToLong(d->d.metrics().checkedInUserCount()).sum()).isEqualTo(4);
+        for(var grain:List.of(Granularity.WEEK,Granularity.MONTH)){
+            var other=service().dashboard(f.owner,q(grain),false);
+            assertThat(other.period().summary()).isEqualTo(daily.period().summary());
+            assertThat(other.period().daily()).isEqualTo(daily.period().daily());
+        }
+        assertThat(daily.hours().stream().mapToLong(Hour::usageSeconds).sum()).isEqualTo(daily.period().summary().usageSeconds());
+        var comparison=service().compare(f.owner,q(Granularity.DAY),null,null,Metric.CHECKED_IN_USERS,Group.LIBRARY,null);
+        assertThat(comparison.current().summary().checkedInUserCount()).isEqualTo(1);
+        assertThat(comparison.ranking().getFirst().value()).isEqualByComparingTo("1");
+    }
     @Test void rootListsHaveMatchingTotalsStablePagesAndNoIdentities(){
         cloneRoot(1,"CANCELLED");cloneRoot(2,"NO_SHOW");cloneRoot(3,"ACTIVE");
         f.writer.update("insert into reservations(reservation_id,parent_id,user_id,seat_id,date,start_time,end_time,status) select ?,reservation_id,user_id,seat_id,date,end_time,end_time+interval '30 min','CANCELLED' from reservations where reservation_id=?",UUID.randomUUID(),root);

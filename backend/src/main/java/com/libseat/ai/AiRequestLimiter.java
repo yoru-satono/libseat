@@ -14,9 +14,12 @@ public final class AiRequestLimiter {
     private final Map<UUID, Permit> active = new HashMap<>();
     public AiRequestLimiter(AiProperties properties) { this.properties = properties; }
     public synchronized Permit acquire(UUID owner) {
-        if (active.containsKey(owner) || active.size() >= properties.getMaxConcurrent())
-            throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.message("aiRequestLimiter.message"));
+        if (active.containsKey(owner)) throw rejected("AI_OWNER_BUSY");
+        if (active.size() >= properties.getMaxConcurrent()) throw rejected("AI_CONCURRENCY_LIMIT");
         var permit = new Permit(owner); active.put(owner, permit); return permit;
+    }
+    private BusinessException rejected(String reason) {
+        return new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.message("aiRequestLimiter.message"),reason,Map.of());
     }
     public final class Permit implements AutoCloseable {
         private final UUID owner;

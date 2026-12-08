@@ -252,7 +252,7 @@ public final class OnlineAnalyticsService {
             if(end.isAfter(q.dateTo()))end=q.dateTo();
             Counts counts=Counts.zero();for(var d=start;!d.isAfter(end);d=d.plusDays(1))counts=counts.plus(days.getOrDefault(d,Counts.zero()));
             var bucketDay=boundary;
-            long distinct=q.granularity()==Granularity.DAY?users(s,q,library,start):s.users().getOrDefault(new UserKey(q.dateFrom(),q.dateTo(),library,null,bucketDay),0L);
+            long distinct=s.users().getOrDefault(new UserKey(q.dateFrom(),q.dateTo(),library,null,bucketDay),0L);
             buckets.add(new Bucket(start,end,status(end,s.asOf()),data(counts),counts.metrics(distinct))); start=end.plusDays(1);
         }
         return new Period(q.dateFrom(),q.dateTo(),status(q.dateTo(),s.asOf()),data(total),quality,total.metrics(users(s,q,library,null)),daily,q.granularity(),buckets);

@@ -58,3 +58,13 @@ pnpm exec playwright test e2e/online-render-acceptance.spec.ts --workers=1 --ret
 达标后先迁出仍有价值的定义/样例/质量测试，再移除数仓查询、dbt/Airflow、采集编排及专用配置和测试；保留三版报告快照类型、历史PDF、个人AI与Ollama/pgvector。运行路径统一online但分析默认关闭；显式旧offline配置应拒绝启动并指向升级说明。退役前记录当前与原业务基线Git版本，历史资料用版本定位。
 
 旧演示任务的停止及卷保留操作在具体部署环境单独执行：先记录现有服务、任务与卷清单，停止调度并确认无新任务，再停止离线服务；业务库、知识库、报告历史和所有旧卷保留。不得执行 `down -v`、卷删除或数据清空来“完成迁移”。未明确目标环境前不执行这些命令；代码退役不会自动清理运行环境。回退使用记录的Git版本和原环境配置，保留已有追加迁移及数据，不反向删除表。
+
+
+## 第二轮对照与拒绝分类
+
+第二轮继续使用同样种子、固定截止时间、十类操作轮换、5+5客户端、请求间隔、模型替身及60/300秒时长，输出目录改为 `target/phase7b-acceptance`，保留第一轮证据。诊断目录中的旧SQL对照只替换构建产物中的SQL资源，使用相同Java/HTTP工具，结束后通过正常Maven生命周期恢复当前源资源；它不修改仓库源文件，不是另一轮正式验收。短测波动及执行计划只用于选择候选，不能把不同日期机器状态下的单次时延换算成优化百分比。
+
+准入拒绝仍计入失败率；HTTP错误优先记录reason，其次code。趋势SSE按事件解析error的reason/code，只有取得queryTrends结果且收到done、没有error才算完成；不完整流单列SSE_INCOMPLETE。AI_OWNER_BUSY与AI_CONCURRENCY_LIMIT区分原泛化C0002的拒绝原因，不改变名额或错误提示。第一轮C0002没有细分原因，不能据新增分类追溯推断其历史成因。
+
+
+第二轮候选正式负载未达到“两组失败率均下降”的改善标准，窄根集合和DAY桶性能改写已撤回，运行路径恢复 `ea450a9`。候选源码保留于本地 `5961862`；需要复现时，在隔离工作副本中以本轮最终提交为基础，仅从该提交取回 `backend/src/main/resources/analytics/online.sql` 和 `backend/src/main/java/com/libseat/analytics/online/OnlineAnalyticsService.java`，即可同时使用最终的拒绝分类和候选内核。不要在日常部署直接恢复试验代码。输出目录为 `target/phase7b-acceptance`，实际数字及退出状态见测试记录；第七阶段仍未完成，离线链路继续保留。

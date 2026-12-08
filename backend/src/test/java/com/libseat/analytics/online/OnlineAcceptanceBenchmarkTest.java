@@ -61,10 +61,29 @@ class OnlineAcceptanceBenchmarkTest {
         static double percentile(List<Double> v,double p){return v.isEmpty()?0:v.get(Math.max(0,(int)Math.ceil(v.size()*p)-1));}
     }
     static class Rejected extends RuntimeException {Rejected(String code){super(code);}}
+    static String failureReason(JsonNode result,String fallback) {
+        for(String field:List.of("reason","code"))if(result.path(field).isString() && !result.path(field).asString().isBlank())return result.path(field).asString();
+        return fallback;
+    }
+    static void verifyTrendStream(String stream) {
+        var parser=new ObjectMapper();boolean done=false,trend=false;
+        if(stream.stripLeading().startsWith("{"))throw new Rejected(failureReason(parser.readTree(stream),"SSE_FAILED"));
+        for(String block:stream.split("\\r?\\n\\r?\\n")) {
+            String event="";var data=new StringBuilder();
+            for(String line:block.split("\\r?\\n")){
+                if(line.startsWith("event:"))event=line.substring(6).strip();
+                else if(line.startsWith("data:"))data.append(line.substring(5)).append('\n');
+            }
+            if(event.equals("error"))throw new Rejected(failureReason(parser.readTree(data.toString()),"SSE_FAILED"));
+            if(event.equals("done"))done=true;
+            if(event.equals("tool_result") && parser.readTree(data.toString()).path("type").asString().equals("queryTrends"))trend=true;
+        }
+        if(!done || !trend)throw new Rejected("SSE_INCOMPLETE");
+    }
     JsonNode request(String method,String path,Object body,String token)throws Exception {
         var b=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1"+path)).timeout(Duration.ofSeconds(15)).header("Authorization","Bearer "+token).header("Accept-Language","en-US").header("Content-Type","application/json");
         var r=http.send(b.method(method,body==null?HttpRequest.BodyPublishers.noBody():HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),HttpResponse.BodyHandlers.ofString());
-        var result=json.readTree(r.body());if(r.statusCode()!=200 || !result.path("code").asString().equals("00000"))throw new Rejected(result.path("reason").asString(result.path("code").asString("HTTP_"+r.statusCode())));
+        var result=json.readTree(r.body());if(r.statusCode()!=200 || !result.path("code").asString().equals("00000"))throw new Rejected(failureReason(result,"HTTP_"+r.statusCode()));
         return result.path("data");
     }
     String token(UUID id){return jwt.generateAccessToken(users.findById(id).orElseThrow());}
@@ -102,7 +121,7 @@ class OnlineAcceptanceBenchmarkTest {
             case "trends"->{
                 var chat=request("POST","/admin/ai/conversations",null,token);String path="/admin/ai/conversations/"+chat.path("id").asString();
                 var b=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1"+path+"/messages")).timeout(Duration.ofSeconds(65)).header("Authorization","Bearer "+token).header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString("{\"message\":\"trends\"}"));
-                String stream=http.send(b.build(),HttpResponse.BodyHandlers.ofString()).body();if(!stream.contains("event:done") || !stream.contains("queryTrends"))throw new Rejected(stream.contains("ANALYTICS_BUSY")?"ANALYTICS_BUSY":"SSE_FAILED");request("DELETE",path,null,token);
+                String stream=http.send(b.build(),HttpResponse.BodyHandlers.ofString()).body();verifyTrendStream(stream);request("DELETE",path,null,token);
             }
             default->request("GET","/admin/analytics/dashboard?dateFrom=2025-12-07&dateTo=2026-12-06&granularity="+op.substring(6),null,token);
         }

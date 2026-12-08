@@ -218,6 +218,8 @@ AuditQuery 纯日期 dateFrom 转上海当日 00:00，dateTo 转该日最后时�
 | `done` | `{inputTokens: integer, outputTokens: integer, usageKnown: boolean}` | 完整成功并保存历史；用量未知时计数为 0 且 usageKnown=false |
 | `error` | `{code: "C0002", message: string, reason?: string}` | 超时、生成失败或空回答；reason 分别为 AI_RESPONSE_TIMEOUT、AI_GENERATION_FAILED、AI_EMPTY_RESPONSE；不会再发送 done |
 
+AI聊天、运营聊天和周报共享的并发准入被拒绝时，仍返回C0002和原本地化提示，新增稳定reason：`AI_OWNER_BUSY`（该用户已有生成任务）或`AI_CONCURRENCY_LIMIT`（全局生成名额已满）。两者同时成立时按同用户占用分类；不包含其他用户或任务标识。该拒绝发生在流开始前时为普通JSON错误，预算、超时和手动重试规则不变，不会自动重试。
+
 `KnowledgeEvidence` 为 `{status: "available"|"empty"|"unavailable", indexVersion: string|null, sources: [{number, sourceId, sectionId, title, heading, version, excerpt, url, score}]}`。sources 最多5章，由服务端按本轮语言和角色过滤后检索，不由模型提供。url 是站内阅读地址 `/ai/knowledge/{sourceId}/{sectionId}?version=...`；前端根据经过编码的来源标识重新构造站内链接，不执行任意 URL。英文来源 ID 带 `en-` 前缀，与中文保留相同的章节 ID。阅读链接使用来源自己的版本和内容，界面切换不改变旧链接；读取过期、删除或无权访问的来源统一返回 A0410；库故障为 C0002。知识事件不消耗业务工具调用预算，但检索时间计入回答总期限。
 
 `AiQueryResult` 为 `{id: UUID, type: string, query: object, queriedAt: OffsetDateTime, data: object}`，不由模型生成。type 为 listLibraries、searchAvailableSeats、getEffectiveRules、listMyReservations、getMyReservation 或 listMyWaitlists。列表 data 沿用 PageResult，座位仅保留编号、馆、楼层、区域、设施和时段可用性；预约与候补复用用户端 DTO。规则 data 含 requestedLibraryId/name、source（GLOBAL/LIBRARY）、rules（SystemRulesResponse）及业务服务统一定义的 cancelBeforeMinutes、renewBeforeMinutes。query 为实际工具入参，未填项为 null，默认页码见 data.page。

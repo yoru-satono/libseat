@@ -263,7 +263,9 @@ class AiHttpIntegrationTest {
                 if (line.startsWith("data:")) { requestId = json.readTree(line.substring(5)).path("requestId").asString(); break; }
             }
             assertNotNull(requestId);
-            assertEquals("C0002", body(send("POST", "/conversations/" + id + "/messages", "{\"message\":\"parallel\"}", token)).path("code").asString());
+            var rejected = body(send("POST", "/conversations/" + id + "/messages", "{\"message\":\"parallel\"}", token));
+            assertEquals("C0002", rejected.path("code").asString());
+            assertEquals("AI_OWNER_BUSY", rejected.path("reason").asString());
             assertEquals("00000", body(send("POST", "/conversations/" + id + "/cancel", "{\"requestId\":\"" + requestId + "\"}", token)).path("code").asString());
             assertTrue(cancelled.get());
         }

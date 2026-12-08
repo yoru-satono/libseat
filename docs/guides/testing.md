@@ -703,3 +703,82 @@ LIBSEAT_ONLINE_ACCEPTANCE=true LIBSEAT_ONLINE_ACCEPTANCE_OUTPUT=target/phase7-ac
 最终取消慢查询验证后，OnlineAnalyticsIntegrationTest共39项再次通过，含新增1项，不与全量回归重复累加。该测试仅在隔离库用RLS延迟函数使真实SELECT进入PgSleep，再取消调用；等待原5秒statement期限回收连接和在途名额（测试观察窗口7秒含调度），撤销临时策略后再次查询成功。没有新增“取消即刻终止SQL”的承诺或放宽超时。此测试结束后只重跑受影响套件，没有重复正式18分钟负载。
 
 宿主机为Intel Core i9-13900HX、x86_64，硬件摘要保存在hardware.txt。JSON的host.availableMemoryBytes字段来自OS bean的free内存读数，不等同Linux MemAvailable；CPU负载仅为起止快照，不据此推断峰值利用率。所有负载和功能测试的临时服务均已结束，日常服务没有切换。
+
+## 2026年12月8日 在线分析第二轮失败率优化
+
+基线为 `ea450a9`，对照第一轮仅分析136/2602（5.23%）、混合分析24/2091（1.15%）的失败率。本轮保持相同十万条种子、固定2026-12-07截止时间、十类分析操作、5+5客户端、请求间隔、模型替身、池/并发/获取连接/事务和语句限额。不会通过缓存、额外排队、自动重试或调整负载来降低统计失败率。
+
+候选实现与正确性验证（性能部分随后撤回）：
+
+- 拆分窄根集合和用时数据流；人数与业务计数不再依赖时间区间。根筛选标记随关联集合保留，避免重复扫描种子ID；外部关联仍参与全部质量校验。
+- DAY桶复用日去重人数；WEEK、MONTH和整期独立COUNT DISTINCT。用时仍先对每根的有效区间求并集并取整，再按日期/馆求和；非小时请求不构造单段根的小时区间对象。
+- 新增DAY桶/每日指标逐项一致、跨日人数不相加及不同粒度日序列/汇总一致测试；原坏链、范围外关联、微秒取整、重叠、小时合计、去重、趋势与两周周报快照回归通过。
+- AI并发拒绝新增稳定AI_OWNER_BUSY / AI_CONCURRENCY_LIMIT，C0002及原双语提示保持不变，同用户占用优先分类；名额与释放行为不变。单元测试覆盖满容量时两种原因、语言及失败获取不释放已有名额；真实HTTP测试覆盖停止前同用户拒绝原因与停止后恢复。
+- 压测优先记录HTTP reason，再回退code；趋势SSE按事件解析错误原因，收到合法工具结果和done且无error才算完成。错误、不完整流和快速失败仍计入失败率，不能以分类细化算作收益。
+
+分步内核回归通过后，后端全量80个套件590项，579通过、11项默认跳过、零失败/错误，Maven退出0。摘要保存在忽略的backend/target/phase7b-regression/result.json。外部模型/嵌入及显式负载开关的默认跳过不记为通过。前端构建及类型检查、23个文件184项单元测试、固定契约67项通过；本轮未改页面结构或文案，未重复浏览器渲染压测，不将上一轮浏览器结果记作本轮执行。
+
+```sh
+# 仓库根目录
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod
+uv run --frozen --project test pytest test/tests/test_analytics_contract.py -q
+# frontend/
+pnpm run build
+NODE_OPTIONS=--no-experimental-webstorage pnpm exec vitest run --no-file-parallelism
+```
+
+诊断阶段用1秒预热/15秒采样选择候选，不是正式验收。最初窄集合改写未显示稳定收益，继续通过筛选标记减少重复种子扫描；最终候选的短测年度执行计划706.807ms，同机旧SQL诊断786.829ms，短测统计样本少，不能据此宣称失败率已下降。对照通过仅覆盖构建产物SQL资源运行surefire:test，Java/HTTP工具一致；随后正常Maven生命周期恢复源资源并执行全量回归。两次正式结果跨日期、机器状态可能不同，收益以相同协议的观测结果陈述，不将单次执行计划换算为保证的提升百分比。
+
+### 第二轮正式结果：未改善，撤回候选
+
+正式命令（仓库根目录，2026-12-08）：
+
+```sh
+LIBSEAT_ONLINE_ACCEPTANCE=true LIBSEAT_ONLINE_WARMUP_SECONDS=60 LIBSEAT_ONLINE_SAMPLE_SECONDS=300 LIBSEAT_ONLINE_ACCEPTANCE_OUTPUT=target/phase7b-acceptance mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod -Dtest=OnlineAcceptanceBenchmarkTest
+```
+
+三组均完成60秒预热和300秒正式采样；formal=true，performanceGatePassed=false。仅分析131/2480（5.28%）失败，混合分析129/2343（5.51%）失败；未达到对照5.23%/1.15%均下降的标准。仅分析失败次数虽然比136少，但请求数也比2602少，不能据此算改善。仅分析原因125次ANALYTICS_BUSY、6次报告终态BUSY；混合原因123次ANALYTICS_BUSY、5次报告终态BUSY、1次AI_CONCURRENCY_LIMIT。新增分类确认本轮有全局AI名额拒绝，不能据此追溯第一轮未分类C0002的成因。
+
+下表均为毫秒，P95列依次是全部请求/成功请求；失败仍进入全部请求分布和失败率，不伪造成零数据。
+
+| 操作 | 仅分析请求/失败 | P95全部/成功 | 混合请求/失败 | P95全部/成功 |
+| --- | ---: | ---: | ---: | ---: |
+| sevenDayDashboard | 248/9 | 899.60/838.69 | 233/16 | 1002.14/831.89 |
+| sevenDayComparison | 248/2 | 783.19/758.33 | 234/2 | 867.15/858.30 |
+| ranking | 248/4 | 524.71/312.78 | 235/6 | 775.37/259.24 |
+| hours | 248/2 | 294.73/258.54 | 236/5 | 275.12/259.70 |
+| trends | 248/4 | 295.25/221.70 | 236/1 | 293.57/290.09 |
+| process | 248/3 | 605.55/263.68 | 236/4 | 683.73/567.60 |
+| report | 248/6 | 837.31/733.51 | 235/6 | 843.70/803.26 |
+| annualDAY | 248/32 | 1588.09/1643.15 | 234/27 | 1566.97/1575.59 |
+| annualWEEK | 248/34 | 1722.06/1749.76 | 232/28 | 1639.22/1644.44 |
+| annualMONTH | 248/35 | 1718.97/1733.48 | 232/34 | 1707.58/1726.51 |
+
+| 写入 | 无分析P95 | 混合P95 | 增幅 |
+| --- | ---: | ---: | ---: |
+| cancel | 4.10ms | 4.03ms | -1.71% |
+| checkin | 3.27ms | 3.16ms | -3.30% |
+| checkout | 3.70ms | 3.99ms | +7.68% |
+| checkoutRenewalRoot | 4.34ms | 4.47ms | +2.95% |
+| create | 6.72ms | 6.20ms | -7.68% |
+| joinWaitlist | 4.25ms | 4.13ms | -3.03% |
+| releaseAndNotify | 5.27ms | 5.52ms | +4.83% |
+| renew | 6.00ms | 5.61ms | -6.41% |
+| reservationMatch | 5.23ms | 5.57ms | +6.40% |
+| waitlistConfirm | 5.86ms | 6.27ms | +6.94% |
+
+写入基线42260次、混合写入41085次计时操作均零错误，写入P95增幅最大7.68%，没有工作流准备失败。分析/混合峰值活跃连接均2、峰值等待者均3，平均连接获取260.46/281.75ms。成功请求的七日/年度P95仍在1/3秒目标内，但拒绝并未稳定减少，且部分短查询失败数上升，因此本轮不作为性能改善交付。负载测试按设计以1项性能断言失败退出，0运行错误；它不属于前述功能回归590项的通过统计。
+
+环境为同一x86_64宿主、Java25.0.5.1、32个可用处理器、约15.4GiB内存、约3.86GiB最大堆、PostgreSQL17.12；回环HTTP，池2、获取1秒、事务/语句5秒、work_mem=32MiB、jit=off、force_custom_plan，无应用缓存。两轮日期及宿主负载不同，free内存读数也不同，不能据单次时延把差异全部归因于代码；候选没有证明稳态收益，保守恢复原实现。
+
+候选正式执行计划年度DAY Execution Time=779.769ms、七日比较=88.458ms；它们不代表端到端持续并发P95。产物保留在忽略的backend/target/phase7b-acceptance/，包含result.json、执行计划和真实响应快照。候选SQL SHA256为`21344a5045b3556666bfe5b889c3a9ff6f7aa3c4b3cb26607a61a81928cc6bdb`，内核字节码SHA256为`6accb2af0a4746e434c23b2d36186a4442bdbcd269685523722d8fe647cfe063`。
+
+候选两份运行源码已保留于本地试验提交5961862，随后撤回。最终SQL及OnlineAnalyticsService与ea450a9一致；只保留拒绝分类、HTTP/SSE证据采集及回归用例。回退后对OnlineAnalyticsIntegrationTest、OnlinePhaseFourIntegrationTest、OnlineExplorationIntegrationTest、OnlineTrendsIntegrationTest、OnlineAdaptersHttpTest、AiRequestLimiterTest、AcceptanceEvidenceTest复验61项全部通过、零跳过，未叠加重复测试数量。
+
+回退后验证命令：
+
+```sh
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod -Dtest=OnlineAnalyticsIntegrationTest,OnlinePhaseFourIntegrationTest,OnlineExplorationIntegrationTest,OnlineTrendsIntegrationTest,OnlineAdaptersHttpTest,AiRequestLimiterTest,AcceptanceEvidenceTest
+```
+
+本轮最终本地提交说明为 `fix: classify AI admission failures and withdraw ineffective SQL trial`。第七阶段仍未完成，原零失败门槛、离线链路、默认模式与全部预算保留；未执行日常切换、数据迁移、卷删除、付费模型请求或远端推送。后续需要重新选择优化方向，而不是将本次单次执行计划或拒绝分类变化当作失败率改善。
