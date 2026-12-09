@@ -1277,3 +1277,38 @@ mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
 ```
 
 产物在忽略的backend/target/combined-sessions-increment-quick-20261210-0201/，包含基线/候选SQL、逐次时延、资源记录、4份计划、verification.json、日志及Surefire。Maven退出0；独立核对基线等于上一轮组合候选、实际因子1/1、样本/计划数量和事实哈希，并确认生产源码、构建SQL和此前六项结果哈希未变。只本地提交工具与记录，未推送远端。
+
+## 2026年12月10日 1＋2＋3规模与深链确认
+
+按用户要求继续确认1＋2＋3，生产SQL/设置保持原样。新增显式启用的OnlineCandidateRobustnessTest，基线为当前生产SQL、估算因子10；主候选冻结上一轮1＋2＋3 SQL、因子1。另用完全相同的候选SQL、因子10作为深链计时控制，区分SQL投影/过滤与估算因子的作用。候选与基线只允许预定的质量过滤、sessions投影两处文本差异。
+
+测量前固定四个场景：2.5万/20万段的单层续约，10万段的续约深度4/12（不含根，完整链分别5/13节点）。均80%根、20%子段，1000用户/座位、10馆，覆盖原365天。根使用1小时，每个完整续约链合计30分钟，子段长度随深度为1800/450/150秒；未满整链的尾组按实际子段计算。保持总段数和子段占比时，具有续约的根数会随深度变化，不能把各场景收益直接当作深度函数。
+
+2026-12-10 02:14:33–02:19:57（Asia/Shanghai）完成，324.0秒，约5分24秒。每场两轮反向顺序、单/双并发、每类预热1次、每客户端采样3次，只对七日比较和年度DAY计时；深链场景额外计时同SQL因子10。共360次计时查询全部成功，保留10份年度计划。保持2连接、32MiB work_mem、jit=off、force_custom_plan及原5秒语句上限；异常会保留失败阶段并令测试失败，没有扩大超时或重试。
+
+| 场景 | 根预约数 | 主候选相对生产基线的同量耗时下降 | 因子1相对同SQL因子10的下降 |
+| --- | --- | --- | --- |
+| 2.5万段，深度1 | 20000 | 9.8%–14.8% | 未单独计时 |
+| 20万段，深度1 | 160000 | 16.2%–19.3% | 未单独计时 |
+| 10万段，深度4 | 80000 | 25.9%–26.8% | 21.1%–22.2% |
+| 10万段，深度12 | 80000 | 35.2%–36.8% | 31.7%–32.8% |
+
+每个范围包含两轮单/双并发四组，全部组合同量耗时下降；本次计时的年度DAY和七日比较P50也都下降。样本仅3或6个，继续按诊断记录，不证明P95或HTTP失败率。计划确认深度4的walk实际60000行、工作表扫描5轮；深度12为146650行、13轮，确实执行了递归。年度单份计划时间：深度4生产1074.51ms、候选因子10为984.40ms、因子1为814.32ms；深度12分别1453.16/1390.81/947.51ms。计划时间不等同普通执行时延，也不与节点包含时间相加。
+
+正确性验证使用五类原始SQL、未筛选及馆楼层区域筛选两种范围，每场测量前后各10组完整事实比较；年度DAY及七日dashboard带小时结果，WEEK/MONTH仍核对各自完整聚合。主候选及同SQL因子10均逐项匹配生产基线，前后哈希相同。人工预期年度使用秒数依次64800000、518400000、237600000、232798800，根数如表、去重人数均800；年度DAY小时之和与总秒数相等，健康样本质量问题为空。2项数据规则测试核对独立预期与非法深度/截断区间，连同原6项证据规则共8项通过。
+
+另外，54次原人工/缺失签到样例比较通过。真实PostgreSQL上的1000段、深度12样本分别测试健康链、末段移出父链日期后只查末段所在日期、根指回末段成环。三种SQL/因子组合的完整事实均一致，窗口外祖先仍被发现，CHAIN_IDENTITY_MISMATCH及RENEWAL_CYCLE计数保持非零；没有为提速跳过这些异常或关闭外键。
+
+本轮有限场景未发现因子1只适合浅链，1＋2＋3可继续作为最终候选。但数据仍为固定1000用户/座位的合成分布，不能推广至任意规模、偏斜或链深；本轮没有运行完整后端回归及4/8档HTTP，不能宣告容量验收通过。生产SQL及参数尚未修改；状态DIAGNOSTIC、businessAcceptanceStatus=PENDING_CALIBRATION、performanceGatePassed=false、retirementEligible=false。
+
+实际命令：
+
+```sh
+LIBSEAT_ONLINE_CANDIDATE_ROBUSTNESS=true \
+LIBSEAT_ONLINE_CANDIDATE_ROBUSTNESS_SQL="$PWD/backend/target/candidate-robustness-input/candidate.sql" \
+LIBSEAT_ONLINE_CANDIDATE_ROBUSTNESS_OUTPUT=target/candidate-robustness-20261210-0214 \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineCandidateRobustnessTest
+```
+
+候选文件与上一轮1＋2＋3哈希一致。忽略的backend/target/candidate-robustness-20261210-0214/保留result.json、逐次时延、基线/候选SQL、10份计划、verification.json、日志及Surefire；独立复核脚本在candidate-robustness-input/verify.py。退出0，failures为空；复核确认360个样本、预期总量、递归行数及实际因子、历史/生产源码和构建SQL哈希均未改变。仅本地提交测试和本记录，未推送远端。
