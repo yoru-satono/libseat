@@ -972,3 +972,67 @@ python3 backend/target/diagnostics-v1-capacity-20261209-011331/verify-diagnostic
 本轮没有前端变化，未重跑前端或页面渲染。默认offline、日常服务和全部离线链路保留；未修改池、名额、超时、应用结果缓存或远端仓库。
 
 本轮文档链接/锚点与`git diff --check`通过。本地提交说明为 `fix: diagnose analytics stages and classify connection failures`；提交不代表历史不可用原因已确认或业务性能验收通过。
+
+## 2026年12月9日 硬件与SQL专项诊断
+
+基线a27d976，2026-12-09 23:19:14–23:37:35（Asia/Shanghai）完成专项测量。新增测试专用共享负载支撑、资源采集及解析工具，没有修改生产代码、SQL、索引、连接预算或超时。原HTTP入口兼容短测通过；18项Java规则/证据/配置/缺失计数检查及5项Python解析检查通过。先执行缩短的专项冒烟，再串行执行本记录的完整专项协议；未重跑全部617项后端或前端回归。
+
+实际命令：
+
+```sh
+LIBSEAT_ONLINE_RESOURCE_DIAGNOSTIC=true \
+LIBSEAT_ONLINE_RESOURCE_OUTPUT=target/resource-diagnostic-20261209-231853 \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineResourceDiagnosticTest
+python3 backend/scripts/analyze_online_resources.py \
+  backend/target/resource-diagnostic-20261209-231853/resources.jsonl
+```
+
+写入基线、4/8档仅分析和混合5组各60秒预热/120秒采样；SQL每种预热5次，单并发每种30次，两并发每客户端每种30次。450次普通SQL测量均无错误，年度根数80000、去重签到人数800、使用秒数259200000断言通过；另存15份计划。预热、普通SQL、执行计划统计分开，不清缓存。Maven退出0，资源线程归还正常，measurementStatus=DIAGNOSTIC，业务验收待校准、性能通过及退役资格均false。
+
+**结论：当前主要成本是SQL计算，2条分析连接的预算将它放大为排队；没有整机CPU耗尽或容器CPU配额卡住的证据。** SQL单并发PostgreSQL容器均值99.48%（约1个逻辑CPU）、双并发198.81%（约2个）；对应宿主全核归一化CPU约14.07%/17.98%，JVM约1.66%/1.96%单核。双并发完成两倍样本所需时间与单并发接近，每条年度SQL耗时只略增，表明查询能在两条连接上并行计算，尚有整机算力余量。各计划没有Gather/Gather Merge并行节点。
+
+容器nanoCpus/cpuQuota/memory均为0，cgroup cpu.max和memory.max为max，允许0–31号CPU；采样无CPU节流。宿主MemAvailable最低约2.94GiB，容器占用最高约0.76GiB（含文件缓存）。宿主确有swap活动，不能归因于本查询，也不据此宣称没有任何内存影响；本次证据不支持物理内存耗尽为主要原因。未验证其他机器、冷缓存、父cgroup或更大规模，不能据此给出硬件选型承诺。
+
+以下CPU容器口径100%为1个逻辑CPU，宿主CPU按32个逻辑CPU归一化。写入/混合容器CPU还包含业务和夹具准备清理，不能全归给分析SQL。
+
+| 阶段 | 容器CPU均值（单核%） | 宿主CPU均值% | 宿主iowait均值% | 可用内存最低GiB |
+| --- | --- | --- | --- | --- |
+| writes:sample | 157.47 | 20.33 | 0.042 | 4.14 |
+| analysis@4:sample | 118.93 | 17.53 | 0.071 | 4.06 |
+| mixed@4:sample | 292.31 | 26.06 | 0.051 | 3.50 |
+| analysis@8:sample | 195.45 | 17.31 | 0.055 | 3.45 |
+| mixed@8:sample | 354.90 | 26.62 | 0.050 | 2.94 |
+| sql@1:sample | 99.48 | 14.07 | 0.103 | 3.35 |
+| sql@2:sample | 198.81 | 17.98 | 0.023 | 3.16 |
+
+SQL执行并取得结果的客户端P95如下，不含后续JSON断言及事务收尾；独立SQL不经过HTTP/JWT。
+
+| SQL | 单并发P95 ms | 双并发P95 ms | 3次计划Execution Time中位ms | 计划根节点I/O计时中位ms |
+| --- | --- | --- | --- | --- |
+| dashboard | 57.61 | 60.70 | 63.35 | 0.00 |
+| comparison | 79.63 | 82.76 | 88.13 | 0.35 |
+| annualDAY | 798.54 | 830.09 | 914.14 | 13.44 |
+| annualWEEK | 809.16 | 831.08 | 933.69 | 13.76 |
+| annualMONTH | 788.90 | 822.91 | 925.00 | 14.02 |
+
+年度普通执行P95约0.79–0.83秒；年度计划计时约0.91–0.93秒，其中根节点I/O时间约13–14ms（约1.5%）。计划计时本身有额外开销，不拿它替代普通执行吞吐。年度有2934/3096个8KiB临时读/写块，说明发生临时文件访问，但不能把“发生spill”解释为“磁盘是主瓶颈”；活动采样以CPU_OR_RUNNABLE为主，少量BuffileRead/Write，暖缓存计划共享块物理读取为0。结合接近1/2个CPU的SQL对照，当前更支持计算成本主导，而不是存储等待主导。
+
+年度DAY样例：seed扫描10万行仅6.22ms；src估算约168万、实际10万行，chains估算约162万、实际10万行，renewed_roots估算200、实际16000行。链校验、中间集、区间合并与多粒度聚合存在明显成本/估算偏差，优先作为后续优化候选；sessions累计节点时间约591ms包含子节点，不能相加或直接当作独占CPU时间。只增加索引或改变work_mem是否有效仍需独立候选对照，本轮未执行这些改写。
+
+仅年度三类在8档目标下的粗略预算已是8×30%×0.8≈1.92连接秒/秒，接近两条连接的总预算，其他七类还需执行。固定连续年度查询及5客户端上限又会影响排队和实际操作比例；这不是业务正常峰值或服务器最大容量的估计。
+
+| 组别 | 计划/已发/错误/驱动丢弃 |
+| --- | --- |
+| analysis@4 | 480 / 480 / 0 / 0 |
+| mixed@4 | 480 / 480 / 0 / 0 |
+| analysis@8 | 960 / 628 / 6 / 332 |
+| mixed@8 | 960 / 672 / 32 / 288 |
+
+分析错误均为ANALYTICS_BUSY；写入基线16305次、混合4档16150次、混合8档16210次，均零业务错误。写入P95最大增幅分别9.17%/7.04%，资源≤2连接/5在途，5组恢复均通过；这些保护项不抵消8档拒绝与驱动丢弃，不产生性能通过结论。
+
+采集读取耗时均值约9–12ms，不包含序列化和文件写出；所有对照使用同一采集配置。每个HTTP采样段有约120个原始样本，SQL单/双并发采样段74/77个相邻有效区间。逐PID io读取存在权限限制，短命进程也有退出缺失，原样标UNAVAILABLE；容器CPU使用cgroup累计计数，不能把逐PID缺失或未匹配进程当作零。数据库累计统计存在刷新延迟，磁盘与宿主指标还包含其他进程；本报告没有将全局swap或全盘I/O全部归给SQL。
+
+产物在忽略的backend/target/resource-diagnostic-20261209-231853/：result.json、resources.jsonl、phase-markers.json、resource-metadata.json、resource-summary.json、verification.json、15份执行计划及日志。校验确认旧结果哈希未变、HTTP计数守恒、450次SQL及15份计划完整。新工具只创建/清理显式命名隔离容器，未调用付费模型，未修改日常环境、默认offline、生产SQL或远端。第七阶段及离线退役仍未通过。
+
+本轮本地链接/锚点与`git diff --check`通过；本地提交说明为 `test: profile resource usage and analytics SQL cost`，未推送远端。

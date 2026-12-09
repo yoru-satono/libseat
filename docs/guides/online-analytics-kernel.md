@@ -156,3 +156,22 @@ hold包含SQL执行、结果处理和事务收尾，不能将三类时间相加�
 此规则对Hikari 7.0.2的异常结构有明确依赖，升级连接池时需复验。它采用保守判定：即使超时异常携带的是较早的连接故障证据，也不擅自忽略该证据而判BUSY。旧正式运行的不可用事件缺少原始异常链，不能用新规则追溯改判，亦不能将分类变化声称为失败率下降。
 
 压测证据兼容增加`diagnosticVersion=diagnostics-v1`、`stageTimers`及`diagnosticFailures`，原字段与验收规则保持不变。每组阶段计时为采样前后计数/累计毫秒之差，失败事件取本组新增事件；二者不含本组恢复探测，顶层汇总另含首次调用、预热与恢复。失败事件关联编号可对应日志，但不含日期条件或客户端工作流身份；入口粒度是内核operation。分组stageTimers含count、totalMs及averageMs，顶层保留count/totalMs，不伪称阶段P95。观察与验证结果见[诊断验证记录](testing.md#2026年12月9日-在线分析诊断与分类修正)。
+
+## 硬件与SQL专项诊断入口
+
+`OnlineResourceDiagnosticTest`默认跳过，显式设置`LIBSEAT_ONLINE_RESOURCE_DIAGNOSTIC=true`启用。它与原HTTP验收共用`OnlineAcceptanceHarness`，但独立于CAPACITY验收策略；不要同时开启两个负载入口。默认运行写入基线、4/8工作流每秒的仅分析与混合5组，各60秒预热/120秒采样；仍为原种子、原操作顺序、2连接及5客户端，不用于校准业务峰值或退役。
+
+采集器每秒保存/proc的每核CPU、内存、swap、压力和磁盘计数，测试JVM与PostgreSQL进程、容器cgroup计数和限额；新进程、PID重用、缺失权限和计数器重置不能解释为零负载。通过单条持续复用的管理连接读取pg_stat_activity（只含分析角色状态/等待，不含SQL文本）、pg_stat_database与pg_stat_io。仅隔离数据库开启track_io_timing，所有对照阶段都使用相同采集配置。原始采样、单调时钟阶段标记和采样读取耗时均保留；samplerMs不包含随后JSON序列化与文件写出，不能当作采集器完整CPU开销。数据库统计存在刷新延迟，阶段差分不等同于逐请求归因。
+
+HTTP负载之后直接执行原内核SQL：七日看板、七日比较、年度DAY/WEEK/MONTH。每种先预热5次，单并发采样30次，两并发每客户端每种30次，保持相同轮换顺序。分别保存借连接和SQL执行/取得结果的客户端耗时，以及整体调用耗时；后者还含设置、结果验证和事务收尾。年度根预约数、签到去重人数、使用秒数按固定预期验证。每种SQL另存3次EXPLAIN ANALYZE/BUFFERS/SETTINGS JSON，计划采样不混入普通执行统计；不清缓存，不变更索引或SQL。
+
+```sh
+LIBSEAT_ONLINE_RESOURCE_DIAGNOSTIC=true \
+LIBSEAT_ONLINE_RESOURCE_OUTPUT=target/resource-diagnostic-RUN_ID \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineResourceDiagnosticTest
+python3 backend/scripts/analyze_online_resources.py \
+  backend/target/resource-diagnostic-RUN_ID/resources.jsonl
+```
+
+已有result.json时拒绝覆盖。默认协议预计20–30分钟；仅冒烟时可缩短`LIBSEAT_ONLINE_RESOURCE_WARMUP_SECONDS`、`SAMPLE_SECONDS`、`SQL_WARMUP`、`SQL_SAMPLES`，实际数值记录在protocol中。CPU进程口径100%代表一个逻辑CPU，宿主口径按全部逻辑CPU归一化。容器CPU优先参考cgroup累计计数；混合负载含短命数据库进程，无法完整匹配的逐PID区间标未知，不能把它当成PostgreSQL总CPU。磁盘与宿主压力还可能包含其他进程，不单凭平均CPU、SQL占时或临时文件数量判断硬件不足。实际证据和限制见[专项诊断记录](testing.md#2026年12月9日-硬件与sql专项诊断)。
