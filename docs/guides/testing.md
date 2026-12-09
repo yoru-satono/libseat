@@ -1147,3 +1147,67 @@ mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
 ```
 
 产物在backend/target/sessions-projection-quick-20261210-0116/，含基线/候选SQL、逐次时延、4份计划、资源原始记录、verification.json、日志及Surefire；Maven退出0，采集无异常。基线SHA256为`20350427aa645f9f85ec165d8cfff14689bdfee641c46d6101e4ab4ad93d7bc9`，候选为`30db82bc74cf7710f373451d1f43dae25298210ae935f898eb686de3c6710b8b`；独立核对生产SQL、上一轮A/B及HTTP结果哈希均未改变。只提交快速筛选工具和本记录，不提交候选到生产、不推送远端。
+
+## 2026年12月10日 其余四项优化初筛
+
+按用户要求分别初筛质量检查、行数估算、长短查询调度和预聚合。四项均以当前生产SQL为独立基线（与0c05f10相同，SHA256为20350427aa645f9f85ec165d8cfff14689bdfee641c46d6101e4ab4ad93d7bc9），没有叠加sessions候选。各自使用重新初始化的命名隔离PostgreSQL、相同10万预约段种子和固定截止时间，串行执行，没有并行构建或测试。生产代码、SQL、池、超时、默认offline和日常数据均未改。
+
+| 方向 | 测量时间 | 初筛结果 | 后续判断 |
+| --- | --- | --- | --- |
+| 质量检查父子连接 | 191.5秒 | 四组同量SQL耗时下降3.2%–5.5% | 值得确认 |
+| 递归行数估算 | 185.1秒 | 四组同量SQL耗时下降10.8%–12.9% | 值得确认；需补深链及其他规模 |
+| 长短查询调度原型 | 139.2秒 | 短查询成功P50下降约35%–50%，年度每轮多丢弃1次 | 有取舍，尚非真实HTTP结果 |
+| 固定聚合快照预计算 | 103.6秒 | 年度DAY读取P50约3.8–4.1ms；构建/刷新约2.5秒 | 新鲜度和命中条件未解决，不能直接合入 |
+
+质量检查只给CHAIN_IDENTITY_MISMATCH分支增加`s.parent_id is not null`，保留原连接和身份比较。原内连接已要求父ID匹配，该条件语义等价，帮助优化器提前缩小子记录集合。估算项保持SQL字节完全相同，仅在各次隔离事务内显式比较`recursive_worktable_factor=10`与1；两侧仍为32MiB work_mem、jit=off、force_custom_plan、5秒语句和2连接。因子1在测量前固定，不按拒绝率调整，也没有修改服务器或生产会话的默认设置。
+
+这两项复用QUICK：两轮反向对照、每类预热2次、单并发5次/双并发每客户端5次，每项300次普通SQL执行全部成功、4份代表性计划完整。各自54次人工样例/缺失签到变体比较，以及测量前后各10次年度、七日、筛选和小时完整事实比较通过且前后哈希相同。只消除无序数组和对象键的顺序差异。各组同量查询耗时变化如下，负值更快：
+
+| 方向 | 第1轮单并发% | 第2轮单并发% | 第1轮双并发% | 第2轮双并发% |
+| --- | --- | --- | --- | --- |
+| 质量检查 | -3.65 | -3.18 | -5.13 | -5.54 |
+| 递归估算 | -11.76 | -10.76 | -12.36 | -12.85 |
+
+年度DAY计划：质量检查临时读/写块2054/2216→1052/1214，计划时间905.08→865.16ms；递归估算项的src估算1707213→275043行，实际均100000行，临时读/写块2054/2216→105/267，计划时间897.01→810.88ms。计划计时不替代普通SQL时延，因子1仍有估算误差，也不能据单层续约种子断言适合所有深链或业务分布。
+
+调度采用真实SQL的受控原型，双方预借同样两条连接，最多5个客户端，唯一调度等待阶段限1秒；SQL仍限5秒。原型比较FIFO与短查询优先，等待满500ms的旧请求优先保护；不改变计算SQL。固定每秒8次，十次循环为7次七日查询（dashboard/comparison）及年度DAY/WEEK/MONTH各一次。每组5秒预热、20秒采样，两轮反向顺序，共640次计划请求，所有丢弃及等待超时计未服务，无补发。该循环替代了原HTTP的趋势/报告/候补等操作，**不是原生Hikari或真实十类HTTP容量的A/B**。
+
+| 调度组 | 计划/已发/等待错误/驱动丢弃 | 短查询成功P50 ms | 年度成功P50 ms | 年度驱动丢弃 |
+| --- | --- | --- | --- | --- |
+| 第1轮 FIFO | 160 / 108 / 1 / 52 | 476.15 | 1067.78 | 5 |
+| 第1轮 短优先 | 160 / 123 / 0 / 37 | 239.04 | 959.63 | 6 |
+| 第2轮 FIFO | 160 / 106 / 0 / 54 | 588.56 | 1055.95 | 3 |
+| 第2轮 短优先 | 160 / 119 / 0 / 41 | 383.42 | 1008.17 | 4 |
+
+短查询成功样本的等待P50分别从398.72/500.00ms降到157.22/323.04ms；年度每轮各多丢1次，不能只报告短查询改善。每组资源峰值2条执行连接、3个等待请求，结束均归还连接并通过真实探针；唯一等待错误分类为原型DISPATCH_BUSY，没有冒充应用ANALYTICS_BUSY。6项工具规则通过，包含优先级、老请求保护、超时票据清理、连接归还、单变量边界和短测状态规则。
+
+预聚合初筛具体实现为**整份聚合结果的固定快照预计算**，尚未实现增量汇总。隔离库内表按SQL哈希、全部参数及asOf精确索引，只存5种查询的聚合JSON，人数仍由完整期间SQL重新去重。每次构建在单个REPEATABLE READ事务内生成五份结果并原子提交，构建与读取分开计时；构建独占隔离写入连接，没有测它与业务及缓存读取并发时的资源和写入保护。两轮单/双并发共300次普通读取均成功，缓存与原SQL五类完整事实在测量前后均一致，人数去重断言仍为800。
+
+该固定高重复样例中，单并发25次/双并发50次读取的每组基线耗时12.26–12.77秒，快照读取约77–89ms；每组另计完整刷新2.48–2.51秒，包含该刷新后约2.56–2.59秒，下降约78.8%–79.9%。这依赖同一组键反复读取，首次构建仍需执行完整计算，没有测真实命中率。馆、楼层、区域、小时、日期或截止时间变化均验证为未命中，不返回伪造的零值。
+
+模拟修正一条历史预约后，在相同asOf下旧快照确实变旧；约2.46秒刷新后重新与实时SQL一致。当前接口每次建立新快照并给出新asOf，按现有精确键自然不会持续命中；接受共享快照、刷新周期和历史修正失效规则需要另行确定。**快读收益不代表当前实时契约可以直接套用，该项新鲜度验收保持PENDING。**
+
+实际入口分别为：
+
+```sh
+# 前两项沿用 QUICK，并显式提供冻结基线/候选文件
+LIBSEAT_ONLINE_SQL_PROJECTION_BENCHMARK=true \
+LIBSEAT_ONLINE_SQL_PROJECTION_PROFILE=QUICK \
+LIBSEAT_ONLINE_SQL_PROJECTION_TRIAL=QUALITY_PARENT \
+LIBSEAT_ONLINE_SQL_PROJECTION_BASELINE="$PWD/backend/target/additional-screen-input/baseline.sql" \
+LIBSEAT_ONLINE_SQL_PROJECTION_CANDIDATE="$PWD/backend/target/additional-screen-input/quality.sql" \
+LIBSEAT_ONLINE_SQL_PROJECTION_OUTPUT=target/quality-parent-quick-new \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineSqlProjectionBenchmarkTest
+# 估算项 TRIAL=RECURSIVE_ESTIMATE，CANDIDATE也指向baseline.sql，另用新输出目录
+LIBSEAT_ONLINE_SCHEDULING_SCREEN=true \
+LIBSEAT_ONLINE_SCHEDULING_SCREEN_OUTPUT=target/scheduling-screen-new \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineSchedulingScreenTest
+LIBSEAT_ONLINE_PREAGGREGATION_SCREEN=true \
+LIBSEAT_ONLINE_PREAGGREGATION_SCREEN_OUTPUT=target/preaggregation-screen-new \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlinePreaggregationScreenTest
+```
+
+原始产物分别在忽略的backend/target/quality-parent-quick-20261210-0125/、recursive-estimate-quick-20261210-0130/、scheduling-screen-20261210-0135/、preaggregation-screen-20261210-0138/，含result.json、verification.json、日志及SQL/计划/逐次记录；公共核对脚本和汇总在backend/target/additional-screen-input/。四次实验均退出0，独立复核了样本数、结果一致性、计划、刷新成本、请求守恒及历史哈希，生产SQL/服务及既有结果哈希不变。所有记录均为DIAGNOSTIC，业务容量继续PENDING_CALIBRATION，performanceGatePassed/retirementEligible均false。本轮没有运行完整后端回归或4/8档HTTP验收，也没有合入任何生产候选；各项收益不能相加。

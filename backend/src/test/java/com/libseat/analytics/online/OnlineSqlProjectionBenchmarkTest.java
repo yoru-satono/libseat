@@ -20,7 +20,9 @@ class OnlineSqlProjectionBenchmarkTest {
     enum Profile { FULL,QUICK }
     enum Projection {
         SEGMENTS("select s.*,c.root_id,","select c.root_id,s.parent_id,"),
-        SESSIONS("select r.*,coalesce(d.usage_ranges,","select r.reservation_id,r.user_id,r.library_id,r.date,r.status,r.checkin_at,coalesce(d.usage_ranges,");
+        SESSIONS("select r.*,coalesce(d.usage_ranges,","select r.reservation_id,r.user_id,r.library_id,r.date,r.status,r.checkin_at,coalesce(d.usage_ranges,"),
+        QUALITY_PARENT("where row(s.user_id,s.seat_id,s.library_id,s.date) is distinct from row(p.user_id,p.seat_id,p.library_id,p.date)","where s.parent_id is not null and row(s.user_id,s.seat_id,s.library_id,s.date) is distinct from row(p.user_id,p.seat_id,p.library_id,p.date)"),
+        RECURSIVE_ESTIMATE("with recursive","with recursive");
         final String before,after;
         Projection(String before,String after){this.before=before;this.after=after;}
         void verify(String baseline,String candidate){assertThat(baseline).containsOnlyOnce(before);assertThat(candidate).isEqualTo(baseline.replace(before,after));}
@@ -30,6 +32,7 @@ class OnlineSqlProjectionBenchmarkTest {
     final ObjectMapper json=new ObjectMapper();
     final Map<String,Object> evidence=new LinkedHashMap<>();
     record Execution(String result,double acquireMs,double executeMs) {}
+    record Variant(String text,Integer recursiveFactor) {Variant(String text){this(text,null);}}
     int setting(String key,int fallback){return Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_SQL_PROJECTION_"+key,Integer.toString(fallback)));}
     static String measurementStatus(Profile profile,int rounds,int warmup,int samples){return profile==Profile.FULL && rounds==3 && warmup==5 && samples==30?"COMPLETE_AB_MEASUREMENT":"DIAGNOSTIC";}
     void save(Path out)throws Exception {Files.writeString(out.resolve("result.json"),json.writerWithDefaultPrettyPrinter().writeValueAsString(evidence));}
@@ -40,19 +43,24 @@ class OnlineSqlProjectionBenchmarkTest {
         p.put("previousFrom",name.equals("comparison")?LocalDate.parse("2026-11-23"):null);p.put("previousTo",name.equals("comparison")?LocalDate.parse("2026-11-29"):null);
         p.put("library",null);p.put("floor",null);p.put("area",null);p.put("grain",annual?name.substring(6).toLowerCase(Locale.ROOT):"day");p.put("hours",false);p.put("asOf",CUTOFF.atOffset(ZoneOffset.UTC));return p;
     }
-    Execution sql(OnlineFixture f,String text,Map<String,Object> params,boolean explain)throws Exception {
+    Execution sql(OnlineFixture f,String text,Map<String,Object> params,boolean explain)throws Exception {return sql(f,new Variant(text),params,explain);}
+    Execution sql(OnlineFixture f,Variant variant,Map<String,Object> params,boolean explain)throws Exception {
         long acquire=System.nanoTime();
         try(var c=f.reader.getConnection()){
             double acquireMs=(System.nanoTime()-acquire)/1e6;
+            var result=onConnection(c,variant,params,explain);return new Execution(result.result(),acquireMs,result.executeMs());
+        }
+    }
+    Execution onConnection(java.sql.Connection c,Variant variant,Map<String,Object> params,boolean explain)throws Exception {
             c.setAutoCommit(false);c.setReadOnly(true);c.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
             try{
                 var jdbc=new JdbcTemplate(new SingleConnectionDataSource(c,true));
                 jdbc.execute("set local statement_timeout='5s';set local jit=off;set local work_mem='32MB';set local plan_cache_mode=force_custom_plan");
+                if(variant.recursiveFactor()!=null){assertThat(variant.recursiveFactor()).isIn(1,10);jdbc.execute("set local recursive_worktable_factor="+variant.recursiveFactor());}
                 long started=System.nanoTime();
-                String result=new NamedParameterJdbcTemplate(jdbc).queryForObject((explain?"explain(analyze,buffers,settings,format json) ":"")+text,params,String.class);
-                double executeMs=(System.nanoTime()-started)/1e6;c.commit();return new Execution(result,acquireMs,executeMs);
+                String result=new NamedParameterJdbcTemplate(jdbc).queryForObject((explain?"explain(analyze,buffers,settings,format json) ":"")+variant.text(),params,String.class);
+                double executeMs=(System.nanoTime()-started)/1e6;c.commit();return new Execution(result,0,executeMs);
             }finally{c.rollback();}
-        }
     }
     // SQL emits unordered bags of aggregate rows. Preserve every field, null, number and duplicate.
     Object canonical(Object value){
@@ -61,7 +69,7 @@ class OnlineSqlProjectionBenchmarkTest {
         return value;
     }
     Object facts(String result){return canonical(json.readValue(result,Object.class));}
-    Map<String,Object> goldenEquivalence(OnlineFixture f,String baseline,String candidate)throws Exception {
+    Map<String,Object> goldenEquivalence(OnlineFixture f,Variant baseline,Variant candidate)throws Exception {
         var verified=new TreeMap<String,Object>();
         for(String file:List.of("cases.json","extensions.json"))for(var fixture:f.document(file).path("cases")){
             f.load(fixture);var p=args("dashboard");var day=LocalDate.parse(fixture.path("business_date").asString());
@@ -76,7 +84,7 @@ class OnlineSqlProjectionBenchmarkTest {
         }
         return verified;
     }
-    Map<String,Object> equivalence(OnlineFixture f,String baseline,String candidate)throws Exception {
+    Map<String,Object> equivalence(OnlineFixture f,Variant baseline,Variant candidate)throws Exception {
         var verified=new TreeMap<String,Object>();
         for(String name:NAMES)for(boolean scoped:List.of(false,true)){
             var p=args(name);p.put("hours",true);
@@ -94,7 +102,7 @@ class OnlineSqlProjectionBenchmarkTest {
         }
         return verified;
     }
-    Map<String,Object> measure(OnlineFixture f,String sql,int clients,int samples)throws Exception {
+    Map<String,Object> measure(OnlineFixture f,Variant sql,int clients,int samples)throws Exception {
         var values=new ConcurrentHashMap<String,List<Execution>>();for(String name:NAMES)values.put(name,Collections.synchronizedList(new ArrayList<>()));
         long started=System.nanoTime();
         try(var executor=Executors.newVirtualThreadPerTaskExecutor()){
@@ -119,23 +127,26 @@ class OnlineSqlProjectionBenchmarkTest {
         String candidatePath=System.getenv("LIBSEAT_ONLINE_SQL_PROJECTION_CANDIDATE");
         String candidate=candidatePath==null?new ClassPathResource("analytics/online.sql").getContentAsString(StandardCharsets.UTF_8):Files.readString(Path.of(candidatePath));
         projection.verify(baseline,candidate);
+        boolean estimates=projection==Projection.RECURSIVE_ESTIMATE;
+        var baselineVariant=new Variant(baseline,estimates?10:null);var candidateVariant=new Variant(candidate,estimates?1:null);
         Path out=Path.of(System.getenv().getOrDefault("LIBSEAT_ONLINE_SQL_PROJECTION_OUTPUT","target/sql-projection-"+System.currentTimeMillis()));AcceptancePolicy.reserveOutput(out);
         Files.writeString(out.resolve("baseline.sql"),baseline);Files.writeString(out.resolve("candidate.sql"),candidate);
         evidence.put("profile",quick?"SQL_PROJECTION_QUICK":"SQL_PROJECTION_AB");evidence.put("projection",projection);evidence.put("candidateSource",candidatePath==null?"application resource":"explicit trial file");evidence.put("measurementStatus","INCOMPLETE");evidence.put("businessAcceptanceStatus","PENDING_CALIBRATION");evidence.put("performanceGatePassed",false);evidence.put("retirementEligible",false);
         evidence.put("startedAt",Instant.now());evidence.put("baselineHash",hash(baseline));evidence.put("candidateHash",hash(candidate));
+        if(estimates)evidence.put("recursiveWorktableFactor",Map.of("baseline",10,"candidate",1));
         var explainNames=quick?List.of("comparison","annualDAY"):NAMES;int planSamples=quick?1:3;
         evidence.put("protocol",Map.of("rounds",rounds,"warmupPerQuery",warmup,"samplesPerClientPerQuery",samples,"clients",List.of(1,2),"order","baseline/candidate, candidate/baseline, alternating","cache","warm; no cache clearing","cutoff",CUTOFF,"explainQueries",explainNames,"plansPerQueryPerVariant",quick?1:rounds*planSamples));save(out);
         try(var f=new OnlineFixture()){
             f.writer.execute("alter system set track_io_timing=on");f.writer.execute("select pg_reload_conf()");
-            evidence.put("goldenEquivalence",goldenEquivalence(f,baseline,candidate));OnlineAnalyticsBenchmarkTest.seed(f);
+            evidence.put("goldenEquivalence",goldenEquivalence(f,baselineVariant,candidateVariant));OnlineAnalyticsBenchmarkTest.seed(f);
             evidence.put("environment",Map.of("java",System.getProperty("java.version"),"processors",Runtime.getRuntime().availableProcessors(),"heap",Runtime.getRuntime().maxMemory(),"postgres",f.writer.queryForObject("select version()",String.class)));
             evidence.put("distribution",f.writer.queryForMap("select count(*) segments,count(*) filter(where parent_id is null) roots,count(distinct user_id) users,count(distinct seat_id) seats,min(date)::text first_date,max(date)::text last_date from reservations"));
             evidence.put("settings",f.writer.queryForList("select name,setting,unit from pg_settings where name in('track_io_timing','shared_buffers','work_mem','max_connections')"));
-            evidence.put("equivalenceBefore",equivalence(f,baseline,candidate));save(out);
-            var variants=Map.of("baseline",baseline,"candidate",candidate);var sampler=new ResourceSampler(f,out);
+            evidence.put("equivalenceBefore",equivalence(f,baselineVariant,candidateVariant));save(out);
+            var variants=Map.of("baseline",baselineVariant,"candidate",candidateVariant);var sampler=new ResourceSampler(f,out);
             try(sampler){
                 for(int round=1;round<=rounds;round++)for(String variant:round%2==1?List.of("baseline","candidate"):List.of("candidate","baseline")){
-                    String prefix="round"+round+":"+variant,text=variants.get(variant);
+                    String prefix="round"+round+":"+variant;var text=variants.get(variant);
                     for(int clients:List.of(1,2)){
                         sampler.mark(prefix+"@"+clients+":warmup");for(String name:NAMES)for(int n=0;n<warmup;n++)sql(f,text,args(name),false);
                         sampler.mark(prefix+"@"+clients+":sample");evidence.put(prefix+"@"+clients,measure(f,text,clients,samples));save(out);
@@ -145,7 +156,7 @@ class OnlineSqlProjectionBenchmarkTest {
                 }
             }
             assertThat(sampler.thread.isAlive()).isFalse();assertThat(Files.exists(out.resolve("sampler-error.txt"))).isFalse();
-            evidence.put("equivalenceAfter",equivalence(f,baseline,candidate));assertThat(evidence.get("equivalenceAfter")).isEqualTo(evidence.get("equivalenceBefore"));
+            evidence.put("equivalenceAfter",equivalence(f,baselineVariant,candidateVariant));assertThat(evidence.get("equivalenceAfter")).isEqualTo(evidence.get("equivalenceBefore"));
             evidence.put("measurementStatus",measurementStatus(profile,rounds,warmup,samples));evidence.put("completedAt",Instant.now());save(out);
         }
     }
