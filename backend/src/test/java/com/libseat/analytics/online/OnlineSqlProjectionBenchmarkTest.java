@@ -22,10 +22,12 @@ class OnlineSqlProjectionBenchmarkTest {
         SEGMENTS("select s.*,c.root_id,","select c.root_id,s.parent_id,"),
         SESSIONS("select r.*,coalesce(d.usage_ranges,","select r.reservation_id,r.user_id,r.library_id,r.date,r.status,r.checkin_at,coalesce(d.usage_ranges,"),
         QUALITY_PARENT("where row(s.user_id,s.seat_id,s.library_id,s.date) is distinct from row(p.user_id,p.seat_id,p.library_id,p.date)","where s.parent_id is not null and row(s.user_id,s.seat_id,s.library_id,s.date) is distinct from row(p.user_id,p.seat_id,p.library_id,p.date)"),
-        RECURSIVE_ESTIMATE("with recursive","with recursive");
+        RECURSIVE_ESTIMATE("with recursive","with recursive"),
+        QUALITY_AND_ESTIMATE(QUALITY_PARENT.before,QUALITY_PARENT.after);
         final String before,after;
         Projection(String before,String after){this.before=before;this.after=after;}
         void verify(String baseline,String candidate){assertThat(baseline).containsOnlyOnce(before);assertThat(candidate).isEqualTo(baseline.replace(before,after));}
+        Integer recursiveFactor(boolean candidate){return this==RECURSIVE_ESTIMATE || this==QUALITY_AND_ESTIMATE?(candidate?1:10):null;}
     }
     static final List<String> NAMES=List.of("dashboard","comparison","annualDAY","annualWEEK","annualMONTH");
     static final Instant CUTOFF=OnlineAcceptanceHarness.CUTOFF;
@@ -127,8 +129,8 @@ class OnlineSqlProjectionBenchmarkTest {
         String candidatePath=System.getenv("LIBSEAT_ONLINE_SQL_PROJECTION_CANDIDATE");
         String candidate=candidatePath==null?new ClassPathResource("analytics/online.sql").getContentAsString(StandardCharsets.UTF_8):Files.readString(Path.of(candidatePath));
         projection.verify(baseline,candidate);
-        boolean estimates=projection==Projection.RECURSIVE_ESTIMATE;
-        var baselineVariant=new Variant(baseline,estimates?10:null);var candidateVariant=new Variant(candidate,estimates?1:null);
+        boolean estimates=projection.recursiveFactor(false)!=null;
+        var baselineVariant=new Variant(baseline,projection.recursiveFactor(false));var candidateVariant=new Variant(candidate,projection.recursiveFactor(true));
         Path out=Path.of(System.getenv().getOrDefault("LIBSEAT_ONLINE_SQL_PROJECTION_OUTPUT","target/sql-projection-"+System.currentTimeMillis()));AcceptancePolicy.reserveOutput(out);
         Files.writeString(out.resolve("baseline.sql"),baseline);Files.writeString(out.resolve("candidate.sql"),candidate);
         evidence.put("profile",quick?"SQL_PROJECTION_QUICK":"SQL_PROJECTION_AB");evidence.put("projection",projection);evidence.put("candidateSource",candidatePath==null?"application resource":"explicit trial file");evidence.put("measurementStatus","INCOMPLETE");evidence.put("businessAcceptanceStatus","PENDING_CALIBRATION");evidence.put("performanceGatePassed",false);evidence.put("retirementEligible",false);

@@ -1211,3 +1211,35 @@ mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
 ```
 
 原始产物分别在忽略的backend/target/quality-parent-quick-20261210-0125/、recursive-estimate-quick-20261210-0130/、scheduling-screen-20261210-0135/、preaggregation-screen-20261210-0138/，含result.json、verification.json、日志及SQL/计划/逐次记录；公共核对脚本和汇总在backend/target/additional-screen-input/。四次实验均退出0，独立复核了样本数、结果一致性、计划、刷新成本、请求守恒及历史哈希，生产SQL/服务及既有结果哈希不变。所有记录均为DIAGNOSTIC，业务容量继续PENDING_CALIBRATION，performanceGatePassed/retirementEligible均false。本轮没有运行完整后端回归或4/8档HTTP验收，也没有合入任何生产候选；各项收益不能相加。
+
+## 2026年12月10日 质量检查＋行数估算组合短测
+
+按用户要求只测优先级1＋2：在当前生产SQL基线上，组合候选增加父子身份检查的`parent_id is not null`过滤，并在每次隔离事务内设置recursive_worktable_factor=1；基线显式设置10。没有叠加sessions窄投影。新增QUALITY_AND_ESTIMATE试验类型，SQL差异只允许原质量检查的等价过滤，其他SQL字段和公式必须相同；5项工具规则测试通过，包含组合必须同时启用预定SQL改动和估算设置的检查。
+
+2026-12-10 01:54:27–01:57:28（Asia/Shanghai）完成测量，180.6秒，约3分1秒。沿用同库QUICK：两轮顺序分别为基线→候选、候选→基线，每类预热2次、单并发采样5次、双并发每客户端5次，五类查询合计300次普通SQL执行全部成功，另保留4份代表性计划。仍为10万预约段/8万根、固定截止2026-12-07T01:00:00Z、2连接、32MiB work_mem、jit=off、force_custom_plan及原超时。54次人工样例/缺失签到变体，以及测量前后各10次年度、七日、筛选、小时及人数/秒数完整事实比较通过，前后事实哈希相同。
+
+| 对照组 | 基线同量SQL秒 | 组合秒 | 耗时变化% |
+| --- | --- | --- | --- |
+| 第1轮单并发 | 12.46 | 10.76 | -13.64 |
+| 第2轮单并发 | 12.17 | 10.60 | -12.90 |
+| 第1轮双并发 | 12.99 | 11.08 | -14.64 |
+| 第2轮双并发 | 12.90 | 10.89 | -15.52 |
+
+各组普通执行P50均下降：年度三类约11.1%–15.6%，七日看板约13.1%–17.4%，七日比较约25.9%–31.0%。每类每组只有5或10个样本，以上仅用于初筛，不据此证明P95或HTTP失败率。年度DAY计划临时读/写块2054/2216→105/267，src估算1708627→275197行、实际均100000行；七日比较临时读/写块53/53→0/0。计划时间分别为年度907.63→806.46ms、比较90.58→63.32ms，单份计划不是时延验收。
+
+结论：组合相对当前基线存在重复的降耗信号，可以继续候选确认。此次没有同轮对照“仅估算项”，不能把与此前单项数字的差异视为严格增量或协同收益，也不能将单项百分比相加。仍需其他数据规模、深链以及最终负载验证；本轮不运行全量后端回归或4/8档HTTP，不合入生产SQL或参数。状态DIAGNOSTIC，业务容量PENDING_CALIBRATION，performanceGatePassed/retirementEligible均false。
+
+实际命令：
+
+```sh
+LIBSEAT_ONLINE_SQL_PROJECTION_BENCHMARK=true \
+LIBSEAT_ONLINE_SQL_PROJECTION_PROFILE=QUICK \
+LIBSEAT_ONLINE_SQL_PROJECTION_TRIAL=QUALITY_AND_ESTIMATE \
+LIBSEAT_ONLINE_SQL_PROJECTION_BASELINE="$PWD/backend/target/quality-estimate-combo-input/baseline.sql" \
+LIBSEAT_ONLINE_SQL_PROJECTION_CANDIDATE="$PWD/backend/target/quality-estimate-combo-input/candidate.sql" \
+LIBSEAT_ONLINE_SQL_PROJECTION_OUTPUT=target/quality-estimate-combo-quick-20261210-0154 \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineSqlProjectionBenchmarkTest
+```
+
+产物在忽略的backend/target/quality-estimate-combo-quick-20261210-0154/，含两份SQL、完整逐次时延、资源记录、4份计划、verification.json、日志和Surefire。Maven退出0；独立复核样本/计划数量、结果哈希、实际计划中的因子1，以及生产源码、构建SQL和此前五项初筛结果哈希未变。只本地提交测试工具和记录，未推送远端。

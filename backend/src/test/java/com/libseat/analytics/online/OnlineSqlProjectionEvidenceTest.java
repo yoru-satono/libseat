@@ -5,6 +5,13 @@ import org.junit.jupiter.api.Test;
 
 class OnlineSqlProjectionEvidenceTest {
     final OnlineSqlProjectionBenchmarkTest benchmark=new OnlineSqlProjectionBenchmarkTest();
+    @Test void combinedTrialRequiresTheQualityPredicateAndChangesOnlyItsOwnPlannerSetting(){
+        var combo=OnlineSqlProjectionBenchmarkTest.Projection.QUALITY_AND_ESTIMATE;
+        assertThat(combo.recursiveFactor(false)).isEqualTo(10);assertThat(combo.recursiveFactor(true)).isEqualTo(1);
+        assertThat(OnlineSqlProjectionBenchmarkTest.Projection.QUALITY_PARENT.recursiveFactor(true)).isNull();
+        assertThatThrownBy(()->combo.verify(combo.before,combo.before)).isInstanceOf(AssertionError.class);
+        assertThatCode(()->combo.verify(combo.before,combo.after)).doesNotThrowAnyException();
+    }
     @Test void quickMeasurementsRemainDiagnosticEvenWhenSampleCountsAreOverridden(){
         assertThat(OnlineSqlProjectionBenchmarkTest.measurementStatus(OnlineSqlProjectionBenchmarkTest.Profile.QUICK,3,5,30)).isEqualTo("DIAGNOSTIC");
         assertThat(OnlineSqlProjectionBenchmarkTest.measurementStatus(OnlineSqlProjectionBenchmarkTest.Profile.FULL,3,5,30)).isEqualTo("COMPLETE_AB_MEASUREMENT");
