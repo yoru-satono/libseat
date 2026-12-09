@@ -66,7 +66,7 @@ seats_filtered as (
  union all select 'MISSING_REFERENCE',waitlist_id::text from waits where library_id is null or not valid_user or not valid_library
  union all select 'INVALID_INTERVAL',waitlist_id::text from waits where start_time>=end_time
 ), segments as (
- select s.*,c.root_id,
+ select c.root_id,s.parent_id,
  greatest((date+start_time) at time zone 'Asia/Shanghai',checkin_at) effective_start,
  least((date+end_time) at time zone 'Asia/Shanghai',completed_at,:asOf::timestamptz) effective_end
  from src s join chains c using(reservation_id)

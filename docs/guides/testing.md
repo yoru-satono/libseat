@@ -1036,3 +1036,77 @@ SQL执行并取得结果的客户端P95如下，不含后续JSON断言及事务�
 产物在忽略的backend/target/resource-diagnostic-20261209-231853/：result.json、resources.jsonl、phase-markers.json、resource-metadata.json、resource-summary.json、verification.json、15份执行计划及日志。校验确认旧结果哈希未变、HTTP计数守恒、450次SQL及15份计划完整。新工具只创建/清理显式命名隔离容器，未调用付费模型，未修改日常环境、默认offline、生产SQL或远端。第七阶段及离线退役仍未通过。
 
 本轮本地链接/锚点与`git diff --check`通过；本地提交说明为 `test: profile resource usage and analytics SQL cost`，未推送远端。
+
+## 2026年12月10日 segments 四列投影对照
+
+以93e31dc为基线，仅将online.sql的`segments`从`s.*,c.root_id`改为`c.root_id,s.parent_id`，连同原来的effective_start/effective_end共四列。src保留完整字段，链检查、区间合并、人数去重、微秒及小时取整、质量问题和输出契约均不变。没有修改索引、缓存、池、准入、超时、work_mem或验收门槛。
+
+新增显式启用的OnlineSqlProjectionBenchmarkTest：外部提供冻结基线，候选读取实际应用资源，断言两份SQL只有这一行差异。在同一个命名隔离PostgreSQL实例、同一100000预约段/80000根、1000用户/座位、10馆、10000候补数据上完成三轮；顺序为基线→候选、候选→基线、基线→候选。固定截止2026-12-07T01:00:00Z，每种SQL每阶段预热5次，单并发30次、双并发每客户端30次，五类SQL合计2700次普通执行，全部成功；每轮对每个版本的五类SQL各采三份计划，共90份。普通执行计时包含JDBC查询及取得结果，排除之后的JSON比较和事务收尾；获取连接单列记录，不将计划计时替代普通执行。
+
+2026-12-10 00:03:52–00:23:17（Asia/Shanghai）完成A/B，Java25.0.5.1、PostgreSQL17.12、32个可见处理器、约3.86GiB最大堆。只读角色、REPEATABLE READ、2连接、5秒语句、32MiB work_mem、jit=off、force_custom_plan与诊断基线一致，暖缓存、不清缓存，不并行运行其他测试或构建。基线SQL SHA256为`90e2ea6e087e619281932732e7c97ed202693fe296b3aa5738c691565d4c4b2e`，候选为`20350427aa645f9f85ec165d8cfff14689bdfee641c46d6101e4ab4ad93d7bc9`。
+
+独立比较保留全部字段、数值、null和重复行，仅消除聚合数组及对象键顺序差异。27个人工样例及各自缺失签到变体共54次基线/候选比较通过；年度DAY/WEEK/MONTH及七日查询，在未筛选/馆楼层区域筛选两种范围、开启小时结果下，测量前后各10次完整事实比较通过且前后哈希相同。年度断言根数80000、签到去重人数800、记录使用259200000秒、小时合计与总秒数相等。原有真实数据库回归覆盖链错误、重叠、微秒、跨日跨馆去重和筛选；新增证据检查确保比较不会忽略重复行、数值、日期或质量变化。
+
+下表是每轮候选相对同轮基线的变化百分比，负值表示更快；最后两列为三个成对变化的中位数，不能解释为保证的生产收益。
+
+| SQL / 并发 | 第1轮P95变化% | 第2轮P95变化% | 第3轮P95变化% | P50变化中位% | P95变化中位% |
+| --- | --- | --- | --- | --- | --- |
+| dashboard / 1 | -3.45 | -2.84 | +3.73 | -3.49 | -2.84 |
+| comparison / 1 | -0.51 | +0.67 | +1.05 | -0.07 | +0.67 |
+| annualDAY / 1 | -7.36 | -8.53 | -1.67 | -6.97 | -7.36 |
+| annualWEEK / 1 | -7.43 | -8.55 | -2.62 | -6.52 | -7.43 |
+| annualMONTH / 1 | -6.70 | -8.03 | -1.79 | -6.05 | -6.70 |
+| dashboard / 2 | -2.73 | -4.47 | -0.88 | -2.82 | -2.73 |
+| comparison / 2 | -0.27 | -5.12 | +4.60 | -0.95 | -0.27 |
+| annualDAY / 2 | -4.82 | -5.65 | -2.67 | -6.57 | -4.82 |
+| annualWEEK / 2 | -4.68 | -6.46 | -1.97 | -6.03 | -4.68 |
+| annualMONTH / 2 | -5.58 | -5.96 | -2.70 | -6.63 | -5.58 |
+
+年度三种查询每轮单/双并发的P50和P95均改善，但第三轮收益只有约1%–3%，不省略该波动。七日比较没有证明稳定改善：单并发P50中位基本持平、P95中位约+0.54ms；第三轮双并发P95约+3.82ms，前两轮分别略降及下降约5.1%。七日看板P95仅第三轮单并发约+2.06ms，其余五组下降。未见跨轮持续的明显七日或双并发退化，因此保留四列候选；这不构成零退化或任意数据规模收益承诺。
+
+90份计划中segments宽度均从160降到48。年度计划根节点临时读/写块在各次都从2934/3096降到2054/2216（写块减少约28.4%），七日比较从69/69降到53/53，七日看板均为0。年度DAY/WEEK/MONTH计划Execution Time的9次中位分别从947.56/945.06/937.78ms降到895.45/890.45/880.07ms；七日比较计划中位反而从88.67升到90.98ms，不能把所有计划都描述为提速。单并发容器CPU均值约99.7%单核，双并发约199%单核；完成同量样本的每阶段用时从单并发76.3–77.7秒/双并发78.9–79.7秒降到70.8–75.1秒/74.5–78.1秒，主要变化是工作完成时间，而非满核计算时CPU百分比下降。
+
+复现A/B（从仓库根目录，输出必须使用新目录）：
+
+```sh
+mkdir -p backend/target/sql-projection-input
+git show 93e31dc:backend/src/main/resources/analytics/online.sql \
+  > backend/target/sql-projection-input/baseline.sql
+LIBSEAT_ONLINE_SQL_PROJECTION_BENCHMARK=true \
+LIBSEAT_ONLINE_SQL_PROJECTION_BASELINE="$PWD/backend/target/sql-projection-input/baseline.sql" \
+LIBSEAT_ONLINE_SQL_PROJECTION_OUTPUT=target/sql-projection-ab-new-run \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod \
+  -Dtest=OnlineSqlProjectionBenchmarkTest,OnlineSqlProjectionEvidenceTest
+```
+
+A/B原始产物保留于忽略的backend/target/sql-projection-ab-20261210-0004/，包含两份SQL、每次时延、result.json、resources.jsonl、phase-markers.json、资源汇总、90份计划、独立verification.json及Surefire结果。测量前后核对既有正式容量结果、资源诊断结果和内核服务源码哈希不变；此前失败不重新判定。COMPLETE_AB_MEASUREMENT只表示完成三轮测量，业务正常峰值/SLO仍待校准，performanceGatePassed及retirementEligible仍为false。
+
+保留候选后，执行完整后端回归（`mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test -Dspring.profiles.active=prod`）：622项中609通过、13项按既有显式启用条件跳过，零失败、零错误。新增A/B也属于显式启用项，已另行成功运行，不与普通回归重复计数。隔离数据库、并发业务、AI适配器和报告兼容检查包含在全量回归中；原始Surefire与summary.json保留于忽略的backend/target/sql-projection-regression-20261210-0023/。再次确认源码与实际构建SQL哈希一致。
+
+随后沿用OnlineResourceDiagnosticTest，执行写入对照、仅分析/混合4档、仅分析/混合8档五组，各60秒预热/120秒采样。分析工作流仍按既定十种操作顺序开放发起，每秒4/8个，5个驱动客户端、无排队或补发；模型为确定性替身。HTTP结果如下，错误均为ANALYTICS_BUSY，所有驱动丢弃均计未服务：
+
+| 组别 | 计划/已发/错误/驱动丢弃 | 未服务率 | 写入次数/错误 | 写入P95最大增幅 |
+| --- | --- | --- | --- | --- |
+| writes | — | — | 16200 / 0 | 对照 |
+| analysis@4 | 480 / 480 / 0 / 0 | 0% | — | — |
+| mixed@4 | 480 / 480 / 0 / 0 | 0% | 15974 / 0 | +4.23% |
+| analysis@8 | 960 / 632 / 3 / 328 | 34.48% | — | — |
+| mixed@8 | 960 / 647 / 25 / 313 | 35.21% | 16030 / 0 | +5.53% |
+
+五组恢复全部通过，分析连接峰值≤2、在途≤5；业务写入保护项继续满足原20%限制。**SQL计算成本改善得到同库三轮A/B支持，HTTP失败率下降没有得到证明，8档仍未通过。** 上一轮相同专项的analysis@8/mixed@8未服务率分别35.21%/33.33%；本轮仅分析略低、混合反而更高，不能只挑BUSY次数减少而忽略驱动丢弃。两轮HTTP发生在不同时间，不将差异全部归因于SQL，也不据此改判旧结果、调整拒绝率门槛或追加其他优化。
+
+成功样本的七日看板/比较P95：analysis@4为512.66/360.75ms，mixed@4为538.16/397.52ms，analysis@8为1033.07/919.99ms，mixed@8为1046.79/1013.96ms。8档看板及混合比较仍超过原1000ms观察线；年度三类各组成功P95最高1683.24ms，不能以成功样本的年度时延抵消拒绝与驱动丢弃。业务正常容量/SLO依旧待独立校准。
+
+本次专项运行时间为2026-12-10 00:29:17–00:47:35（Asia/Shanghai），命令如下：
+
+```sh
+LIBSEAT_ONLINE_RESOURCE_DIAGNOSTIC=true \
+LIBSEAT_ONLINE_RESOURCE_OUTPUT=target/resource-projection-20261210-0029 \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineResourceDiagnosticTest
+```
+
+专项附带450次独立SQL均成功、年度总数断言通过、15份计划齐全。单/双并发执行并取得结果P95：dashboard为53.39/59.66ms，comparison为79.32/84.32ms，annualDAY为776.22/810.47ms，annualWEEK为773.28/818.89ms，annualMONTH为772.92/807.33ms。SQL阶段容器CPU仍约99.70%/199.24%单核，宿主归一化CPU约15.71%/19.30%，iowait约0.10%/0.09%；不据此宣称整机CPU已耗尽，也不将跨次时延差异全部当作优化收益。
+
+产物保留于忽略的backend/target/resource-projection-20261210-0029/：result.json、原始资源及阶段记录、资源汇总、15份计划、verification.json、验证脚本、日志、Surefire及preflight.json。Maven退出0；独立复核确认预热/采样边界、HTTP计数守恒、原未服务分母、SQL样本/计划、业务保护、恢复及历史哈希，safetyFailures为空；没有把容量拒绝或驱动丢弃转为成功。measurementStatus=DIAGNOSTIC、businessAcceptanceStatus=PENDING_CALIBRATION、performanceGatePassed=false、retirementEligible=false。最终保留的生产差异只有四列投影，未修改日常库、默认offline、知识索引或收费模型配置；本地提交不推送远端，第七阶段及离线退役仍未通过。
