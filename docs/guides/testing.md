@@ -1110,3 +1110,40 @@ mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
 专项附带450次独立SQL均成功、年度总数断言通过、15份计划齐全。单/双并发执行并取得结果P95：dashboard为53.39/59.66ms，comparison为79.32/84.32ms，annualDAY为776.22/810.47ms，annualWEEK为773.28/818.89ms，annualMONTH为772.92/807.33ms。SQL阶段容器CPU仍约99.70%/199.24%单核，宿主归一化CPU约15.71%/19.30%，iowait约0.10%/0.09%；不据此宣称整机CPU已耗尽，也不将跨次时延差异全部当作优化收益。
 
 产物保留于忽略的backend/target/resource-projection-20261210-0029/：result.json、原始资源及阶段记录、资源汇总、15份计划、verification.json、验证脚本、日志、Surefire及preflight.json。Maven退出0；独立复核确认预热/采样边界、HTTP计数守恒、原未服务分母、SQL样本/计划、业务保护、恢复及历史哈希，safetyFailures为空；没有把容量拒绝或驱动丢弃转为成功。measurementStatus=DIAGNOSTIC、businessAcceptanceStatus=PENDING_CALIBRATION、performanceGatePassed=false、retirementEligible=false。最终保留的生产差异只有四列投影，未修改日常库、默认offline、知识索引或收费模型配置；本地提交不推送远端，第七阶段及离线退役仍未通过。
+
+## 2026年12月10日 sessions 窄投影快速筛选
+
+按用户要求先做短测，以0c05f10为基线，仅在独立候选文件中将sessions的`r.*`换为`r.reservation_id,r.user_id,r.library_id,r.date,r.status,r.checkin_at`，连同原usage_ranges/usage_seconds共八列。生产online.sql保持0c05f10不变，segments四列优化继续保留，没有合入本次sessions候选。
+
+为复用既有工具，OnlineSqlProjectionBenchmarkTest增加QUICK配置及SESSIONS单变量校验，允许显式提供候选文件；默认FULL仍为三轮、每类预热5次、每客户端采样30次。QUICK默认两轮，先基线→候选、再候选→基线，每种查询每阶段预热2次，单并发5次、双并发每客户端5次；五类SQL合计300次普通执行。仅在最后一轮对七日比较及年度DAY各保留一份基线/候选计划，共4份。QUICK即使覆盖为完整样本数，也只能标记DIAGNOSTIC；测试覆盖该规则、两种投影拒绝无关改动及完整事实比较规则，共4项通过。
+
+2026-12-10 01:16:02–01:19:09（Asia/Shanghai）完成测量，约186.8秒（3分7秒，含隔离库启动、种子和事实核对）。同一命名隔离PostgreSQL17.12、Java25.0.5.1、100000预约段/80000根、原2连接和只读会话参数，固定截止2026-12-07T01:00:00Z。300次普通SQL零错误；27个人工样例及缺失签到变体共54次完整比较通过；测量前后各10次年度/七日、馆楼层区域筛选、小时及人数/秒数断言通过，前后事实哈希相同。比较仅忽略无序数组/对象键顺序，不忽略字段、数值、null或重复行。
+
+以下为候选相对同轮基线的普通SQL执行P50变化，负值表示更快；每格仅5或10个样本，只用于筛选方向，不据此证明P95、HTTP失败率或正式容量。
+
+| 查询 | 第1轮单并发% | 第2轮单并发% | 第1轮双并发% | 第2轮双并发% |
+| --- | --- | --- | --- | --- |
+| dashboard | -1.14 | +0.92 | -8.16 | +1.07 |
+| comparison | -3.10 | +0.32 | -3.17 | -2.05 |
+| annualDAY | -7.77 | -1.15 | -6.99 | -4.29 |
+| annualWEEK | -3.09 | -3.85 | -3.50 | -5.26 |
+| annualMONTH | -3.08 | -2.11 | -2.30 | -3.67 |
+
+同量查询每阶段完成时间：单并发两轮从12.28/12.17秒降至11.74/11.86秒，双并发从12.95/12.82秒降至12.43/12.26秒。四组总耗时均下降，约2.5%–4.4%；七日查询仍有少量反向波动，不能描述为全部提速。代表性计划sessions宽度168→104；年度DAY根记录哈希表峰值内存13368→8399KiB（约减少37.2%），七日比较507→316KiB。年度临时读/写块仍为2054/2216，七日比较仍为53/53，没有观察到本次投影继续减少临时块。
+
+结论：sessions候选通过正确性初筛，并显示值得继续确认的降耗信号；当前只保留试验产物，生产SQL尚未合入。没有运行全量后端回归、完整三轮大样本或4/8档HTTP负载，不将短测标记为正式验收。businessAcceptanceStatus=PENDING_CALIBRATION，performanceGatePassed=false，retirementEligible=false，旧失败结果及容量目标保持原状态。
+
+本次实际命令（候选文件按上述唯一投影变更生成，路径位于忽略目录）：
+
+```sh
+LIBSEAT_ONLINE_SQL_PROJECTION_BENCHMARK=true \
+LIBSEAT_ONLINE_SQL_PROJECTION_PROFILE=QUICK \
+LIBSEAT_ONLINE_SQL_PROJECTION_TRIAL=SESSIONS \
+LIBSEAT_ONLINE_SQL_PROJECTION_BASELINE="$PWD/backend/target/sessions-projection-input/baseline.sql" \
+LIBSEAT_ONLINE_SQL_PROJECTION_CANDIDATE="$PWD/backend/target/sessions-projection-input/candidate.sql" \
+LIBSEAT_ONLINE_SQL_PROJECTION_OUTPUT=target/sessions-projection-quick-20261210-0116 \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineSqlProjectionBenchmarkTest
+```
+
+产物在backend/target/sessions-projection-quick-20261210-0116/，含基线/候选SQL、逐次时延、4份计划、资源原始记录、verification.json、日志及Surefire；Maven退出0，采集无异常。基线SHA256为`20350427aa645f9f85ec165d8cfff14689bdfee641c46d6101e4ab4ad93d7bc9`，候选为`30db82bc74cf7710f373451d1f43dae25298210ae935f898eb686de3c6710b8b`；独立核对生产SQL、上一轮A/B及HTTP结果哈希均未改变。只提交快速筛选工具和本记录，不提交候选到生产、不推送远端。

@@ -5,6 +5,18 @@ import org.junit.jupiter.api.Test;
 
 class OnlineSqlProjectionEvidenceTest {
     final OnlineSqlProjectionBenchmarkTest benchmark=new OnlineSqlProjectionBenchmarkTest();
+    @Test void quickMeasurementsRemainDiagnosticEvenWhenSampleCountsAreOverridden(){
+        assertThat(OnlineSqlProjectionBenchmarkTest.measurementStatus(OnlineSqlProjectionBenchmarkTest.Profile.QUICK,3,5,30)).isEqualTo("DIAGNOSTIC");
+        assertThat(OnlineSqlProjectionBenchmarkTest.measurementStatus(OnlineSqlProjectionBenchmarkTest.Profile.FULL,3,5,30)).isEqualTo("COMPLETE_AB_MEASUREMENT");
+        assertThat(OnlineSqlProjectionBenchmarkTest.measurementStatus(OnlineSqlProjectionBenchmarkTest.Profile.FULL,2,2,5)).isEqualTo("DIAGNOSTIC");
+    }
+    @Test void bothProjectionTrialsRejectUnrelatedSqlChanges(){
+        for(var projection:OnlineSqlProjectionBenchmarkTest.Projection.values()){
+            String baseline="prefix "+projection.before+" suffix",candidate="prefix "+projection.after+" suffix";
+            assertThatCode(()->projection.verify(baseline,candidate)).doesNotThrowAnyException();
+            assertThatThrownBy(()->projection.verify(baseline,candidate+" changed formula")).isInstanceOf(AssertionError.class);
+        }
+    }
     @Test void equivalenceIgnoresAggregateRowOrderAndPreservesDuplicateRows(){
         var a=benchmark.facts("{\"daily\":[{\"date\":null,\"seconds\":1},{\"date\":\"2026-12-06\",\"seconds\":2},{\"date\":null,\"seconds\":1}],\"issues\":[]}");
         var b=benchmark.facts("{\"issues\":[],\"daily\":[{\"seconds\":2,\"date\":\"2026-12-06\"},{\"seconds\":1,\"date\":null},{\"seconds\":1,\"date\":null}]}");

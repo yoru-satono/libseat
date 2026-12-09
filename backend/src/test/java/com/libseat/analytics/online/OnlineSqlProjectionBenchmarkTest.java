@@ -17,12 +17,21 @@ import tools.jackson.databind.ObjectMapper;
 /** Opt-in, same-database A/B experiment. The baseline must be supplied explicitly. */
 @EnabledIfEnvironmentVariable(named="LIBSEAT_ONLINE_SQL_PROJECTION_BENCHMARK",matches="true")
 class OnlineSqlProjectionBenchmarkTest {
+    enum Profile { FULL,QUICK }
+    enum Projection {
+        SEGMENTS("select s.*,c.root_id,","select c.root_id,s.parent_id,"),
+        SESSIONS("select r.*,coalesce(d.usage_ranges,","select r.reservation_id,r.user_id,r.library_id,r.date,r.status,r.checkin_at,coalesce(d.usage_ranges,");
+        final String before,after;
+        Projection(String before,String after){this.before=before;this.after=after;}
+        void verify(String baseline,String candidate){assertThat(baseline).containsOnlyOnce(before);assertThat(candidate).isEqualTo(baseline.replace(before,after));}
+    }
     static final List<String> NAMES=List.of("dashboard","comparison","annualDAY","annualWEEK","annualMONTH");
     static final Instant CUTOFF=OnlineAcceptanceHarness.CUTOFF;
     final ObjectMapper json=new ObjectMapper();
     final Map<String,Object> evidence=new LinkedHashMap<>();
     record Execution(String result,double acquireMs,double executeMs) {}
     int setting(String key,int fallback){return Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_SQL_PROJECTION_"+key,Integer.toString(fallback)));}
+    static String measurementStatus(Profile profile,int rounds,int warmup,int samples){return profile==Profile.FULL && rounds==3 && warmup==5 && samples==30?"COMPLETE_AB_MEASUREMENT":"DIAGNOSTIC";}
     void save(Path out)throws Exception {Files.writeString(out.resolve("result.json"),json.writerWithDefaultPrettyPrinter().writeValueAsString(evidence));}
     static String hash(String value){return com.libseat.ai.knowledge.KnowledgeCatalog.hash(value);}
     Map<String,Object> args(String name){
@@ -101,17 +110,21 @@ class OnlineSqlProjectionBenchmarkTest {
     }
     Map<String,Double> summary(List<Double> v){return Map.of("p50Ms",OnlineAcceptanceHarness.Samples.percentile(v,.5),"p95Ms",OnlineAcceptanceHarness.Samples.percentile(v,.95));}
     @Test void compareProjection()throws Exception {
-        int rounds=setting("ROUNDS",3),warmup=setting("WARMUP",5),samples=setting("SAMPLES",30);
+        var profile=Profile.valueOf(System.getenv().getOrDefault("LIBSEAT_ONLINE_SQL_PROJECTION_PROFILE","FULL").toUpperCase(Locale.ROOT));
+        var projection=Projection.valueOf(System.getenv().getOrDefault("LIBSEAT_ONLINE_SQL_PROJECTION_TRIAL","SEGMENTS").toUpperCase(Locale.ROOT));
+        boolean quick=profile==Profile.QUICK;
+        int rounds=setting("ROUNDS",quick?2:3),warmup=setting("WARMUP",quick?2:5),samples=setting("SAMPLES",quick?5:30);
         assertThat(rounds).isPositive();assertThat(warmup).isPositive();assertThat(samples).isPositive();
         String baseline=Files.readString(Path.of(Objects.requireNonNull(System.getenv("LIBSEAT_ONLINE_SQL_PROJECTION_BASELINE"),"Explicit baseline SQL path required")));
-        String candidate=new ClassPathResource("analytics/online.sql").getContentAsString(StandardCharsets.UTF_8);
-        assertThat(baseline).containsOnlyOnce("select s.*,c.root_id,");
-        assertThat(candidate).isEqualTo(baseline.replace("select s.*,c.root_id,","select c.root_id,s.parent_id,"));
+        String candidatePath=System.getenv("LIBSEAT_ONLINE_SQL_PROJECTION_CANDIDATE");
+        String candidate=candidatePath==null?new ClassPathResource("analytics/online.sql").getContentAsString(StandardCharsets.UTF_8):Files.readString(Path.of(candidatePath));
+        projection.verify(baseline,candidate);
         Path out=Path.of(System.getenv().getOrDefault("LIBSEAT_ONLINE_SQL_PROJECTION_OUTPUT","target/sql-projection-"+System.currentTimeMillis()));AcceptancePolicy.reserveOutput(out);
         Files.writeString(out.resolve("baseline.sql"),baseline);Files.writeString(out.resolve("candidate.sql"),candidate);
-        evidence.put("profile","SQL_PROJECTION_AB");evidence.put("measurementStatus","INCOMPLETE");evidence.put("businessAcceptanceStatus","PENDING_CALIBRATION");evidence.put("performanceGatePassed",false);evidence.put("retirementEligible",false);
+        evidence.put("profile",quick?"SQL_PROJECTION_QUICK":"SQL_PROJECTION_AB");evidence.put("projection",projection);evidence.put("candidateSource",candidatePath==null?"application resource":"explicit trial file");evidence.put("measurementStatus","INCOMPLETE");evidence.put("businessAcceptanceStatus","PENDING_CALIBRATION");evidence.put("performanceGatePassed",false);evidence.put("retirementEligible",false);
         evidence.put("startedAt",Instant.now());evidence.put("baselineHash",hash(baseline));evidence.put("candidateHash",hash(candidate));
-        evidence.put("protocol",Map.of("rounds",rounds,"warmupPerQuery",warmup,"samplesPerClientPerQuery",samples,"clients",List.of(1,2),"order","baseline/candidate, candidate/baseline, alternating","cache","warm; no cache clearing","cutoff",CUTOFF));save(out);
+        var explainNames=quick?List.of("comparison","annualDAY"):NAMES;int planSamples=quick?1:3;
+        evidence.put("protocol",Map.of("rounds",rounds,"warmupPerQuery",warmup,"samplesPerClientPerQuery",samples,"clients",List.of(1,2),"order","baseline/candidate, candidate/baseline, alternating","cache","warm; no cache clearing","cutoff",CUTOFF,"explainQueries",explainNames,"plansPerQueryPerVariant",quick?1:rounds*planSamples));save(out);
         try(var f=new OnlineFixture()){
             f.writer.execute("alter system set track_io_timing=on");f.writer.execute("select pg_reload_conf()");
             evidence.put("goldenEquivalence",goldenEquivalence(f,baseline,candidate));OnlineAnalyticsBenchmarkTest.seed(f);
@@ -128,12 +141,12 @@ class OnlineSqlProjectionBenchmarkTest {
                         sampler.mark(prefix+"@"+clients+":sample");evidence.put(prefix+"@"+clients,measure(f,text,clients,samples));save(out);
                         System.out.println("SQL_PROJECTION "+prefix+"@"+clients+" complete");
                     }
-                    sampler.mark(prefix+":explain");for(String name:NAMES)for(int n=0;n<3;n++)Files.writeString(out.resolve(prefix.replace(':','-')+"-"+name+"-explain-"+n+".json"),sql(f,text,args(name),true).result());
+                    if(!quick || round==rounds){sampler.mark(prefix+":explain");for(String name:explainNames)for(int n=0;n<planSamples;n++)Files.writeString(out.resolve(prefix.replace(':','-')+"-"+name+"-explain-"+n+".json"),sql(f,text,args(name),true).result());}
                 }
             }
             assertThat(sampler.thread.isAlive()).isFalse();assertThat(Files.exists(out.resolve("sampler-error.txt"))).isFalse();
             evidence.put("equivalenceAfter",equivalence(f,baseline,candidate));assertThat(evidence.get("equivalenceAfter")).isEqualTo(evidence.get("equivalenceBefore"));
-            evidence.put("measurementStatus",rounds==3 && warmup==5 && samples==30?"COMPLETE_AB_MEASUREMENT":"DIAGNOSTIC");evidence.put("completedAt",Instant.now());save(out);
+            evidence.put("measurementStatus",measurementStatus(profile,rounds,warmup,samples));evidence.put("completedAt",Instant.now());save(out);
         }
     }
 }
