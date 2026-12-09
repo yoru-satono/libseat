@@ -5,6 +5,13 @@ import org.junit.jupiter.api.Test;
 
 class OnlineSqlProjectionEvidenceTest {
     final OnlineSqlProjectionBenchmarkTest benchmark=new OnlineSqlProjectionBenchmarkTest();
+    @Test void incrementalSessionsTrialRequiresCombinedBaselineAndKeepsBothPlannerFactorsAtOne(){
+        var trial=OnlineSqlProjectionBenchmarkTest.Projection.SESSIONS_ON_COMBINED;var quality=OnlineSqlProjectionBenchmarkTest.Projection.QUALITY_PARENT;
+        assertThat(trial.recursiveFactor(false)).isEqualTo(1);assertThat(trial.recursiveFactor(true)).isEqualTo(1);
+        assertThatCode(()->trial.verify(quality.after+trial.before,quality.after+trial.after)).doesNotThrowAnyException();
+        assertThatThrownBy(()->trial.verify(trial.before,trial.after)).isInstanceOf(AssertionError.class);
+        assertThatThrownBy(()->trial.verify(quality.after+trial.before,trial.after)).isInstanceOf(AssertionError.class);
+    }
     @Test void combinedTrialRequiresTheQualityPredicateAndChangesOnlyItsOwnPlannerSetting(){
         var combo=OnlineSqlProjectionBenchmarkTest.Projection.QUALITY_AND_ESTIMATE;
         assertThat(combo.recursiveFactor(false)).isEqualTo(10);assertThat(combo.recursiveFactor(true)).isEqualTo(1);
@@ -19,7 +26,8 @@ class OnlineSqlProjectionEvidenceTest {
     }
     @Test void bothProjectionTrialsRejectUnrelatedSqlChanges(){
         for(var projection:OnlineSqlProjectionBenchmarkTest.Projection.values()){
-            String baseline="prefix "+projection.before+" suffix",candidate="prefix "+projection.after+" suffix";
+            String prefix="prefix "+(projection==OnlineSqlProjectionBenchmarkTest.Projection.SESSIONS_ON_COMBINED?OnlineSqlProjectionBenchmarkTest.Projection.QUALITY_PARENT.after:"");
+            String baseline=prefix+projection.before+" suffix",candidate=prefix+projection.after+" suffix";
             assertThatCode(()->projection.verify(baseline,candidate)).doesNotThrowAnyException();
             assertThatThrownBy(()->projection.verify(baseline,candidate+" changed formula")).isInstanceOf(AssertionError.class);
         }

@@ -1243,3 +1243,37 @@ mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
 ```
 
 产物在忽略的backend/target/quality-estimate-combo-quick-20261210-0154/，含两份SQL、完整逐次时延、资源记录、4份计划、verification.json、日志和Surefire。Maven退出0；独立复核样本/计划数量、结果哈希、实际计划中的因子1，以及生产源码、构建SQL和此前五项初筛结果哈希未变。只本地提交测试工具和记录，未推送远端。
+
+## 2026年12月10日 1＋2基础上的 sessions 增量短测
+
+按用户要求比较1＋2与1＋2＋3。基线SQL直接冻结上一轮组合的candidate.sql，双方保留质量检查父ID非空过滤，recursive_worktable_factor均为1；唯一增量为sessions从`r.*`收窄至原先定义的八列。新SESSIONS_ON_COMBINED类型强制检查基线已含质量过滤、候选只有投影差异，两侧因子和证据元数据均使用实际值1。6项工具规则测试通过，包含错误基线、丢失质量过滤和估算因子边界。
+
+2026-12-10 02:02:15–02:05:02（Asia/Shanghai）完成测量，167.2秒，约2分47秒。保持同库QUICK两轮反向顺序、每类预热2次、单并发5次/双并发每客户端5次；同一10万段/8万根固定种子和截止时间、2连接、原32MiB/5秒等设置。300次普通SQL全部成功；54次人工样例/缺失签到变体，测量前后各10次年度、七日、馆楼层区域筛选及小时完整事实比较通过，前后哈希一致；4份代表性计划齐全。
+
+| 对照组 | 1＋2同量SQL秒 | 1＋2＋3秒 | 增量耗时变化% |
+| --- | --- | --- | --- |
+| 第1轮单并发 | 10.66 | 10.21 | -4.24 |
+| 第2轮单并发 | 10.92 | 10.15 | -7.00 |
+| 第1轮双并发 | 11.11 | 10.61 | -4.55 |
+| 第2轮双并发 | 11.24 | 10.73 | -4.50 |
+
+年度三类各组P50均下降，约3.2%–8.6%；七日比较下降约2.1%–5.6%。七日看板第1轮单并发及第2轮双并发P50分别上升约1.01%/0.96%（约0.45/0.43ms），另两组下降约2.00%/3.94%，不描述为全部提速。样本仅5或10个，不能据此证明P95或HTTP失败率改善。
+
+年度计划sessions宽度168→104，根记录哈希表峰值13368→8399KiB，约减少37.2%；临时读/写块仍为105/267，七日比较两侧均0/0，没有观察到额外临时块下降。年度单份计划时间820.96→796.47ms，比较66.37→66.09ms。全部基线及候选EXPLAIN settings均确认recursive_worktable_factor=1，避免误把再次降低估算因子的收益算到投影上。
+
+结论：在1＋2基础上，sessions仍显示增量降耗信号，可以将1＋2＋3作为后续确认候选。各组完成同量工作均更快，七日看板存在微小反向波动；没有证明零退化或生产容量改善。生产SQL和参数尚未合入，下一阶段仍需针对深续约链及其他规模确认因子1的适用性，再决定最终负载验证。状态保持DIAGNOSTIC、PENDING_CALIBRATION，performanceGatePassed/retirementEligible均false；没有运行全量后端或4/8档HTTP。
+
+实际命令：
+
+```sh
+LIBSEAT_ONLINE_SQL_PROJECTION_BENCHMARK=true \
+LIBSEAT_ONLINE_SQL_PROJECTION_PROFILE=QUICK \
+LIBSEAT_ONLINE_SQL_PROJECTION_TRIAL=SESSIONS_ON_COMBINED \
+LIBSEAT_ONLINE_SQL_PROJECTION_BASELINE="$PWD/backend/target/combined-sessions-increment-input/baseline.sql" \
+LIBSEAT_ONLINE_SQL_PROJECTION_CANDIDATE="$PWD/backend/target/combined-sessions-increment-input/candidate.sql" \
+LIBSEAT_ONLINE_SQL_PROJECTION_OUTPUT=target/combined-sessions-increment-quick-20261210-0201 \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineSqlProjectionBenchmarkTest
+```
+
+产物在忽略的backend/target/combined-sessions-increment-quick-20261210-0201/，包含基线/候选SQL、逐次时延、资源记录、4份计划、verification.json、日志及Surefire。Maven退出0；独立核对基线等于上一轮组合候选、实际因子1/1、样本/计划数量和事实哈希，并确认生产源码、构建SQL和此前六项结果哈希未变。只本地提交工具与记录，未推送远端。

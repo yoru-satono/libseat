@@ -23,11 +23,12 @@ class OnlineSqlProjectionBenchmarkTest {
         SESSIONS("select r.*,coalesce(d.usage_ranges,","select r.reservation_id,r.user_id,r.library_id,r.date,r.status,r.checkin_at,coalesce(d.usage_ranges,"),
         QUALITY_PARENT("where row(s.user_id,s.seat_id,s.library_id,s.date) is distinct from row(p.user_id,p.seat_id,p.library_id,p.date)","where s.parent_id is not null and row(s.user_id,s.seat_id,s.library_id,s.date) is distinct from row(p.user_id,p.seat_id,p.library_id,p.date)"),
         RECURSIVE_ESTIMATE("with recursive","with recursive"),
-        QUALITY_AND_ESTIMATE(QUALITY_PARENT.before,QUALITY_PARENT.after);
+        QUALITY_AND_ESTIMATE(QUALITY_PARENT.before,QUALITY_PARENT.after),
+        SESSIONS_ON_COMBINED(SESSIONS.before,SESSIONS.after);
         final String before,after;
         Projection(String before,String after){this.before=before;this.after=after;}
-        void verify(String baseline,String candidate){assertThat(baseline).containsOnlyOnce(before);assertThat(candidate).isEqualTo(baseline.replace(before,after));}
-        Integer recursiveFactor(boolean candidate){return this==RECURSIVE_ESTIMATE || this==QUALITY_AND_ESTIMATE?(candidate?1:10):null;}
+        void verify(String baseline,String candidate){if(this==SESSIONS_ON_COMBINED)assertThat(baseline).containsOnlyOnce(QUALITY_PARENT.after);assertThat(baseline).containsOnlyOnce(before);assertThat(candidate).isEqualTo(baseline.replace(before,after));}
+        Integer recursiveFactor(boolean candidate){if(this==SESSIONS_ON_COMBINED)return 1;return this==RECURSIVE_ESTIMATE || this==QUALITY_AND_ESTIMATE?(candidate?1:10):null;}
     }
     static final List<String> NAMES=List.of("dashboard","comparison","annualDAY","annualWEEK","annualMONTH");
     static final Instant CUTOFF=OnlineAcceptanceHarness.CUTOFF;
@@ -135,7 +136,7 @@ class OnlineSqlProjectionBenchmarkTest {
         Files.writeString(out.resolve("baseline.sql"),baseline);Files.writeString(out.resolve("candidate.sql"),candidate);
         evidence.put("profile",quick?"SQL_PROJECTION_QUICK":"SQL_PROJECTION_AB");evidence.put("projection",projection);evidence.put("candidateSource",candidatePath==null?"application resource":"explicit trial file");evidence.put("measurementStatus","INCOMPLETE");evidence.put("businessAcceptanceStatus","PENDING_CALIBRATION");evidence.put("performanceGatePassed",false);evidence.put("retirementEligible",false);
         evidence.put("startedAt",Instant.now());evidence.put("baselineHash",hash(baseline));evidence.put("candidateHash",hash(candidate));
-        if(estimates)evidence.put("recursiveWorktableFactor",Map.of("baseline",10,"candidate",1));
+        if(estimates)evidence.put("recursiveWorktableFactor",Map.of("baseline",baselineVariant.recursiveFactor(),"candidate",candidateVariant.recursiveFactor()));
         var explainNames=quick?List.of("comparison","annualDAY"):NAMES;int planSamples=quick?1:3;
         evidence.put("protocol",Map.of("rounds",rounds,"warmupPerQuery",warmup,"samplesPerClientPerQuery",samples,"clients",List.of(1,2),"order","baseline/candidate, candidate/baseline, alternating","cache","warm; no cache clearing","cutoff",CUTOFF,"explainQueries",explainNames,"plansPerQueryPerVariant",quick?1:rounds*planSamples));save(out);
         try(var f=new OnlineFixture()){
