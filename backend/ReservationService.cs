@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Npgsql;
 
 namespace LibSeat.Api;
@@ -34,6 +33,14 @@ public sealed partial class ReservationService(NpgsqlDataSource dataSource, Time
             return Failure("A0410", "座位不存在", "Seat not found", english);
         }
 
+        var result = await CreateLockedAsync(connection, transaction, userId, user, seat, slot, english, null, cancellationToken);
+        if (result.Code == "00000") await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    private async Task<ApiResult<ReservationResponse>> CreateLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        Guid userId, Account user, Seat seat, ReservationSlot slot, bool english, Guid? confirmedWaitlist, CancellationToken cancellationToken)
+    {
         var now = clock.GetUtcNow();
         if (AllocationError(user, now) is { } accountError)
         {
@@ -75,11 +82,10 @@ public sealed partial class ReservationService(NpgsqlDataSource dataSource, Time
 
         var (reservationId, createdAt) = await InsertReservationAsync(connection, transaction, userId, slot, cancellationToken);
         await InsertNotificationAsync(connection, transaction, userId, reservationId, slot, seat, user.Locale, cancellationToken);
-        await ConvertMatchingWaitlistsAsync(connection, transaction, userId, reservationId, slot, cancellationToken);
+        await ConvertMatchingWaitlistsAsync(connection, transaction, userId, reservationId, slot, confirmedWaitlist, cancellationToken);
 
         var booking = new Booking(reservationId, userId, slot, "ACTIVE", null, null, null, null, createdAt, null, null);
         var response = Project(booking, seat, rules, true, false, false, LocalTimeAt(clock.GetUtcNow()), english);
-        await transaction.CommitAsync(cancellationToken);
         return ApiResult<ReservationResponse>.Success(response);
     }
 
@@ -100,14 +106,15 @@ public sealed partial class ReservationService(NpgsqlDataSource dataSource, Time
     private static bool OverDailyLimit(ReservationSlot slot, Rules rules, long usedSeconds) =>
         usedSeconds + (slot.End - slot.Start).TotalSeconds > rules.DailyHours * 3600L;
 
-    private static ApiResult<ReservationResponse>? ValidateSlotTime(ReservationSlot slot, DateTime localNow, bool english)
+    private static ApiResult<ReservationResponse>? ValidateSlotTime(ReservationSlot slot, DateTime localNow, bool english,
+        bool separateOrderError = true)
     {
-        if (slot.Start >= slot.End)
+        if (separateOrderError && slot.Start >= slot.End)
         {
             return Failure("A0402", "开始时间必须早于结束时间", "Start time must be before end time.", english);
         }
 
-        if (slot.Start.Ticks % TimeSpan.TicksPerMinute != 0 || slot.End.Ticks % TimeSpan.TicksPerMinute != 0)
+        if (slot.Start >= slot.End || slot.Start.Ticks % TimeSpan.TicksPerMinute != 0 || slot.End.Ticks % TimeSpan.TicksPerMinute != 0)
         {
             return Failure("A0402", "时段必须为整分钟且开始早于结束", "Use whole minutes and choose a start time before the end.", english);
         }
@@ -235,35 +242,18 @@ public sealed partial class ReservationService(NpgsqlDataSource dataSource, Time
         var date = slot.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var start = slot.Start.ToString("HH:mm", CultureInfo.InvariantCulture);
         var end = slot.End.ToString("HH:mm", CultureInfo.InvariantCulture);
-        var english = locale == "en-US";
-        var title = english ? "Reservation confirmed" : "预约成功";
-        var content = english
-            ? $"Your reservation at {seat.LibraryName} on {date}, {start}–{end} for seat {seat.Number} is confirmed."
-            : $"您已成功预约 {seat.LibraryName} {date} {start}–{end} 的座位 {seat.Number}。";
-
-        return WriteNotificationAsync(connection, transaction, userId, "RESERVATION_SUCCESS", reservationId, title, content,
-            new Dictionary<string, string> { ["library"] = seat.LibraryName, ["date"] = date, ["start"] = start, ["end"] = end, ["seat"] = seat.Number },
+        return NotificationService.WriteAsync(connection, transaction, userId, "RESERVATION_SUCCESS", reservationId, locale,
+            new() { ["library"] = seat.LibraryName, ["date"] = date, ["start"] = start, ["end"] = end, ["seat"] = seat.Number },
             cancellationToken);
     }
 
-    private static async Task WriteNotificationAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        Guid userId, string type, Guid relatedId, string title, string content, Dictionary<string, string> arguments,
-        CancellationToken cancellationToken)
-    {
-        await using var command = Command(connection, transaction, """
-            INSERT INTO notifications (user_id, type, title, content, related_id, template_id, template_args)
-            VALUES ($1, CAST($2 AS notification_type), $3, $4, $5, $6, CAST($7 AS jsonb))
-            """, userId, type, title, content, relatedId, type + ":v1", JsonSerializer.Serialize(arguments));
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
-
     private async Task ConvertMatchingWaitlistsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        Guid userId, Guid reservationId, ReservationSlot slot, CancellationToken cancellationToken)
+        Guid userId, Guid reservationId, ReservationSlot slot, Guid? confirmedWaitlist, CancellationToken cancellationToken)
     {
         await using var command = Command(connection, transaction, """
             WITH candidates AS (
                 SELECT waitlist_id, status FROM waitlists WHERE user_id = $1 AND seat_id = $2 AND date = $3
-                AND status IN ('WAITING', 'NOTIFIED') AND start_time <= $4 AND end_time >= $5
+                AND status IN ('WAITING', 'NOTIFIED') AND (waitlist_id = $8 OR (start_time <= $4 AND end_time >= $5))
             ), converted AS (
                 UPDATE waitlists w SET status = 'CONVERTED' FROM candidates c WHERE w.waitlist_id = c.waitlist_id
                 RETURNING w.waitlist_id, c.status::text AS previous_status, w.offered_start_time, w.offered_end_time,
@@ -272,8 +262,10 @@ public sealed partial class ReservationService(NpgsqlDataSource dataSource, Time
             INSERT INTO waitlist_events (waitlist_id, occurred_at, from_status, to_status, event_type,
                 terminal_reason, offered_start_time, offered_end_time, notification_deadline, reservation_id, conversion_source)
             SELECT waitlist_id, $6, previous_status, 'CONVERTED', 'TERMINATED', 'CONVERTED',
-                offered_start_time, offered_end_time, notification_deadline, $7, 'RESERVATION_MATCH' FROM converted
+                offered_start_time, offered_end_time, notification_deadline, $7,
+                CASE WHEN waitlist_id = $8 THEN 'WAITLIST_CONFIRM' ELSE 'RESERVATION_MATCH' END FROM converted
             """, userId, slot.SeatId, slot.Date, slot.Start, slot.End, clock.GetUtcNow(), reservationId);
+        AddNullable(command, NpgsqlTypes.NpgsqlDbType.Uuid, confirmedWaitlist);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 

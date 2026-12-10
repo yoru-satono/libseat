@@ -119,23 +119,8 @@ public sealed class AuthAccounts(NpgsqlDataSource dataSource)
     private static DateTimeOffset? ReadTime(NpgsqlDataReader reader, int column) =>
         reader.IsDBNull(column) ? null : reader.GetFieldValue<DateTimeOffset>(column);
 
-    private static async Task InsertLockNotificationAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        UserProfileResponse profile, CancellationToken cancellationToken)
-    {
-        var english = profile.PreferredLocale == "en-US";
-        var title = english ? "Account locked" : "账号已被锁定";
-        var content = english
-            ? $"Your account was locked for {MaxFailedAttempts} failed sign-in attempts in a row. Try again in {LockMinutes} minutes."
-            : $"您的账号因连续 {MaxFailedAttempts} 次密码错误已被锁定 {LockMinutes} 分钟，请稍后重试。";
-        await using var command = new NpgsqlCommand("""
-            INSERT INTO notifications (user_id, type, title, content, template_id, template_args)
-            VALUES ($1, 'ACCOUNT_LOCKED', $2, $3, 'ACCOUNT_LOCKED:v1', jsonb_build_object('attempts', $4, 'minutes', $5))
-            """, connection, transaction);
-        command.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = profile.Id });
-        command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = title });
-        command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = content });
-        command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = MaxFailedAttempts.ToString() });
-        command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = LockMinutes.ToString() });
-        await command.ExecuteNonQueryAsync(cancellationToken);
-    }
+    private static Task InsertLockNotificationAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        UserProfileResponse profile, CancellationToken cancellationToken) =>
+        NotificationService.WriteAsync(connection, transaction, profile.Id, "ACCOUNT_LOCKED", null, profile.PreferredLocale,
+            new() { ["attempts"] = MaxFailedAttempts.ToString(), ["minutes"] = LockMinutes.ToString() }, cancellationToken);
 }

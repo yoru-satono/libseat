@@ -45,8 +45,8 @@ public sealed class SeatController(NpgsqlDataSource dataSource) : ControllerBase
         var validEnd = ApiLocalTime.TryParse(query.EndTime, out var end);
         if ((query.Date is not null && !validDate) || (query.StartTime is not null && !validStart) ||
             (query.EndTime is not null && !validEnd) || query.Area is not (null or "QUIET" or "DISCUSSION" or "COMPUTER") ||
-            !TryOptionalBoolean(query.HasComputer, out var hasComputer) || !TryOptionalBoolean(query.HasPower, out var hasPower) ||
-            !TryOptionalBoolean(query.HasWindow, out var hasWindow) || !TryOptionalBoolean(query.AvailableOnly, out var availableOnly))
+            !ApiQuery.TryOptionalBoolean(query.HasComputer, out var hasComputer) || !ApiQuery.TryOptionalBoolean(query.HasPower, out var hasPower) ||
+            !ApiQuery.TryOptionalBoolean(query.HasWindow, out var hasWindow) || !ApiQuery.TryOptionalBoolean(query.AvailableOnly, out var availableOnly))
         {
             return ApiResult<PageResult<SeatResponse>>.InvalidFormat(Request);
         }
@@ -152,14 +152,4 @@ public sealed class SeatController(NpgsqlDataSource dataSource) : ControllerBase
         reader.IsDBNull(10) ? null : reader.GetDecimal(10), reader.IsDBNull(11) ? null : reader.GetDecimal(11),
         reader.IsDBNull(12) ? null : reader.GetBoolean(12));
 
-    private static bool TryOptionalBoolean(string? value, out bool? parsed)
-    {
-        parsed = value?.Trim().ToLowerInvariant() switch
-        {
-            "true" or "on" or "yes" or "1" => true,
-            "false" or "off" or "no" or "0" => false,
-            _ => null
-        };
-        return string.IsNullOrWhiteSpace(value) || parsed.HasValue;
-    }
 }

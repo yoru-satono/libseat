@@ -1,16 +1,25 @@
 using System.Globalization;
+using Npgsql;
 
 namespace LibSeat.Api;
 
 public sealed partial class ReservationService
 {
     private sealed record WaitingEntry(Guid Id, Guid UserId, TimeOnly Start, TimeOnly End, Account Account);
+    private sealed record SeatRelease(NpgsqlConnection Connection, NpgsqlTransaction Transaction,
+        Seat Seat, ReservationSlot Slot, DateTimeOffset Now, CancellationToken Token);
 
-    private async Task OfferReleasedSlotAsync(Mutation change, TimeOnly releasedStart, TimeOnly releasedEnd)
+    private Task OfferReleasedSlotAsync(Mutation change, TimeOnly releasedStart, TimeOnly releasedEnd) =>
+        OfferReleasedSlotAsync(new SeatRelease(change.Connection, change.Transaction, change.Seat,
+            change.Booking.Slot with { Start = releasedStart, End = releasedEnd }, change.Now, change.Token));
+
+    private async Task OfferReleasedSlotAsync(SeatRelease change)
     {
+        var slot = change.Slot;
+        var releasedStart = slot.Start;
+        var releasedEnd = slot.End;
         if (releasedStart >= releasedEnd) return;
 
-        var slot = change.Booking.Slot;
         // The caller holds the seat lock and has already applied the reservation state changes.
         await using var openOffer = Command(change.Connection, change.Transaction, """
             SELECT EXISTS (SELECT 1 FROM waitlists WHERE seat_id = $1 AND date = $2 AND status = 'NOTIFIED'
@@ -50,14 +59,12 @@ public sealed partial class ReservationService
                 conflicts.Add((reader.GetFieldValue<TimeOnly>(0), reader.GetFieldValue<TimeOnly>(1)));
         }
 
-        var now = change.LocalNow;
-        var remainder = now.Ticks % TimeSpan.TicksPerMinute;
-        var earliest = remainder == 0 ? now : now.AddTicks(TimeSpan.TicksPerMinute - remainder);
+        var earliest = RoundUpMinute(LocalTimeAt(change.Now));
         foreach (var waiting in queue)
         {
             if (AllocationError(waiting.Account, change.Now) is not null)
             {
-                await ExpireIneligibleWaitlistAsync(change, waiting);
+                await TerminateWaitlistAsync(change, waiting.Id, "WAITING", "INELIGIBLE");
                 continue;
             }
 
@@ -90,7 +97,13 @@ public sealed partial class ReservationService
         }
     }
 
-    private static async Task ExpireIneligibleWaitlistAsync(Mutation change, WaitingEntry waiting)
+    private static DateTime RoundUpMinute(DateTime local)
+    {
+        var remainder = local.Ticks % TimeSpan.TicksPerMinute;
+        return remainder == 0 ? local : local.AddTicks(TimeSpan.TicksPerMinute - remainder);
+    }
+
+    private static async Task TerminateWaitlistAsync(SeatRelease change, Guid waitlistId, string status, string reason)
     {
         await using var command = Command(change.Connection, change.Transaction, """
             WITH updated AS (
@@ -99,13 +112,13 @@ public sealed partial class ReservationService
             )
             INSERT INTO waitlist_events (waitlist_id, occurred_at, from_status, to_status, event_type, terminal_reason,
                 offered_start_time, offered_end_time, notification_deadline)
-            SELECT waitlist_id, $2, 'WAITING', 'EXPIRED', 'TERMINATED', 'INELIGIBLE', offered_start_time, offered_end_time,
+            SELECT waitlist_id, $2, $3, 'EXPIRED', 'TERMINATED', $4, offered_start_time, offered_end_time,
                 CASE WHEN notified_at IS NOT NULL THEN expires_at END FROM updated
-            """, waiting.Id, change.Now);
+            """, waitlistId, change.Now, status, reason);
         await command.ExecuteNonQueryAsync(change.Token);
     }
 
-    private static async Task NotifyWaitlistAsync(Mutation change, WaitingEntry waiting, TimeOnly start, TimeOnly end,
+    private static async Task NotifyWaitlistAsync(SeatRelease change, WaitingEntry waiting, TimeOnly start, TimeOnly end,
         DateTimeOffset expiresAt)
     {
         await using var command = Command(change.Connection, change.Transaction, """
@@ -120,15 +133,10 @@ public sealed partial class ReservationService
         await command.ExecuteNonQueryAsync(change.Token);
 
         var number = change.Seat.Number;
-        var date = change.Booking.Slot.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var date = change.Slot.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var startLabel = LabelTime(start);
         var endLabel = LabelTime(end);
-        var english = waiting.Account.Locale == "en-US";
-        var title = english ? "A waitlisted seat is available" : "等待的座位已可预约";
-        var content = english
-            ? $"Seat {number} is available on {date}, {startLabel}–{endLabel}. Confirm within five minutes. The seat is not held for you."
-            : $"座位 {number}（{date} {startLabel}–{endLabel}）可预约。请在 5 分钟内确认，不保留座位，以提交成功为准。";
-        await WriteNotificationAsync(change.Connection, change.Transaction, waiting.UserId, "WAITLIST_AVAILABLE", waiting.Id,
-            title, content, new() { ["seat"] = number, ["date"] = date, ["start"] = startLabel, ["end"] = endLabel }, change.Token);
+        await NotificationService.WriteAsync(change.Connection, change.Transaction, waiting.UserId, "WAITLIST_AVAILABLE", waiting.Id,
+            waiting.Account.Locale, new() { ["seat"] = number, ["date"] = date, ["start"] = startLabel, ["end"] = endLabel }, change.Token);
     }
 }

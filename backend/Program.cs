@@ -9,7 +9,8 @@ var connectionString = builder.Configuration.GetConnectionString("LibSeat")
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ReservationService>();
-if (builder.Configuration.GetValue("Reservations:ExpiryEnabled", true))
+builder.Services.AddScoped<NotificationService>();
+if (builder.Configuration.GetValue("Reservations:ExpiryEnabled", true) || builder.Configuration.GetValue("Waitlists:ExpiryEnabled", true))
 {
     builder.Services.AddHostedService<ReservationExpiryWorker>();
 }

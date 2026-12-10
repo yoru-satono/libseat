@@ -17,7 +17,6 @@ public sealed record ReservationResponse(
 [Route("api/v1/reservations")]
 public sealed class ReservationController(ReservationService reservations) : ControllerBase
 {
-    public sealed record CreateRequest(string? SeatId, string? Date, string? StartTime, string? EndTime);
     public sealed record CancelRequest(string? CancelReason);
     public sealed record CheckinRequest(string? QrToken);
     public sealed record RenewRequest(string? NewEndTime);
@@ -91,34 +90,10 @@ public sealed class ReservationController(ReservationService reservations) : Con
         TryId(reservationId, out var id) ? reservations.CheckoutAsync(UserId, id, English, cancellationToken) : InvalidFormat();
 
     [HttpPost]
-    public Task<ApiResult<ReservationResponse>> Create(CreateRequest request, CancellationToken cancellationToken)
+    public Task<ApiResult<ReservationResponse>> Create(ReservationSlotRequest request, CancellationToken cancellationToken)
     {
-        var seatValue = TrimOrNull(request.SeatId);
-        var dateValue = TrimOrNull(request.Date);
-        var startValue = TrimOrNull(request.StartTime);
-        var endValue = TrimOrNull(request.EndTime);
-        var validSeat = Guid.TryParseExact(seatValue, "D", out var seatId) && seatValue?.Length == 36;
-        var validDate = DateOnly.TryParseExact(dateValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date);
-        var validStart = ApiLocalTime.TryParse(startValue, out var start);
-        var validEnd = ApiLocalTime.TryParse(endValue, out var end);
-        if ((seatValue is not null && !validSeat) || (dateValue is not null && !validDate) ||
-            (startValue is not null && !validStart) || (endValue is not null && !validEnd))
-        {
-            return Task.FromResult(ApiResult<ReservationResponse>.InvalidFormat(Request));
-        }
-
-        if (seatValue is null || dateValue is null || startValue is null || endValue is null)
-        {
-            var fields = new List<string>();
-            if (seatValue is null) fields.Add("seatId");
-            if (dateValue is null) fields.Add("date");
-            if (startValue is null) fields.Add("startTime");
-            if (endValue is null) fields.Add("endTime");
-            return Task.FromResult(ApiResult<ReservationResponse>.MissingFields(Request, fields, notBlank: false));
-        }
-
-        var slot = new ReservationSlot(seatId, date, start, end);
-        return reservations.CreateAsync(UserId, slot, English, cancellationToken);
+        if (request.Validate<ReservationResponse>(Request, out var slot) is { } error) return Task.FromResult(error);
+        return reservations.CreateAsync(UserId, slot!, English, cancellationToken);
     }
 
     private Guid UserId => JwtAuthentication.CurrentProfile(HttpContext).Id;
@@ -135,6 +110,42 @@ public sealed class ReservationController(ReservationService reservations) : Con
         if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)) return false;
         date = parsed;
         return true;
+    }
+
+    private static string? TrimOrNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}
+
+public sealed record ReservationSlotRequest(string? SeatId, string? Date, string? StartTime, string? EndTime)
+{
+    internal ApiResult<T>? Validate<T>(HttpRequest request, out ReservationSlot? slot) where T : class
+    {
+        slot = null;
+        var seatValue = TrimOrNull(SeatId);
+        var dateValue = TrimOrNull(Date);
+        var startValue = TrimOrNull(StartTime);
+        var endValue = TrimOrNull(EndTime);
+        var validSeat = Guid.TryParseExact(seatValue, "D", out var seatId) && seatValue?.Length == 36;
+        var validDate = DateOnly.TryParseExact(dateValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date);
+        var validStart = ApiLocalTime.TryParse(startValue, out var start);
+        var validEnd = ApiLocalTime.TryParse(endValue, out var end);
+        if ((seatValue is not null && !validSeat) || (dateValue is not null && !validDate) ||
+            (startValue is not null && !validStart) || (endValue is not null && !validEnd))
+        {
+            return ApiResult<T>.InvalidFormat(request);
+        }
+
+        if (seatValue is null || dateValue is null || startValue is null || endValue is null)
+        {
+            var fields = new List<string>();
+            if (seatValue is null) fields.Add("seatId");
+            if (dateValue is null) fields.Add("date");
+            if (startValue is null) fields.Add("startTime");
+            if (endValue is null) fields.Add("endTime");
+            return ApiResult<T>.MissingFields(request, fields, notBlank: false);
+        }
+
+        slot = new ReservationSlot(seatId, date, start, end);
+        return null;
     }
 
     private static string? TrimOrNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

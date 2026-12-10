@@ -222,31 +222,12 @@ public sealed partial class ReservationService
     {
         var slot = change.Booking.Slot;
         var date = slot.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var start = LabelTime(slot.Start);
-        var end = LabelTime(endTime);
         var seat = change.Seat;
-        var english = change.Account.Locale == "en-US";
-        var args = new Dictionary<string, string> { ["library"] = seat.LibraryName, ["date"] = date, ["seat"] = seat.Number, ["end"] = end };
-        string title;
-        string content;
-        if (type == "RENEWAL_SUCCESS")
-        {
-            title = english ? "Reservation extended" : "续约成功";
-            content = english
-                ? $"Your reservation at {seat.LibraryName} on {date} for seat {seat.Number} was extended to {end}."
-                : $"您在 {seat.LibraryName} {date} 的座位 {seat.Number} 已续约至 {end}。";
-        }
-        else
-        {
-            args["start"] = start;
-            title = english ? "Reservation canceled" : "预约已取消";
-            content = english
-                ? $"Your reservation at {seat.LibraryName} on {date}, {start}–{end} for seat {seat.Number} was canceled."
-                : $"您在 {seat.LibraryName} {date} {start}–{end} 的座位 {seat.Number} 预约已取消。";
-        }
+        var args = new Dictionary<string, string> { ["library"] = seat.LibraryName, ["date"] = date, ["seat"] = seat.Number, ["end"] = LabelTime(endTime) };
+        if (type == "RESERVATION_CANCELLED") args["start"] = LabelTime(slot.Start);
 
-        return WriteNotificationAsync(change.Connection, change.Transaction, change.Booking.UserId,
-            type, relatedId, title, content, args, change.Token);
+        return NotificationService.WriteAsync(change.Connection, change.Transaction, change.Booking.UserId,
+            type, relatedId, change.Account.Locale, args, change.Token);
     }
 
     // Java's LocalTime text omits seconds at the minute boundary and trims fractional zeros.

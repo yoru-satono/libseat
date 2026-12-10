@@ -5,19 +5,30 @@ namespace LibSeat.Api;
 
 public sealed partial class ReservationService
 {
-    public async Task RunExpiryPassAsync(ILogger logger, CancellationToken cancellationToken)
+    public Task RunExpiryPassAsync(ILogger logger, CancellationToken cancellationToken) => ScanExpiryAsync($"""
+        SELECT reservation_id FROM reservations WHERE date <= $1 AND status IN ({OccupyingStates})
+            AND ($2 IS NULL OR reservation_id > $2) ORDER BY reservation_id LIMIT 256
+        """, NpgsqlDbType.Date, DateOnly.FromDateTime(LocalTimeAt(clock.GetUtcNow())), "reservation", async (id, token) =>
     {
-        var today = DateOnly.FromDateTime(LocalTimeAt(clock.GetUtcNow()));
+        var result = await MutateAsync(null, id, true, ExpireAsync, token);
+        if (result.Code != "00000") logger.LogWarning("Reservation {ReservationId} expiry returned {Code}", id, result.Code);
+    }, logger, cancellationToken);
+
+    public Task RunWaitlistExpiryPassAsync(ILogger logger, CancellationToken cancellationToken) => ScanExpiryAsync("""
+        SELECT waitlist_id FROM waitlists WHERE expires_at <= $1 AND status IN ('WAITING', 'NOTIFIED')
+            AND ($2 IS NULL OR waitlist_id > $2) ORDER BY waitlist_id LIMIT 256
+        """, NpgsqlDbType.TimestampTz, clock.GetUtcNow(), "waitlist entry", ExpireWaitlistAsync, logger, cancellationToken);
+
+    private async Task ScanExpiryAsync(string sql, NpgsqlDbType cutoffType, object cutoff, string subject,
+        Func<Guid, CancellationToken, Task> expire, ILogger logger, CancellationToken cancellationToken)
+    {
         Guid? cursor = null;
         while (true)
         {
             var ids = new List<Guid>();
-            await using (var command = dataSource.CreateCommand($"""
-                SELECT reservation_id FROM reservations WHERE date <= $1 AND status IN ({OccupyingStates})
-                    AND ($2 IS NULL OR reservation_id > $2) ORDER BY reservation_id LIMIT 256
-                """))
+            await using (var command = dataSource.CreateCommand(sql))
             {
-                AddNullable(command, NpgsqlDbType.Date, today);
+                AddNullable(command, cutoffType, cutoff);
                 AddNullable(command, NpgsqlDbType.Uuid, cursor);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken)) ids.Add(reader.GetGuid(0));
@@ -30,17 +41,36 @@ public sealed partial class ReservationService
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    var result = await MutateAsync(null, id, true, ExpireAsync, cancellationToken);
-                    if (result.Code != "00000") logger.LogWarning("Reservation {ReservationId} expiry returned {Code}", id, result.Code);
+                    await expire(id, cancellationToken);
                 }
                 catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
                 {
-                    logger.LogError(exception, "Could not process expiry for reservation {ReservationId}", id);
+                    logger.LogError(exception, "Could not process expiry for {Subject} {Id}", subject, id);
                 }
             }
 
             cursor = ids[^1];
         }
+    }
+
+    private async Task ExpireWaitlistAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+        var snapshot = await FindWaitlistAsync(connection, transaction, id, forUpdate: false, cancellationToken);
+        if (snapshot is null) return;
+
+        // Expiry has no account write and takes the seat lock before the waitlist row.
+        var seat = await LockSeatAsync(connection, transaction, snapshot.Slot.SeatId, cancellationToken);
+        if (seat is null) return;
+        var entry = await FindWaitlistAsync(connection, transaction, id, forUpdate: true, cancellationToken);
+        var now = clock.GetUtcNow();
+        if (entry is null || entry.ExpiresAt > now || entry.Status is not ("WAITING" or "NOTIFIED")) return;
+
+        var change = new SeatRelease(connection, transaction, seat, entry.OfferedSlot, now, cancellationToken);
+        await TerminateWaitlistAsync(change, id, entry.Status, entry.Status == "NOTIFIED" ? "OFFER_EXPIRED" : "WAIT_EXPIRED");
+        await OfferReleasedSlotAsync(change);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     private async Task<ApiResult<ReservationResponse>> ExpireAsync(Mutation change)
@@ -57,11 +87,8 @@ public sealed partial class ReservationService
                 var account = change.Account;
                 var count = account.NoShowCount + 1;
                 var suspendedUntil = account.SuspendedUntil;
-                var english = account.Locale == "en-US";
-                await WriteNotificationAsync(change.Connection, change.Transaction, booking.UserId, "NO_SHOW_WARNING", booking.Id,
-                    english ? "Missed reservation" : "爽约提醒",
-                    english ? "You did not check in within the allowed window. The reservation was marked as a no-show."
-                            : "您的预约未在签到窗口内签到，已标记为爽约。", new(), change.Token);
+                await NotificationService.WriteAsync(change.Connection, change.Transaction, booking.UserId, "NO_SHOW_WARNING", booking.Id,
+                    account.Locale, new(), change.Token);
                 if (count >= rules.NoShowThreshold)
                 {
                     count = 0;
@@ -69,9 +96,8 @@ public sealed partial class ReservationService
                     var localUntil = TimeZoneInfo.ConvertTime(suspendedUntil.Value, BusinessZone);
                     var until = localUntil.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T" +
                         LabelTime(TimeOnly.FromDateTime(localUntil.DateTime)) + localUntil.ToString("zzz", CultureInfo.InvariantCulture);
-                    await WriteNotificationAsync(change.Connection, change.Transaction, booking.UserId, "ACCOUNT_SUSPENDED", booking.Id,
-                        english ? "Reservation privileges suspended" : "预约权限已暂停",
-                        (english ? "Your reservation privileges are suspended due to repeated no-shows until " : "因累计爽约，预约权限暂停至 ") + until,
+                    await NotificationService.WriteAsync(change.Connection, change.Transaction, booking.UserId, "ACCOUNT_SUSPENDED", booking.Id,
+                        account.Locale,
                         new() { ["until"] = until }, change.Token);
                 }
 
@@ -91,10 +117,19 @@ public sealed partial class ReservationService
     }
 }
 
-internal sealed class ReservationExpiryWorker(IServiceScopeFactory scopeFactory, TimeProvider clock,
+internal sealed class ReservationExpiryWorker(IServiceScopeFactory scopeFactory, TimeProvider clock, IConfiguration configuration,
     ILogger<ReservationExpiryWorker> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) => Task.WhenAll(
+        configuration.GetValue("Reservations:ExpiryEnabled", true)
+            ? RunLoopAsync("reservations", TimeSpan.FromMinutes(5), (service, token) => service.RunExpiryPassAsync(logger, token), stoppingToken)
+            : Task.CompletedTask,
+        configuration.GetValue("Waitlists:ExpiryEnabled", true)
+            ? RunLoopAsync("waitlists", TimeSpan.FromMinutes(1), (service, token) => service.RunWaitlistExpiryPassAsync(logger, token), stoppingToken)
+            : Task.CompletedTask);
+
+    private async Task RunLoopAsync(string subject, TimeSpan interval, Func<ReservationService, CancellationToken, Task> run,
+        CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -102,14 +137,14 @@ internal sealed class ReservationExpiryWorker(IServiceScopeFactory scopeFactory,
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var reservations = scope.ServiceProvider.GetRequiredService<ReservationService>();
-                await reservations.RunExpiryPassAsync(logger, stoppingToken);
+                await run(reservations, stoppingToken);
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {
-                logger.LogError(exception, "Could not scan expiring reservations");
+                logger.LogError(exception, "Could not scan expiring {Subject}", subject);
             }
 
-            await Task.Delay(TimeSpan.FromMinutes(5), clock, stoppingToken);
+            await Task.Delay(interval, clock, stoppingToken);
         }
     }
 }

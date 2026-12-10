@@ -89,6 +89,55 @@ Check((bool)(await ExecuteAsync("""
     """, missedOwner, clock.Now.AddDays(7)))!, "expiry suspends once and resets the counter");
 Console.WriteLine("Fixed-clock reservation boundaries, renewals, checkout quota, and repeated expiry passed.");
 
+var waitingOwner = await UserAsync();
+var waitingSeat = await SeatAsync("Waitlist Boundary");
+clock.Now = At(10, 0);
+var waiting = await reservations.JoinWaitlistAsync(waitingOwner, new(waitingSeat, day, new(11, 30), new(12, 0)), true, ct);
+Check(waiting.Data?.ExpiresAt == At(11, 30), "waiting deadline is one minimum duration before the end");
+var waitingId = waiting.Data!.Id;
+clock.Now = At(11, 30).AddTicks(-10);
+await reservations.RunWaitlistExpiryPassAsync(NullLogger.Instance, ct);
+Check(await WaitlistStatusAsync(waitingId) == "WAITING", "waiting remains active before deadline");
+clock.Now = At(11, 30);
+await reservations.RunWaitlistExpiryPassAsync(NullLogger.Instance, ct);
+await reservations.RunWaitlistExpiryPassAsync(NullLogger.Instance, ct);
+Check(await WaitlistStatusAsync(waitingId) == "EXPIRED", "waiting expires at the deadline");
+Check(await WaitlistTerminalAsync(waitingId) == "WAIT_EXPIRED", "waiting expiry event");
+
+var offerSeat = await SeatAsync("Waitlist Expiry");
+var offerOwner = await UserAsync();
+var nextOwner = await UserAsync();
+var holding = await BookingAsync(owner, offerSeat, new(14, 0), new(15, 0), "ACTIVE");
+var request = new ReservationSlot(offerSeat, day, new(14, 0), new(15, 0));
+var firstOffer = (await reservations.JoinWaitlistAsync(offerOwner, request, true, ct)).Data!.Id;
+var nextOffer = (await reservations.JoinWaitlistAsync(nextOwner, request, true, ct)).Data!.Id;
+await ExecuteAsync("UPDATE waitlists SET created_at = created_at - interval '1 second' WHERE waitlist_id = $1", firstOffer);
+Code(await reservations.CancelAsync(owner, holding, null, true, ct), "00000", "release to first waiter");
+Check(await WaitlistStatusAsync(firstOffer) == "NOTIFIED" && await WaitlistStatusAsync(nextOffer) == "WAITING", "single live offer");
+
+clock.Now = clock.Now.AddMinutes(5);
+Code(await reservations.ConfirmWaitlistAsync(offerOwner, firstOffer, true, ct), "A0400", "confirm at exclusive offer deadline");
+await Task.WhenAll(reservations.RunWaitlistExpiryPassAsync(NullLogger.Instance, ct), reservations.RunWaitlistExpiryPassAsync(NullLogger.Instance, ct));
+await reservations.RunWaitlistExpiryPassAsync(NullLogger.Instance, ct);
+Check(await WaitlistStatusAsync(firstOffer) == "EXPIRED" && await WaitlistTerminalAsync(firstOffer) == "OFFER_EXPIRED", "offer expiry event");
+Check(await WaitlistStatusAsync(nextOffer) == "NOTIFIED", "expired offer passes to next waiter");
+Check((long)(await ExecuteAsync("SELECT count(*) FROM notifications WHERE related_id = $1 AND type = 'WAITLIST_AVAILABLE'", nextOffer))! == 1,
+    "concurrent and repeated expiry notify the next waiter once");
+
+var roundingSeat = await SeatAsync("Waitlist Round Start");
+var roundingOwner = await UserAsync();
+var roundedOffer = (Guid)(await ExecuteAsync("""
+    INSERT INTO waitlists (user_id, seat_id, date, start_time, end_time, status, notified_at, expires_at, offered_start_time, offered_end_time)
+    VALUES ($1, $2, $3, '09:00', '11:00', 'NOTIFIED', $4, $5, '09:00', '11:00') RETURNING waitlist_id
+    """, roundingOwner, roundingSeat, day, At(9, 29), At(9, 34)))!;
+clock.Now = At(9, 30).AddTicks(10);
+var rounded = await reservations.ConfirmWaitlistAsync(roundingOwner, roundedOffer, true, ct);
+Code(rounded, "00000", "confirm an offer whose start has elapsed");
+Check(rounded.Data?.StartTime == new TimeOnly(9, 31), "offer start rounds up to a whole minute");
+Check((string?)(await ExecuteAsync("SELECT conversion_source FROM waitlist_events WHERE waitlist_id = $1", roundedOffer)) == "WAITLIST_CONFIRM",
+    "confirmation records the conversion source");
+Console.WriteLine("Fixed-clock waitlist deadlines, offer succession, and elapsed offer starts passed.");
+
 DateTimeOffset At(int hour, int minute) => new(day.ToDateTime(new TimeOnly(hour, minute)), TimeSpan.FromHours(8));
 
 async Task<object?> ExecuteAsync(string sql, params object[] values)
@@ -126,6 +175,12 @@ async Task<Guid> BookingAsync(Guid user, Guid bookedSeat, TimeOnly start, TimeOn
 
 async Task<string> StatusAsync(Guid id) =>
     (string)(await ExecuteAsync("SELECT status::text FROM reservations WHERE reservation_id = $1", id))!;
+
+async Task<string> WaitlistStatusAsync(Guid id) =>
+    (string)(await ExecuteAsync("SELECT status::text FROM waitlists WHERE waitlist_id = $1", id))!;
+
+async Task<string> WaitlistTerminalAsync(Guid id) =>
+    (string)(await ExecuteAsync("SELECT terminal_reason FROM waitlist_events WHERE waitlist_id = $1 AND event_type = 'TERMINATED'", id))!;
 
 static string Qr(Guid id) => id.ToString("N").PadRight(64, '0');
 
