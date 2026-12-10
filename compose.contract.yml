@@ -1,0 +1,32 @@
+name: libseat-contract
+
+x-postgres: &postgres
+  image: postgres:17-alpine
+  environment:
+    POSTGRES_DB: libseat
+    POSTGRES_USER: libseat
+    POSTGRES_PASSWORD: ${LIBSEAT_CONTRACT_DB_PASSWORD:?Set LIBSEAT_CONTRACT_DB_PASSWORD}
+    TZ: Asia/Shanghai
+    PGTZ: Asia/Shanghai
+  volumes:
+    - ./backend/sql/init:/docker-entrypoint-initdb.d:ro
+  tmpfs:
+    - /var/lib/postgresql/data
+  healthcheck:
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "libseat", "-d", "libseat"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+services:
+  java-db:
+    <<: *postgres
+    container_name: libseat-contract-java-db
+    ports:
+      - "127.0.0.1:15441:5432"
+
+  dotnet-db:
+    <<: *postgres
+    container_name: libseat-contract-dotnet-db
+    ports:
+      - "127.0.0.1:15442:5432"
