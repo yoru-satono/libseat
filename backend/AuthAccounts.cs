@@ -10,14 +10,16 @@ public sealed record UserProfileResponse(
 
 public sealed record AuthAccount(UserProfileResponse Profile, DateTimeOffset? LockedUntil)
 {
-    public string? LoginError(DateTimeOffset now)
+    public string? LoginError(DateTimeOffset now) => LoginError(Profile.Status, LockedUntil, now);
+
+    internal static string? LoginError(string status, DateTimeOffset? lockedUntil, DateTimeOffset now)
     {
-        if (Profile.Status == "INACTIVE")
+        if (status == "INACTIVE")
         {
             return "A0603";
         }
 
-        return Profile.Status == "LOCKED" || LockedUntil > now ? "A0601" : null;
+        return status == "LOCKED" || lockedUntil > now ? "A0601" : null;
     }
 }
 

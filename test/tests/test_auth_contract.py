@@ -6,32 +6,13 @@ from datetime import datetime
 
 import pytest
 
+from http_contract import bearer, login, result
+
 
 STUDENT = "S202401001"
 LOCK_TEST_STUDENT = "S202401002"
 ADMIN = "A000001"
 QR_URL = "/admin/seats/c0000000-0000-0000-0000-000000000001/qr-token"
-
-
-def result(response, code):
-    context = f"{response.request.method} {response.request.url}"
-    assert response.status_code == 200, context
-    assert response.headers["content-type"].startswith("application/json"), context
-    body = response.json()
-    assert body["code"] == code, (context, body["code"])
-    assert isinstance(body["message"], str), context
-    assert datetime.fromisoformat(body["timestamp"]).utcoffset() is not None, context
-    if code != "00000":
-        assert body["data"] is None, context
-    return body
-
-
-def login(client, user_no=STUDENT, password="password", code="00000"):
-    return result(client.post("/auth/login", json={"userNo": user_no, "password": password}), code)["data"]
-
-
-def bearer(token):
-    return {"Authorization": f"Bearer {token}"}
 
 
 def expiry(token):

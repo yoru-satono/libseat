@@ -7,6 +7,8 @@ var connectionString = builder.Configuration.GetConnectionString("LibSeat")
     ?? throw new InvalidOperationException("Set ConnectionStrings__LibSeat to the LibSeat database connection string.");
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<ReservationCreator>();
 builder.Services.AddLibSeatAuthentication(builder.Configuration);
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 {

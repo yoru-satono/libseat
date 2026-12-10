@@ -1,19 +1,8 @@
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { frontends, launchBrowser, waitForResult } from './frontend-contract.mjs';
 
-const require = createRequire(new URL('../../../libseat/frontend/package.json', import.meta.url));
-const { chromium } = require('@playwright/test');
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH });
-
-function waitForResult(page, method, route, code = '00000') {
-  return page.waitForResponse(async (response) => {
-    if (new URL(response.url()).pathname !== `/api/v1${route}` || response.request().method() !== method) {
-      return false;
-    }
-    return response.status() === 200 && (await response.json()).code === code;
-  });
-}
+const browser = await launchBrowser();
 
 async function checkFrontend(name, baseUrl) {
   const context = await browser.newContext({ baseURL: baseUrl, locale: 'en-US' });
@@ -60,8 +49,7 @@ async function checkFrontend(name, baseUrl) {
 }
 
 try {
-  await checkFrontend('Java', process.env.LIBSEAT_JAVA_FRONTEND_URL ?? 'http://localhost:15171');
-  await checkFrontend('.NET', process.env.LIBSEAT_DOTNET_FRONTEND_URL ?? 'http://localhost:15172');
+  for (const [name, url] of frontends) await checkFrontend(name, url);
 } finally {
   await browser.close();
 }
