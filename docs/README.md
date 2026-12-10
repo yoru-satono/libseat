@@ -1,5 +1,7 @@
 # 文档索引
 
+当前行为核对：2026-12-10，依据本次工作区源码；下列旧基线标识和日期仅用于追溯。
+
 当前开发版本统一在线分析，离线工程及旧报告兼容已移除；历史设计归档和测试证据保留原始结论。
 
 ## 阅读顺序
@@ -7,7 +9,7 @@
 | 任务 | 文档 |
 | --- | --- |
 | 查看历史交付记录 | [V1 交付说明](archive/v1-delivery.md) |
-| 理解指标、采集、模型、编排与分析接口 | [在线分析说明](guides/online-analytics.md)、[在线分析说明](guides/online-analytics.md)、[在线分析说明](guides/online-analytics.md) |
+| 理解指标、在线快照与分析接口 | [在线分析说明](guides/online-analytics.md)、[指标契约](reference/analytics-metrics.md) |
 | 第一次运行项目 | [首次启动](guides/getting-started.md) |
 | 启用 AI 业务查询助手 | [AI 使用说明](guides/ai-assistant.md) |
 | 配置和切换 DeepSeek / Gemini | [模型接入说明](guides/ai-models.md) |
@@ -28,7 +30,7 @@
 
 操作指南提供可执行步骤；参考文档维护完整契约；架构文档解释实现机制。重复规则使用链接，不维护多份互相竞争的说明。
 
-统一的[接口契约](reference/api.md)、[配置参考](reference/configuration.md)和前后端架构均覆盖 V1；详细编排、独立身份及恢复协议以 [在线分析说明](guides/online-analytics.md)为准。数据平台文档维护现有功能、指标和操作方式，验证命令见[测试指南](guides/testing.md#分析与数据平台验证)。
+统一的[接口契约](reference/api.md)、[配置参考](reference/configuration.md)和前后端架构描述当前实现；在线身份、快照与故障边界以 [在线分析说明](guides/online-analytics.md)为准。在线分析文档维护现有功能、指标和操作方式，验证命令见[测试指南](guides/testing.md#在线分析验证)。
 
 ## 文档维护
 
@@ -64,6 +66,7 @@
 | 原始需求 | [产品需求规格说明书 PDF](archive/requirements/产品需求规格说明书.pdf)、[用户需求说明书 PDF](archive/requirements/用户需求说明书.pdf) |
 | 后端旧文档 | [API 规范](archive/backend/api-spec.md)、[概要设计](archive/backend/概要设计文档.md)、[详细设计](archive/backend/detailed-design.md) |
 | 前端旧文档 | [模板 README](archive/frontend/README.md)、[概要设计](archive/frontend/概要设计文档.md)、[详细设计](archive/frontend/详细设计文档.md)、[测试文档](archive/frontend/测试文档.md) |
+| 历史验收记录 | [各阶段验收与旧验证入口](archive/reports/testing-history.md)；保留当时结论，不代表当前接口或运行方式 |
 | 原测试方案 | [后端/API 测试方案](archive/test/test-plan.md) |
 | 历史核查 | [接口审计](archive/reports/api-audit-2026-11-19.md)、[接口修复](archive/reports/api-repairs-2026-11-19.md)、[八项业务错误关闭记录](archive/reports/known-errors-2026-11-19.md) |
 

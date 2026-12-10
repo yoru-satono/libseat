@@ -21,7 +21,7 @@ mvn spring-boot:run
 $env:AI_PROVIDER = 'gemini'
 ```
 
-如果 Key 已保存在 Windows 用户环境变量中，新开终端即可继承，不必重复输入。不要在聊天、源码、命令行参数或 `VITE_*` 中放入密钥。后端不会自动读取根 `.env`；根 Compose 的 prod 后端会透传本页变量。M3 脚本启动的应用也继承当前进程的模型变量，分析连接仍用原配置。
+如果 Key 已保存在 Windows 用户环境变量中，新开终端即可继承，不必重复输入。不要在聊天、源码、命令行参数或 `VITE_*` 中放入密钥。后端不会自动读取根 `.env`；根 Compose 的 prod 后端会透传本页变量。本地启动的应用继承当前进程的模型变量；在线分析另需显式配置独立只读连接。
 
 ## 选择规则与可选项
 
@@ -66,4 +66,4 @@ try {
 
 该测试固定选择 Gemini，使用独立业务库、SELECT-only 合成分析库和合成管理员，验证登录、中文聊天、取消规则知识引用、空位查询、准备与点击预约、准备与点击取消、运营比较，结束清理合成数据。证据写入忽略的 `backend/target/gemini-live-evidence.json`，记录实际模型及用量。原 DeepSeek 联网验收固定选择 DeepSeek，额外配置 Gemini Key 不会改变它的服务商。
 
-本次适配及配置 Key 后的[真实调用结果](testing.md#2026年11月27日-gemini-真实调用验收)见测试指南。没有 Key 时不将协议测试计作真实 Google 验收。
+本次适配及配置 Key 后的[真实调用结果](../archive/reports/testing-history.md#2026年11月27日-gemini-真实调用验收)见测试指南。没有 Key 时不将协议测试计作真实 Google 验收。

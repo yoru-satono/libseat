@@ -1,5 +1,7 @@
 # 后端架构
 
+当前行为核对：2026-12-10，依据本次工作区源码；下列旧基线标识和日期仅用于追溯。
+
 2026-11-26 补充核对：资料修改申请的提交锁和数据库唯一索引已加入；下列 V1 基线标识保留。
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。业务写入与分析读取使用独立连接和权限。
@@ -11,28 +13,27 @@
 ```mermaid
 flowchart LR
     Client[浏览器 / API 客户端] --> Filter[JWT Filter 与 Security]
-    Filter --> Controller[8 个业务 Controller]
+    Filter --> Controller[业务 Controller]
     Controller --> Service[事务 Service]
     Service --> Repository[JPA Repository / Specification]
     Repository --> DB[(PostgreSQL)]
     Service --> Mail[同步 SMTP 邮件]
     Scheduler[定时任务] --> Service
-    Filter --> Analytics[AnalyticsController / AnalyticsService]
-    Analytics --> ReadOnly[独立只读 JdbcTemplate 事务]
-    ReadOnly --> Warehouse[(分析 PostgreSQL DIM / DWS / ADS / 元数据视图)]
-    Airflow[Airflow / Python / dbt] --> Warehouse
+    Filter --> Analytics[AnalyticsController / AnalyticsFacade]
+    Analytics --> ReadOnly[OnlineAnalyticsService 独立只读快照]
+    ReadOnly --> DB
 ```
 
 | 包 | 职责 |
 | --- | --- |
-| `controller` / `dto` | 9 个控制器、60 个方法/路径组合：58 个业务接口及 2 个分析接口；分析 Map 响应无新增 Java DTO |
-| `service` | 预约、候补、账号、审核、座位、图书馆、通知、JWT、邮件、Excel，以及独立分析读取 |
+| `controller` / `dto` | 业务与在线分析控制器、参数校验和响应投影；在线分析结构由 OnlineAnalytics 定义 |
+| `service` | 预约、候补、账号、审核、座位、图书馆、通知、JWT、邮件、Excel，以及独立在线分析读取 |
 | `repository` | JPA 查询、动态筛选、悲观锁查询 |
-| `entity` | 业务库 10 张表的映射和状态枚举；分析库不由这些 JPA 实体管理 |
+| `entity` | 业务实体和状态枚举；当前业务库共 14 张表，AI 操作、报告和候补采集配置部分使用 JDBC 管理 |
 | `common` | Result、ErrorCode、Pages、AccountPolicy、BusinessTime、BookingLocks |
 | `security` / `config` | JWT、权限、CORS、BCrypt、时钟和调度开关 |
 | `scheduler` | 分批发现到期对象并调用逐项事务处理 |
-| `ai` | AI0 聊天、AI1 业务工具、AI2 权限知识库、AI3 确认操作、AI4 运营助手；17 个 AI 接口，当前共 77 个 |
+| `ai` | AI0 聊天、AI1 业务工具、AI2 权限知识库、AI3 确认操作、AI4 运营助手；接口以当前控制器和接口契约为准 |
 
 源码统一位于 `backend/src/main/java/com/libseat`；数据库结构见[数据库参考](../reference/database.md)。
 
@@ -85,11 +86,11 @@ Spring 默认 Open EntityManager in View 仍启用，部分 DTO 映射会读取 
 
 `ai.report` 将手动周报与聊天分离。AiAnalyticsTools.reportV2在分析只读快照内采集两周八项指标、趋势和候补过程，保存统一截止时间；释放事务后由 ReportContent 构造版本化事实。AiReportWriter 只依赖通用 ChatModel，单轮请求、不注册工具，用结构化输出选择已有事实编号及允许的建议类别。服务端核验引用和适用条件并渲染文字，模型自由文本不进入报告。
 
-AiReportService 以短业务写入保存 GENERATING 任务，后台执行，READY 保存不可变 document 和 selection；online 模板为 weekly-online-v1，旧 weekly-v1 按原证据渲染，JSONB 结构兼容，无新增表迁移；失败写安全原因，重启将遗留任务改为 INTERRUPTED。报告存于业务库 ai_reports，唯一(owner_id,request_id)实现请求幂等，单用户生成中唯一索引辅助保护；读取、下载和交付前由 AiAnalyticsAccess 检查数据库中的当前有效管理员身份及归属。分析、模型关闭时仍可读取既有快照。当前为单实例任务执行器，无分布式恢复或自动付费重试。
+AiReportService 以短业务写入保存 GENERATING 任务，后台执行，READY 保存不可变 document 和 selection；仅支持 weekly-online-v2 模板和 weekly-select-v2 事实选择协议；不转换旧报告数据；失败写安全原因，重启将遗留任务改为 INTERRUPTED。报告存于业务库 ai_reports，唯一(owner_id,request_id)实现请求幂等，单用户生成中唯一索引辅助保护；读取、下载和交付前由 AiAnalyticsAccess 检查数据库中的当前有效管理员身份及归属。分析、模型关闭时仍可读取既有快照。当前为单实例任务执行器，无分布式恢复或自动付费重试。
 
 AiRequestLimiter 在同一实例内给聊天和周报发放共同许可，沿用每用户单项和全局并发限制。超时、取消、失败及完成只释放本次许可，不会释放较新的请求。生成期间不持有业务锁或跨网络数据库事务；周报不执行预约、管理操作或任意 SQL。
 
-页面和 PDF 使用同一组服务端格式化指标、趋势和渲染文字。PDFBox3.0.8 按 weekly-v1 模板生成 A4、内嵌静态中文字体、完整批次附录和页码，不依赖运行时网络或系统字体；导出后再次检查访问权限。报告正文、模型原文和密钥不进入常规日志，Micrometer 记录 libseat.ai.report.requests/duration/tokens，数据库记录模型、版本、失败类型和用量。使用及迁移见[周报指南](../guides/ai-reports.md)。
+页面和 PDF 使用同一组服务端格式化指标、趋势和渲染文字。PDFBox 3.0.8 按 weekly-online-v2 模板生成 A4、内嵌静态中文字体、八项指标、四幅趋势图、候补过程与来源截止时间，不依赖运行时网络或系统字体；导出后再次检查访问权限。报告正文、模型原文和密钥不进入常规日志，Micrometer 记录 libseat.ai.report.requests/duration/tokens，数据库记录模型、版本、失败类型和用量。使用及迁移见[周报指南](../guides/ai-reports.md)。
 
 ## AI0 聊天与 AI1 业务查询
 
@@ -123,16 +124,16 @@ SSE 的 action_proposed 传递已完整持久化的操作卡，停止/失败的�
 
 ## AI4 管理员运营助手
 
-AiAnalyticsController 提供 `/v1/admin/ai`，会话用途 PERSONAL/ANALYTICS 在创建时绑定，不由消息参数变更。入口、原聊天入口和服务检查用途，不能交叉读写；运营模式仅注册四个白名单分析工具，个人模式不包含它们。运营工具复用 AnalyticsService.readSnapshot，独立只读 REPEATABLE READ、10秒超时，每次比较把两期及逐馆数据放在一个事务内。指标公式复用 AnalyticsService.metrics；差值、百分点、相对变化和稳定并列排名由程序计算。
+AiAnalyticsController 提供 `/v1/admin/ai`，会话用途 PERSONAL/ANALYTICS 在创建时绑定，不由消息参数变更。入口、原聊天入口和服务检查用途，不能交叉读写；运营模式仅注册六个白名单分析工具，个人模式不包含它们。运营工具复用 OnlineAnalyticsService 的在线快照，独立只读 REPEATABLE READ、5 秒超时，每次比较把两期及逐馆数据放在一个事务内。指标公式复用在线内核；差值、百分点、相对变化和稳定并列排名由程序计算。
 
-AiAnalyticsAccess 用业务 JdbcTemplate 直接查询当前账号角色与登录限制，避免实体缓存延迟；工具执行前后和每个输出块交付前均检查。生成期间发现降权会取消并移除该用户运营会话。没有跨业务库与分析库的长事务，不在模型网络等待时持有分析快照；分析故障不回退业务库。
+AiAnalyticsAccess 用业务 JdbcTemplate 直接查询当前账号角色与登录限制，避免实体缓存延迟；工具执行前后和每个输出块交付前均检查。生成期间发现降权会取消并移除该用户运营会话。没有跨业务库与分析库的长事务，不在模型网络等待时持有分析快照；分析故障返回受控错误，业务写连接不承担分析查询。
 
-完整趋势和发布证据通过既有 tool_result 事件与成功历史保存；模型使用的响应和历史副本移除每日点、批次列表及冗长缺失日期，只保留摘要和比较事实。运营模型文本先缓冲，取得工具结果时由 AiAnalyticsAnswer 根据事实生成最终数值说明再发送 delta，成功历史也保存这份说明，防止模型改写分母、排除原因或时区；无工具结果的追问和口径解释仍使用模型文本。前端 SSE 单事件上限为524288个JavaScript字符，逐事件计量；不再把同一网络包的多事件总长度当作单事件大小。现有 PERSONAL 请求构造器、聊天数据和 API 保持兼容。配置、比较边界和操作说明见 [AI4 指南](../guides/ai-analytics.md)。
+完整趋势和在线快照证据通过既有 tool_result 事件与成功历史保存；模型使用的响应和历史副本移除每日点及冗长事实集合，只保留摘要和比较事实。运营模型文本先缓冲，取得工具结果时由 AiAnalyticsAnswer 根据事实生成最终数值说明再发送 delta，成功历史也保存这份说明，防止模型改写分母、排除原因或时区；无工具结果的追问和口径解释仍使用模型文本。前端 SSE 单事件上限为524288个JavaScript字符，逐事件计量；不再把同一网络包的多事件总长度当作单事件大小。现有 PERSONAL 请求构造器、聊天数据和 API 保持兼容。配置、比较边界和操作说明见 [AI4 指南](../guides/ai-analytics.md)。
 
 ## 验证入口
 
 Service / Controller 单元测试、RepositoryTestBase 的仓储测试，以及独立提交事务的 BookingWorkflowIntegrationTest、BusinessErrorRegressionIntegrationTest 分别覆盖规则、契约与并发流程。运行方式及隔离要求见[测试指南](../guides/testing.md)。
 
-分析控制器和服务有独立单元检查；AnalyticsIsolationTest 用真实 PostgreSQL 核对分析连接不可用时业务 JPA 仍正常，专用 M3 验证器覆盖真实编排、只读权限及前后端查询。历史通过结果与本次文档静态核对分别记录，不把打包成功当作集成测试通过。
+在线分析配置、服务及 HTTP 适配器使用独立 PostgreSQL 验证只读权限、快照一致性、限流、故障隔离及当前周报/PDF。负载验收与历史证据见[测试指南](../guides/testing.md)，打包成功不代表集成测试通过。
 
 通知模板、系统取消类型和 AI 错误元数据支持读取时翻译，字段与升级步骤见 i18n 指南。原始文案继续保存，未知元数据回退原文；周报和邮件仍固定生成语言。

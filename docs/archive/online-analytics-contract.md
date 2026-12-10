@@ -175,7 +175,7 @@ uv run --frozen --project test pytest test/tests/test_analytics_contract.py
 
 | 入口或依赖 | 当前实现 | 后续处理 |
 | --- | --- | --- |
-| 看板读取 | [AnalyticsService](../../backend/src/main/java/com/libseat/service/AnalyticsService.java)、[AnalyticsConfig](../../backend/src/main/java/com/libseat/config/AnalyticsConfig.java)、[AnalyticsController](../../backend/src/main/java/com/libseat/controller/AnalyticsController.java) | 第二阶段建立只读业务连接和统一计算，第三阶段切换 |
+| 看板读取 | AnalyticsService（原路径：`backend/src/main/java/com/libseat/service/AnalyticsService.java`，已退役）、AnalyticsConfig（原路径：`backend/src/main/java/com/libseat/config/AnalyticsConfig.java`，已退役）、[AnalyticsController](../../backend/src/main/java/com/libseat/controller/AnalyticsController.java) | 第二阶段建立只读业务连接和统一计算，第三阶段切换 |
 | 前端看板与类型 | [AnalyticsPage](../../frontend/src/pages/admin/AnalyticsPage.vue)、[analytics API](../../frontend/src/api/admin/analytics.ts) | 更新响应和时效展示，后续按需加载小时数据 |
 | AI 运营工具与说明 | [AiAnalyticsTools](../../backend/src/main/java/com/libseat/ai/analytics/AiAnalyticsTools.java)、[AiAnalyticsAnswer](../../backend/src/main/java/com/libseat/ai/analytics/AiAnalyticsAnswer.java) | 复用统一服务，调整状态工具、模板文字与历史结果处理 |
 | 通用 AI 流程 | AiService、AiGateway、AiConversations、SpringAiGateway、AiToolExecution、KnowledgeAdvisor | 保留用途隔离，更新在线事实与元数据，不影响个人助手 |

@@ -1,5 +1,7 @@
 # 前端架构
 
+当前行为核对：2026-12-10，依据本次工作区源码；下列旧基线标识和日期仅用于追溯。
+
 2026-11-26 补充核对：楼层范围、预约审计筛选以及申请/候补响应类型已与后端对齐。
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。
@@ -55,19 +57,17 @@ SystemRulesPage 将读取作用域、请求序号和 loadedScope 绑定。过时
 
 通知 store 登录后拉取未读数并每 60 秒轮询，退出停止并清零；候补页每 30 秒拉取，卸载后清理定时器，确认/取消后刷新列表。采用 HTTP 轮询，没有 WebSocket、SSE 或浏览器推送。
 
-原 `/admin` 概览仍通过用户、ACTIVE 预约、待审核申请列表的 total 汇总三项数值，该概览没有独立统计接口；“活跃预约”当前只统计 ACTIVE，不包含 CHECKED_IN/IN_USE。它与下节独立数仓的运营分析页面并存。自动签到提醒尚未实现，枚举与种子通知不代表存在调度能力。
+原 `/admin` 概览仍通过用户、ACTIVE 预约、待审核申请列表的 total 汇总三项数值，该概览没有独立统计接口；“活跃预约”当前只统计 ACTIVE，不包含 CHECKED_IN/IN_USE。它与下节在线运营分析页面并存。自动签到提醒尚未实现，枚举与种子通知不代表存在调度能力。
 
 ## 运营分析页面
 
-`/admin/analytics` 使用同一管理员守卫和布局，导航名为“运营分析”。AnalyticsPage.vue 根据管理员 status 返回的 analyticsMode 分发 OnlineAnalyticsPage 或 LegacyAnalyticsPage；没有客户端模式开关。在线类型集中于 api/admin/online.ts，离线原页面和旧响应保留。页面调用 `api/admin/analytics.ts` 的 filters/dashboard 接口；该文件单独声明 Metrics、AnalyticsQuery、AnalyticsFilters、AnalyticsDashboard 类型，共用请求封装和 Result 错误处理。
+`/admin/analytics` 使用管理员守卫和布局，AnalyticsPage 直接挂载 OnlineAnalyticsPage。请求通过 api/admin/analytics.ts，在线响应类型在 api/admin/online.ts，不提供客户端来源切换。
 
-在线页面显示统计截止时间、查询完成时间、周期状态和质量警告，小时按需加载并按日期索引，避免逐单元格过滤；BUSY 只手动重试，普通错误保留旧结果，权限变化清除正文，离页取消请求。在线成功无记录为零计数/null 比率，不再显示发布批次。以下发布说明只适用于 LegacyAnalyticsPage。
+页面显示八项指标、统计截止与查询完成时间、周期状态及质量警告，支持日/周/月聚合、比较、排名、趋势、候补过程、下钻及 CSV。小时数据按需查询；指标和事实来自服务端，浏览器只负责格式化及图表坐标。
 
-默认查询截至上海昨天的七天，支持馆、楼层、区域和日期范围（包含两端，1–366 天）。五项核心指标、分子分母、日趋势和小时热力图都来自分析接口，不在浏览器重算业务事实；百分比乘 100 展示，分钟显示两位小数。已发布无事实显示零，未发布显示“—”，空比例显示暂无可判定数据。热力图表示记录使用分钟数，不表示占座率。
+默认范围为上海最近七个完整自然日，支持馆、楼层、区域筛选。成功无记录为零计数/null 比率；BUSY 由用户手动重试，权限变化清除正文，离页取消请求。筛选提交时复制条件，请求序号阻止过时响应覆盖。
 
-提交时复制查询条件和显示标签，请求序号防止过时响应覆盖；编辑尚未提交的筛选不会改变已显示结果的范围说明。请求失败保留上次成功结果并提示；最新任务失败/中止单独显示，旧发布数据不伪称该失败任务的结果。逐日发布信息保留各自模型、输入批次和截点，最近运行记录为全局最近五次，未按页面筛选裁剪。
-
-普通开发后端默认关闭分析，页面会收到 C0002；完整环境和固定历史日期演示见[V1 交付说明](../archive/v1-delivery.md)，JSON 与空值约定见[接口契约](../reference/api.md#管理员运营分析)。桌面和手机布局、筛选、失败保留结果的历史复核记录见交付说明，本次文档核对不重复执行浏览器。
+启用及试用见[在线接入指南](../guides/online-analytics.md)，类型与空值语义见[接口契约](../reference/api.md#管理员运营分析)。
 
 ## AI 聊天与确认操作页面
 
@@ -79,7 +79,7 @@ AiQueryCard 展示真实工具快照，成功查询可发出准备预约/取消�
 
 ## AI4 管理员运营页面
 
-`/admin/ai` 位于 AdminLayout 下，侧栏“AI 运营助手”与现有运营分析并列。它使用独立 adminAiApi、会话存储键和只读结果类型，复用原 SSE 解析、令牌刷新与知识来源组件；个人 `/ai` 的存储和预约动作不共享。AiAnalyticsCard 按在线 Metadata 分发在线卡片或原离线卡片，在线状态用 getAnalyticsStatus；卡片直接展示后端摘要、分子分母、比较、排名和证据，浏览器仅进行数值格式化与趋势坐标换算。缺失日期和空分母分别显示；分析未启用时禁用发送并保留原分析页入口。详见 [AI4 指南](../guides/ai-analytics.md)。
+`/admin/ai` 位于 AdminLayout 下，侧栏“AI 运营助手”与现有运营分析并列。它使用独立 adminAiApi、会话存储键和只读结果类型，复用原 SSE 解析、令牌刷新与知识来源组件；个人 `/ai` 的存储和预约动作不共享。AiAnalyticsCard 展示在线结果卡片，状态查询使用 getAnalyticsStatus；卡片直接展示后端摘要、分子分母、比较、排名和证据，浏览器仅进行数值格式化与趋势坐标换算。进行中周期、空记录和空分母分别显示；分析未启用时禁用发送并保留原分析页入口。详见 [AI4 指南](../guides/ai-analytics.md)。
 
 ## AI5 周报页面与恢复
 
@@ -87,13 +87,13 @@ AiQueryCard 展示真实工具快照，成功查询可发出准备预约/取消�
 
 reportsApi 使用现有 Axios、Result 和令牌刷新处理。创建立即取得持久化报告ID，详情及含生成中任务的列表每2秒轮询；页面隐藏或卸载停止读取，重新可见恢复读取，后台生成继续执行。请求序号防止过时响应覆盖当前页面，离页后到达的创建响应不会抢回导航。sessionStorage 按用户暂存未确认收到响应的创建参数及请求ID；同条件手动重试复用ID，失败报告的“重新生成”使用新ID并保留旧记录。
 
-AiReportDocument 支持 weekly-v1 与 weekly-online-v1，未知模板不渲染。新模板展示在线来源和统一截止，旧模板保留发布与批次；渲染后端提供的六部分正文、已格式化指标与文字、两张每日趋势和完整发布证据。浏览器仅计算图表坐标，不重算业务指标或让模型文字替代事实；数据缺口、完全未发布和空分母分别显示，趋势缺失处断线。权限拒绝清除已展示内容；生成所需服务关闭时禁用新生成，仍可读取和下载已有报告。
+AiReportDocument 仅支持 weekly-online-v2，旧模板和未知模板不渲染。页面展示在线来源、统一截止、八项指标、四幅趋势图、候补过程及服务端事实文字。浏览器仅计算图表坐标，不重算业务指标或让模型文字替代事实；空记录、进行中日期和空分母分别显示，趋势缺失处断线。权限拒绝清除已展示内容；生成所需服务关闭时禁用新生成，仍可读取和下载已有当前格式报告。
 
-“下载 PDF”通过受认证的 blob 请求取得后端附件并创建临时对象URL，下载后释放URL；JSON错误继续走统一处理。导出使用已保存快照，不从浏览器重新查询数仓或调用模型。使用、迁移和限制见 [AI5 指南](../guides/ai-reports.md)，实际回归见[测试记录](../guides/testing.md#2026年11月27日-ai5-周报与交付验收)。
+“下载 PDF”通过受认证的 blob 请求取得后端附件并创建临时对象URL，下载后释放URL；JSON错误继续走统一处理。导出使用已保存快照，不从浏览器重新查询业务记录或调用模型。使用、迁移和限制见 [AI5 指南](../guides/ai-reports.md)，实际回归见[测试记录](../archive/reports/testing-history.md#2026年11月27日-ai5-周报与交付验收)。
 
 ## 构建与测试
 
-Vite 的 `@` 指向 src，开发代理 `/api` 到 VITE_API_PROXY_TARGET，默认 localhost:8080；M3 演示设为 localhost:18081，并以 VITE_DISABLE_DEVTOOLS=true 关闭调试浮层。生产镜像构建后由 Nginx 提供 dist，history 路由回退 index.html，API 由同域 `/api/` 代理到 backend 服务。这两个 Vite 配置不改变生产 Nginx；VITE_API_BASE_URL 是构建期变量。
+Vite 的 `@` 指向 src，开发代理 `/api` 到 VITE_API_PROXY_TARGET，默认 localhost:8080；可用 VITE_DISABLE_DEVTOOLS=true 关闭调试浮层。生产镜像构建后由 Nginx 提供 dist，history 路由回退 index.html，API 由同域 `/api/` 代理到 backend 服务。这两个 Vite 配置不改变生产 Nginx；VITE_API_BASE_URL 是构建期变量。
 
 `pnpm run build` 执行 vue-tsc 与 Vite；Dockerfile 调用 build-only，因此镜像构建成功不代替类型检查。Vitest 使用 jsdom 与 API mock；Playwright 使用 Chromium，AI0–AI5 场景以 API 替身验证交互和布局，真实数据库及模型在独立集成验收中验证。实际命令、数据影响及报告位置见[测试指南](../guides/testing.md)。
 

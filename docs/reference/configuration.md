@@ -2,7 +2,7 @@
 
 AI2 的独立数据库、Ollama 地址、模型及检索配置见 [规则知识库配置](../guides/ai-knowledge.md#配置)。默认面向本机 Maven 后端；仅增加本地服务，不增加云端 API Key。AI_KNOWLEDGE_ENABLED=false 可单独关闭，业务库与分析库配置不变。
 
-核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。依据 [application.yml](../../backend/src/main/resources/application.yml)、[dev 配置](../../backend/src/main/resources/application-dev.yml)、[业务 Compose](../../docker-compose.yml)、[Vite 配置](../../frontend/vite.config.ts)及数据平台脚本；不将一种环境的默认值推广到全部环境。
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。依据 [application.yml](../../backend/src/main/resources/application.yml)、[dev 配置](../../backend/src/main/resources/application-dev.yml)、[业务 Compose](../../docker-compose.yml)、[Vite 配置](../../frontend/vite.config.ts)及在线分析连接配置；不将一种环境的默认值推广到全部环境。
 
 ## 配置加载
 
@@ -52,7 +52,7 @@ AI 保留只配置 `DEEPSEEK_API_KEY` 的启动方式，默认 `deepseek-flash` 
 
 两家模型和地址的默认值由各自配置类提供，选中一家才实例化。原 `ai.api-key/model/base-url` 仅表示 DeepSeek；Gemini 使用 `ai.gemini.api-key/model/base-url/thinking-level`，绑定 `GEMINI_API_KEY/MODEL/BASE_URL/THINKING_LEVEL`。Gemini 默认 MINIMAL，可设 DEFAULT（不发送）、LOW、MEDIUM、HIGH；覆盖模型时需验证其参数支持。Google SDK 使用原生协议和 API Key，不使用 Vertex/ADC。完整配置与验收步骤见 [模型接入说明](../guides/ai-models.md)。
 
-`ai.timeout=60s` 是完整生成期限，`ai.max-output-tokens=1024`，Gemini 的思考 Token 也消耗输出预算；内存会话 `ai.session-ttl=30m`、`ai.max-sessions=1000`、`ai.max-sessions-per-user=5`，全局并发 `ai.max-concurrent=4`，每用户同时一个生成。标准环境变量绑定适用，例如 `AI_TIMEOUT`。普通 Compose prod 后端透传两家的模型变量和服务商选择；M3 应用继承当前进程的模型配置，未配置 Key 时保持关闭。启动与统计见 [AI 使用说明](../guides/ai-assistant.md)。
+`ai.timeout=60s` 是完整生成期限，`ai.max-output-tokens=1024`，Gemini 的思考 Token 也消耗输出预算；内存会话 `ai.session-ttl=30m`、`ai.max-sessions=1000`、`ai.max-sessions-per-user=5`，全局并发 `ai.max-concurrent=4`，每用户同时一个生成。标准环境变量绑定适用，例如 `AI_TIMEOUT`。普通 Compose prod 后端透传两家的模型变量和服务商选择；本地后端继承启动进程的模型配置，未配置 Key 时保持关闭。启动与统计见 [AI 使用说明](../guides/ai-assistant.md)。
 
 ## AI5 周报配置与存储
 
@@ -62,7 +62,7 @@ AI 保留只配置 `DEEPSEEK_API_KEY` 的启动方式，默认 `deepseek-flash` 
 
 ## 分析连接与数据平台配置
 
-AI4 `/admin/ai` 复用本节分析连接及全局选择的 DeepSeek/Gemini，不需要另配运营模型 Key 或数据源。入口、缺失发布策略和已有 M3 环境用法见 [AI4 使用说明](../guides/ai-analytics.md)。
+AI4 `/admin/ai` 复用本节分析连接及全局选择的 DeepSeek/Gemini，不需要另配运营模型 Key 或数据源。入口、在线状态及启用方法见 [AI4 使用说明](../guides/ai-analytics.md)。
 
 | 环境变量 | 默认值 | 生效规则 |
 | --- | --- | --- |

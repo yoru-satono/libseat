@@ -1,18 +1,18 @@
 # 数据库参考
 
+当前行为核对：2026-12-10，依据本次工作区源码；下列旧基线标识和日期仅用于追溯。
+
 2026-12-07 第四阶段新增 waitlist_events 与 waitlist_collection_config，共14张业务表，原9个 PostgreSQL ENUM 不变。升级先执行 [候补过程追加迁移](../../backend/sql/migrations/20261207_waitlist_process.sql)，再执行[只读授权](../../backend/sql/analytics/01_reader.sql)。
 
 2026-11-27 补充核对：AI5 新增 ai_reports 表和独立增量迁移；此前一致性修复的同用户同字段 PENDING 部分唯一索引，以及 AI3 的 ai_actions 表和增量迁移继续保留，见下文。
 
-核对日期：2026-11-27；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原业务 10 张表加 AI3 的 ai_actions 和 AI5 的 ai_reports，共 12 张表；9 个 ENUM 不变。初始化和业务升级脚本仅指业务库。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，业务 ORM 映射位于 `backend/src/main/java/com/libseat/entity`，ai_actions 和 ai_reports 使用 JdbcTemplate 管理。
+核对日期：2026-11-27；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原业务 10 张表加 ai_actions、ai_reports、waitlist_events 和 waitlist_collection_config，共 14 张表；9 个 ENUM 不变。初始化和业务升级脚本仅指业务库。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，业务 ORM 映射位于 `backend/src/main/java/com/libseat/entity`，ai_actions 和 ai_reports 使用 JdbcTemplate 管理。
 
-## 业务库与分析库边界
+## 业务库与在线分析边界
 
-V1 演示业务源、分析库和 Airflow 元数据库是三个独立数据库；分析关系不计入业务表，也不由业务 JPA 自动建表。数据平台仅采集六张业务表的列级白名单，不采集认证令牌、密码散列或完整个人资料；AI3 操作表和 AI5 报告表不进入采集范围。
+当前业务库共 14 张表。在线分析直接读取同一业务库，使用独立只读账号、连接池和 REPEATABLE READ 快照，与 JPA 业务写连接隔离；不部署独立数仓或编排数据库。
 
-分析库已实现 ods / meta / dim / dwd / dws / ads；M0 的 m0 schema 仅在临时验证库，rt 未创建。M1/M2/M3 的初始化分别追加迁移版本 1/2/3，在 meta.schema_migrations 检查版本和校验和，不能用业务 20261119_api_fixes.sql 升级分析库，也不能用分析 init 代替业务 SQL。
-
-分析初始化 owner、采集、建模、编排与只读服务角色分离；ods 保存最新态，不是完整源历史，模型通过工作 schema 原子发布。完整关系、粒度、快照能力和角色边界见[在线分析说明](../guides/online-analytics.md)、[在线分析说明](../guides/online-analytics.md)和[在线分析说明](../guides/online-analytics.md)。
+只读列级授权由 [01_reader.sql](../../backend/sql/analytics/01_reader.sql)维护，不向分析角色开放密码、令牌或完整个人资料。启用前按已有业务库结构补齐迁移和授权，步骤见[在线接入指南](../guides/online-analytics.md)。Ollama/pgvector 知识库仍为独立服务，其索引不属于业务表。
 
 ## 表与关系
 
@@ -72,7 +72,7 @@ AI3 的 `ai_actions` 以 action_id UUID 为主键，owner_id 外键引用 users�
 
 `uq_ai_actions_pending` 对 (owner_id, conversation_id) 的 PENDING 部分唯一；`idx_ai_actions_conversation` 支持本人会话历史。状态机、不可变参数及归属限制由服务落实，数据库不自动执行预约业务或清理历史。该表使用现有业务连接，和原预约写入同事务。
 
-AI5 的 `ai_reports` 以 report_id UUID 为主键，owner_id 外键引用 users 并在删除用户时级联删除。query JSONB 保存规范化筛选及请求标识，filter_hash 保存校验摘要；document JSONB 保存生成时的分析事实、趋势、发布批次和格式化指标，selection JSONB 保存经过核验的模型选择。provider/model、prompt_version/template_version 和用量/耗时支持复核；failure_code/failure_message 只保存安全错误原因，不保存密钥或模型原文。
+AI5 的 `ai_reports` 以 report_id UUID 为主键，owner_id 外键引用 users 并在删除用户时级联删除。query JSONB 保存规范化筛选及请求标识，filter_hash 保存校验摘要；document JSONB 保存生成时的在线分析事实、趋势、候补过程、快照元数据和格式化指标，selection JSONB 保存经过核验的模型选择。provider/model、prompt_version/template_version 和用量/耗时支持复核；failure_code/failure_message 只保存安全错误原因，不保存密钥或模型原文。
 
 报告 status 使用带 CHECK 的 VARCHAR，接受 GENERATING、READY、FAILED；READY 要求 document、selection 和 completed_at 非空。UNIQUE(owner_id, request_id) 约束请求幂等，`uq_ai_reports_generating` 对每个 owner_id 的 GENERATING 部分唯一，`idx_ai_reports_owner_created` 支持按创建时间倒序读取本人历史。完整状态转换、当前管理员权限及报告归属由服务检查，数据库不自行生成摘要或 PDF。应用启动会将遗留生成任务标记为中断失败，不自动重试；报告无自动到期清理。
 
@@ -95,11 +95,11 @@ Compose 将 `backend/sql/init` 挂载至 PostgreSQL 的 `/docker-entrypoint-init
 
 这意味着 Compose 的 prod profile 首次启动也会导入开发种子；仓库没有独立的生产初始化流程。不要把默认部署视为已经移除开发账号的正式上线方案。
 
-此前一致性修复仅通过 01_schema.sql 初始化全新业务库（含待审申请部分唯一索引），不清理历史重复申请；既有业务卷不会因更新源码自动获得该索引。AI3 新增的 [20261126_ai_actions.sql](../../backend/sql/migrations/20261126_ai_actions.sql) 则为已有当前业务库添加操作表和索引，不处理旧申请、不改写原预约或账号，也不升级分析库或 Airflow 元库；执行步骤见 [AI3 使用说明](../guides/ai-actions.md#升级已有业务库)。
+此前一致性修复仅通过 01_schema.sql 初始化全新业务库（含待审申请部分唯一索引），不清理历史重复申请；既有业务卷不会因更新源码自动获得该索引。AI3 新增的 [20261126_ai_actions.sql](../../backend/sql/migrations/20261126_ai_actions.sql) 则为已有当前业务库添加操作表和索引，不处理旧申请、不改写原预约或账号，仅应用于实际业务库；执行步骤见 [AI3 使用说明](../guides/ai-actions.md#升级已有业务库)。
 
-AI5 的 [20261127_ai_reports.sql](../../backend/sql/migrations/20261127_ai_reports.sql) 为已有当前业务库新增报告表及索引，可重复执行并保留已有报告；新空库的 01_schema.sql 已包含同一结构。该迁移同样只用于业务库，不修改分析发布或知识索引；先备份，再按 [AI5 升级说明](../guides/ai-reports.md#升级与启动)执行并重启应用，不会随启动自动迁移。
+AI5 的 [20261127_ai_reports.sql](../../backend/sql/migrations/20261127_ai_reports.sql) 为已有当前业务库新增报告表及索引，可重复执行并保留已有报告；新空库的 01_schema.sql 已包含同一结构。该迁移同样只用于业务库，不转换旧模板内容，也不修改知识索引；先备份，再按 [AI5 升级说明](../guides/ai-reports.md#升级与启动)执行并重启应用，不会随启动自动迁移。
 
-中英文适配的 [20261201_i18n.sql](../../backend/sql/migrations/20261201_i18n.sql) 在已有业务库中增加 `users.preferred_locale` 和 `ai_reports.locale`。旧账号为 null，旧报告默认 `zh-CN`。脚本在事务内执行，可重复运行。分析库和知识库表结构沿用原有约定。
+中英文适配的 [20261201_i18n.sql](../../backend/sql/migrations/20261201_i18n.sql) 在已有业务库中增加 `users.preferred_locale` 和 `ai_reports.locale`。旧账号为 null，旧报告默认 `zh-CN`。脚本在事务内执行，可重复运行。在线分析授权与知识库结构分别按对应指南维护。
 
 以下保留历史 [20261119_api_fixes.sql](../../backend/sql/migrations/20261119_api_fixes.sql) 的用途说明，该脚本在 BEGIN/COMMIT 中执行：
 

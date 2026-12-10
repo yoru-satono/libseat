@@ -1,6 +1,6 @@
 # 业务规则与状态流转
 
-2026-11-26 补充核对：同字段待审去重已由用户锁和部分唯一索引共同保障，验证见[测试指南](../guides/testing.md#2026-11-26-一致性修复验证)。
+2026-11-26 补充核对：同字段待审去重已由用户锁和部分唯一索引共同保障，验证见[测试指南](../archive/reports/testing-history.md#2026-11-26-一致性修复验证)。
 
 文档核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。依据 ReservationService、WaitlistService、AuthService、UserService、AdminService、AccountPolicy 和 ReservationScheduler。字段与错误码见[接口契约](api.md)。
 

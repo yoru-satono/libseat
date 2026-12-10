@@ -1,5 +1,7 @@
 # 开发指南
 
+当前行为核对：2026-12-10，依据本次工作区源码；下列旧基线标识和日期仅用于追溯。
+
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。V1 功能冻结，本指南覆盖现有代码维护。
 
 环境搭建与配置加载见[首次启动](getting-started.md)，本文说明日常修改和联调流程。
@@ -40,12 +42,11 @@ API 调用统一放在 `frontend/src/api`，共享响应类型在 `frontend/src/
 
 `VITE_API_BASE_URL` 默认 `/api/v1`，在 Vite 启动/构建时读取。开发代理目标由 `VITE_API_PROXY_TARGET` 覆盖，默认 `http://localhost:8080`；自定义端口联调时修改进程环境并重启 Vite，无需另写代理配置。`VITE_DISABLE_DEVTOOLS=true` 可关闭调试浮层；这两项不修改生产 Nginx 代理。完整来源见[配置参考](../reference/configuration.md)。
 
-## 数据平台与分析联调
+## 在线分析联调
 
+分析仅支持 online，默认关闭。启用时提供独立业务库只读身份及 ANALYTICS_URL/USER/PASSWORD，具体授权与启动顺序见[在线接入指南](online-analytics.md)。看板、AI 工具和当前周报共用 AnalyticsFacade 与 OnlineAnalyticsService；查询在同一只读快照中完成，模型调用前释放事务。
 
-数据工具在 `data-platform` 使用独立 Python 3.12.13 / uv.lock，原真实业务 API 测试在 `test` 使用 Python 3.14 环境，Airflow 在固定镜像使用自己的解释器。独立 CLI 的 `python -m ingestion/modeling/orchestration` 应在 `data-platform` 目录执行；`uv --project` 选择依赖环境，不等于切换模块搜索的当前目录。
-
-指标定义只维护[在线分析说明](online-analytics.md)；模型、源白名单或发布协议变更必须核对对应阶段文档和测试。SQL 由 M2 在工作 schema 构建并原子发布，不手工写正式 ADS；正常指定日期补算走 M3，失败先核对任务与批次状态，不直接重置库。状态、恢复和归档命令见[在线分析说明](online-analytics.md)。
+指标定义以[指标契约](../reference/analytics-metrics.md)为准。修改聚合、趋势或候补过程时同步 SQL、在线类型、接口和独立样例；验证入口见[测试指南](testing.md#在线分析验证)。
 
 ## 常见修改入口
 
@@ -56,8 +57,8 @@ API 调用统一放在 `frontend/src/api`，共享响应类型在 `frontend/src/
 | 登录、邮件与个人信息 | AuthService、UserService、JwtService；认证相关页面与 auth store |
 | 管理规则与审批 | AdminService、SystemRulesPage；馆级作用域和并发回归 |
 | 座位筛选与预约弹窗 | SeatsPage、SeatFilterFields、ReserveModal；请求快照与冲突上下文 |
-| 运营分析接口与页面 | AnalyticsConfig、AnalyticsService、AnalyticsPage；[接口契约](../reference/api.md#管理员运营分析) |
-| 采集、建模与编排 | data-platform 的 ingestion / modeling / orchestration / warehouse / airflow；[在线分析说明](online-analytics.md) |
+| 运营分析接口与页面 | AnalyticsFacade、OnlineAnalyticsService、OnlineAnalyticsPage；[接口契约](../reference/api.md#管理员运营分析) |
+| 运营周报 | AiReportService、ReportContent、AiReportDocument；[当前周报指南](ai-reports.md) |
 | 部署和配置 | docker-compose.yml、两个 Dockerfile、application*.yml、nginx.conf |
 
 完整目录和设计依据见[后端架构](../architecture/backend.md)、[前端架构](../architecture/frontend.md)。

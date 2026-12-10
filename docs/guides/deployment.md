@@ -1,8 +1,10 @@
 # 部署、升级与故障排查
 
-2026-11-26 补充：本轮一致性修复按业务空库初始化交付，新增待审部分唯一索引；不提供历史迁移，也不重建分析库或 Airflow 元库。
+当前行为核对：2026-12-10，依据本次工作区源码；下列旧基线标识和日期仅用于追溯。
 
-核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。以下业务部署命令以仓库根目录为工作目录；数据库示例使用 libseat 用户/库，自定义后替换为实际值。完整 V1 演示使用下节独立入口。
+2026-11-26 补充：本轮一致性修复按业务空库初始化交付，新增待审部分唯一索引；不提供历史迁移，不自动修改已有数据卷。
+
+核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。以下业务部署命令以仓库根目录为工作目录；数据库示例使用 libseat 用户/库，自定义后替换为实际值。在线分析启用步骤见[在线接入指南](online-analytics.md)。
 
 ## Compose 应用部署
 
@@ -74,7 +76,7 @@ docker compose --profile prod up -d --build
 
 AI3 新增的 `ai_actions` 表也需在已有业务库手动迁移；脚本、执行命令及重启步骤见 [AI3 升级说明](ai-actions.md#升级已有业务库)。该脚本不包含在历史 `20261119_api_fixes.sql` 中。
 
-AI5 新增的 `ai_reports` 表同样需在已有业务库手动应用 [20261127_ai_reports.sql](../../backend/sql/migrations/20261127_ai_reports.sql)。先执行本节备份和停止应用步骤，再按 [AI5 升级说明](ai-reports.md#升级与启动)针对实际业务连接执行脚本。迁移可重复执行，保留既有业务数据及报告；失败时检查实际结构和日志后再决定重试，不把它当作由 BEGIN/COMMIT 包裹的历史迁移脚本。不要对知识库、分析库或 Airflow 元库执行，也不要用根 Compose 的目标代替 M3 的独立业务数据库。升级并重启后检查管理员周报列表、生成和 PDF 下载，已有报告在 AI 或分析关闭时仍可读取。
+AI5 新增的 `ai_reports` 表同样需在已有业务库手动应用 [20261127_ai_reports.sql](../../backend/sql/migrations/20261127_ai_reports.sql)。先执行本节备份和停止应用步骤，再按 [AI5 升级说明](ai-reports.md#升级与启动)针对实际业务连接执行脚本。迁移可重复执行，保留既有业务数据及报告；失败时检查实际结构和日志后再决定重试，不把它当作由 BEGIN/COMMIT 包裹的历史迁移脚本。仅对目标业务库执行，核对实际连接后操作。升级并重启后检查管理员周报列表、生成和 PDF 下载，已有当前格式报告在 AI 或分析关闭时仍可读取和导出；旧模板不再支持渲染或导出，结构迁移不转换旧报告。
 
 中英文适配需要在已有业务库执行 [20261201_i18n.sql](../../backend/sql/migrations/20261201_i18n.sql)。先按本节完成备份和停机，若缺少 `ai_reports` 表先应用 AI5 迁移，然后在同一业务库执行 i18n 脚本。
 
@@ -111,15 +113,15 @@ docker compose --profile prod down
 | 新 SQL 没有执行 | 初始化只针对空数据目录；已有库走迁移，不重复导入 seed |
 | 后端尝试再启动固定名 Compose | 本地后端设置 SPRING_DOCKER_COMPOSE_ENABLED=false，显式管理自己的基础设施 |
 | Vite 端口漂移 / API 请求失败 | 使用 --strictPort，核对 VITE_API_PROXY_TARGET（默认 localhost:8080）与服务端口；修改 VITE_* 后重启/重建 |
-| 分析返回 C0002 | 区分 ANALYTICS_ENABLED 未开启与分析连接不可用；核对独立 URL/账号，不向业务库回退；普通业务开发默认关闭 |
-| Airflow 失败但页面仍有数据 | 页面显示上一成功发布；查最近任务阶段、模型批次和归档，按 M3 协议重跑，不把旧数据当本次成功 |
-| 默认日期无数据或只有部分日期 | 选择逐日发布记录中的日期范围；未发布不是零，固定历史模拟数据不会自动移动到今天 |
+| 分析返回 C0002 | 区分关闭、不可用、BUSY、超时与质量错误；核对业务库独立只读 URL/账号及授权；普通业务开发默认关闭 |
+| 分析 BUSY 或超时 | 检查只读连接、并发准入和查询日志；用户手动重试，不自动重试或改用业务写连接 |
+| 默认日期无数据或只有部分日期 | 核对业务日期及筛选范围；成功无记录为零计数/null 比率，进行中日期与历史过程覆盖不足分别披露 |
 | 命名迁移提示卷冲突或缺失 | 先核对配置绑定与项目/用途标签，保留卷和本地配置备份，不通过删除卷或改连接绕过检查 |
 
-历史业务部署验证见[2026-11-19 测试记录](testing.md#本轮文档验收)，V1 复核见[交付说明](../archive/v1-delivery.md)。当前问题及验证边界见[已知问题](../reference/known-issues.md)；本次静态文档核对不重做这些运行验收。
+历史业务部署验证见[2026-11-19 测试记录](../archive/reports/testing-history.md#本轮文档验收)，V1 复核见[交付说明](../archive/v1-delivery.md)。当前问题及验证边界见[已知问题](../reference/known-issues.md)；本次静态文档核对不重做这些运行验收。
 
 ## 2026-12-02 阅读时本地化增量
 
-部署前备份并执行 `backend/sql/migrations/20261202_i18n_read_time.sql`；该迁移可重复执行，新库初始化已同步。notifications 新增可空 template_id（VARCHAR(80)）和 template_args（JSONB），reservations 新增可空 cancel_reason_type（VARCHAR(32)，USER / ADMIN / CHECKOUT_UNUSED_RENEWAL）。不回填旧文本，数据平台字段白名单保持不变。
+部署前备份并执行 `backend/sql/migrations/20261202_i18n_read_time.sql`；该迁移可重复执行，新库初始化已同步。notifications 新增可空 template_id（VARCHAR(80)）和 template_args（JSONB），reservations 新增可空 cancel_reason_type（VARCHAR(32)，USER / ADMIN / CHECKOUT_UNUSED_RENEWAL）。不回填旧文本，在线只读授权按实际列范围维护。
 
 通知接口沿用 title/content，按请求语言渲染可识别的新模板。用户和管理员预约响应增加可空 cancelReasonType，系统 cancelReason 按请求语言生成，用户输入保持原文。Excel 使用相同投影。AI 回执 error JSON 增量保存内部模板和参数，公开错误仍为 code/message/reason/details，读取不重写原始错误证据；旧记录、未知模板和缺参回退原文。接口业务分支不得解析 message。
