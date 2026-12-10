@@ -12,7 +12,11 @@
 
 连接池与事务内关闭 PostgreSQL JIT，使用 force_custom_plan 按日期和筛选重新规划，并设置分析会话 work_mem=32MB。短测执行计划显示此递归聚合的 JIT 编译开销很高；这些设置仅作用于分析连接。work_mem 是每个执行节点的预算，不是整个查询的内存硬上限；因此仍保留小连接池和并发上限。
 
+分析事务还使用`SET LOCAL recursive_worktable_factor=1`，影响递归工作表的行数估算，不限制实际递归深度。该值只在本次分析事务内生效，提交和回滚后恢复连接默认值，不修改数据库默认配置。真实服务回归验证了只读、REPEATABLE READ及设置回收；合成规模/深链验证覆盖2.5万至20万段和续约深度12，结果与基线一致，详情见[测试记录](testing.md)。这些测量不构成正式业务容量结论。
+
 核心 SQL 位于 `backend/src/main/resources/analytics/online.sql`。先定位日期和座位范围，再从范围边界递归补齐完整链；普通根预约直接定位，不做无效的递归遍历，检测跨日期及身份异常；预约、候补分别聚合后组合，避免重复计数。使用区间并集、按根取整和小时累计差分配时长。小时数据默认不计算；两期及所有馆共用一次聚合查询，筛选选项批量取得。
+
+segments只保留根ID、父ID及有效起止时间，sessions只保留下游使用的八列，完整源字段仍在src供质量检查使用。父子身份检查显式过滤非空父ID，以便缩小连接输入；原内连接已要求父ID匹配，错误分类和校验范围均保留。
 
 严重质量错误拒绝整次响应，details 只含原因码与数量；重叠使用区间保留警告并求并集。质量警告按所属日期归入各周期。读库失败、语句超时、质量错误和并发限额均有稳定原因码，外部消息沿用双语业务错误。计数、秒数与分母检查 JavaScript 安全整数上限。
 
@@ -161,17 +165,20 @@ hold包含SQL执行、结果处理和事务收尾，不能将三类时间相加�
 
 `OnlineResourceDiagnosticTest`默认跳过，显式设置`LIBSEAT_ONLINE_RESOURCE_DIAGNOSTIC=true`启用。它与原HTTP验收共用`OnlineAcceptanceHarness`，但独立于CAPACITY验收策略；不要同时开启两个负载入口。默认运行写入基线、4/8工作流每秒的仅分析与混合5组，各60秒预热/120秒采样；仍为原种子、原操作顺序、2连接及5客户端，不用于校准业务峰值或退役。
 
-采集器每秒保存/proc的每核CPU、内存、swap、压力和磁盘计数，测试JVM与PostgreSQL进程、容器cgroup计数和限额；新进程、PID重用、缺失权限和计数器重置不能解释为零负载。通过单条持续复用的管理连接读取pg_stat_activity（只含分析角色状态/等待，不含SQL文本）、pg_stat_database与pg_stat_io。仅隔离数据库开启track_io_timing，所有对照阶段都使用相同采集配置。原始采样、单调时钟阶段标记和采样读取耗时均保留；samplerMs不包含随后JSON序列化与文件写出，不能当作采集器完整CPU开销。数据库统计存在刷新延迟，阶段差分不等同于逐请求归因。
+采集器每秒保存/proc的每核CPU、内存、swap、压力和磁盘计数，测试JVM与PostgreSQL进程、容器cgroup计数和限额。完整入口默认额外记录宿主可见进程stat、可读执行路径、cgroup及身份复读，隔离库全部客户端的角色/等待/阻塞者数量、GC计数和逐笔写入时间；不采SQL文本、进程命令行或凭据。新进程、PID重用、缺失权限和计数器重置不能解释为零负载。通过单条持续复用的管理连接读取pg_stat_activity、pg_stat_database与pg_stat_io。仅隔离数据库开启track_io_timing，所有对照阶段都使用相同采集配置。原始采样、单调时钟阶段标记和采样读取耗时均保留；samplerMs不包含随后JSON序列化与文件写出，不能当作采集器完整CPU开销。数据库统计存在刷新延迟，阶段差分不等同于逐请求归因。采集增强及完整对照见[测试记录](testing.md#2026年12月10日-完整http重跑与宿主进程留痕)。
 
 HTTP负载之后直接执行原内核SQL：七日看板、七日比较、年度DAY/WEEK/MONTH。每种先预热5次，单并发采样30次，两并发每客户端每种30次，保持相同轮换顺序。分别保存借连接和SQL执行/取得结果的客户端耗时，以及整体调用耗时；后者还含设置、结果验证和事务收尾。年度根预约数、签到去重人数、使用秒数按固定预期验证。每种SQL另存3次EXPLAIN ANALYZE/BUFFERS/SETTINGS JSON，计划采样不混入普通执行统计；不清缓存，不变更索引或SQL。
 
 ```sh
 LIBSEAT_ONLINE_RESOURCE_DIAGNOSTIC=true \
-LIBSEAT_ONLINE_RESOURCE_OUTPUT=target/resource-diagnostic-RUN_ID \
+LIBSEAT_ONLINE_RESOURCE_RECURSIVE_FACTOR=1 \
+LIBSEAT_ONLINE_RESOURCE_OUTPUT="$PWD/backend/target/resource-diagnostic-RUN_ID" \
 mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
   -Dspring.profiles.active=prod -Dtest=OnlineResourceDiagnosticTest
 python3 backend/scripts/analyze_online_resources.py \
   backend/target/resource-diagnostic-RUN_ID/resources.jsonl
 ```
+
+独立SQL的因子由`LIBSEAT_ONLINE_RESOURCE_RECURSIVE_FACTOR`控制，当前应用版本应显式传1；冻结基线对照传10。它不改变HTTP服务事务的设置，HTTP使用实际服务源码中的因子。`LIBSEAT_ONLINE_RESOURCE_HTTP_ONLY=true`只运行五组HTTP，跳过独立SQL/计划；逐笔写入及进程关联可用`python3 backend/scripts/analyze_online_write_impact.py <输出目录>`复核。
 
 已有result.json时拒绝覆盖。默认协议预计20–30分钟；仅冒烟时可缩短`LIBSEAT_ONLINE_RESOURCE_WARMUP_SECONDS`、`SAMPLE_SECONDS`、`SQL_WARMUP`、`SQL_SAMPLES`，实际数值记录在protocol中。CPU进程口径100%代表一个逻辑CPU，宿主口径按全部逻辑CPU归一化。容器CPU优先参考cgroup累计计数；混合负载含短命数据库进程，无法完整匹配的逐PID区间标未知，不能把它当成PostgreSQL总CPU。磁盘与宿主压力还可能包含其他进程，不单凭平均CPU、SQL占时或临时文件数量判断硬件不足。实际证据和限制见[专项诊断记录](testing.md#2026年12月9日-硬件与sql专项诊断)。

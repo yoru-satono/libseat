@@ -57,7 +57,7 @@ seats_filtered as (
  union all select 'INVALID_INTERVAL',reservation_id::text from src where start_time>=end_time
  union all select 'MISSING_PARENT',s.reservation_id::text from src s left join src p on p.reservation_id=s.parent_id where s.parent_id is not null and p.reservation_id is null
  union all select 'CHAIN_IDENTITY_MISMATCH',s.reservation_id::text from src s join src p on p.reservation_id=s.parent_id
- where row(s.user_id,s.seat_id,s.library_id,s.date) is distinct from row(p.user_id,p.seat_id,p.library_id,p.date)
+ where s.parent_id is not null and row(s.user_id,s.seat_id,s.library_id,s.date) is distinct from row(p.user_id,p.seat_id,p.library_id,p.date)
  union all select 'RENEWAL_CYCLE',reservation_id::text from chains where cycle
  union all select 'MISSING_ROOT',reservation_id::text from chains where root_id is null and not cycle
  union all select 'MISSING_CHECKIN',reservation_id::text from src where status in('CHECKED_IN','IN_USE','COMPLETED') and checkin_at is null
@@ -85,7 +85,7 @@ seats_filtered as (
  extract(epoch from(effective_end-effective_start)) raw_seconds,extract(epoch from(effective_end-effective_start)) exact_seconds
  from segments where parent_id is null and effective_end>effective_start and root_id not in(select root_id from renewed_roots)
 ), sessions as (
- select r.*,coalesce(d.usage_ranges,'{}'::tstzmultirange) usage_ranges,
+ select r.reservation_id,r.user_id,r.library_id,r.date,r.status,r.checkin_at,coalesce(d.usage_ranges,'{}'::tstzmultirange) usage_ranges,
  floor(coalesce(d.exact_seconds,0))::bigint usage_seconds
  from src r left join durations d on d.root_id=r.reservation_id
  where r.parent_id is null and r.reservation_id in(select reservation_id from seed)

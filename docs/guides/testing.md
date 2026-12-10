@@ -1467,3 +1467,17 @@ analyze_online_write_impact.py按阶段和30秒窗口汇总资源与写入P95，
 证据位于backend/target/full-http-process-trace/：两个http-*/目录含source-snapshot/、result.json、resources.jsonl、write-events.jsonl、phase-markers.json、资源汇总、cause-analysis.json、verification.json、trace-verification.json及Surefire。顶层comparison.json保存配对结论，verify-http.py与verify-trace.py独立检查原保护条件、事实/计数/原生语句数、采集覆盖及事件一致性，analysis-tools/冻结本轮分析器，previous-sha256.json保护全部44份历史数据。源码/构建产物对照也确认主工作树生产实现仍为已回退基线。
 
 工具定向回归12项通过、两个需显式启用的诊断入口默认跳过；实测每个版本各3项通过，零失败、零跳过。Python资源/写入分析共12项通过，新增覆盖完整三组写入、分析组不混入写入事件，以及身份读取期间PID复用的拒绝关联。两套独立复核均退出0。未重复运行已完成的全后端回归或独立SQL采样。
+
+## 2026年12月10日 优化接回与本机试用启用
+
+用户授权将已验证的1＋2＋3接回当前代码并启用试用。online.sql、OnlineAnalyticsService及真实事务设置回归用例从保留的cbff7af恢复，SQL及服务源码与上述完整HTTP候选冻结快照逐字节一致。SQL SHA256仍为e239358c39342dfde34dbbbd3ea564713c825cca11f5892b0eb9551916382884。质量检查保留完整src与原错误分类，sessions仅收窄投影；因子1仅在分析事务内生效，不修改连接初始化或数据库默认值。池、在途、超时、work_mem、默认模式及指标口径保持原配置。
+
+针对性运行OnlineAnalyticsIntegrationTest、OnlinePhaseFourIntegrationTest、OnlineAdaptersHttpTest、OnlineSqlProjectionEvidenceTest，分别43/3/10/6项，共62项全部通过，零跳过、零失败。真实服务用例验证只读REPEATABLE READ事务内因子为1，成功和质量异常后两条池连接均恢复原默认因子，活跃连接归零。权限、快照、数据质量、故障/超时和HTTP适配器回归覆盖本次修改影响。沿用已完成的完整后端回归与完整HTTP对照，不重复压力负载。
+
+构建可运行包后核对BOOT-INF/classes中的SQL和服务字节码，均与完整HTTP候选冻结产物完全一致。离线打包最初缺少maven-jar-plugin缓存，随后使用项目既定版本从配置的仓库完成打包，未修改依赖版本。针对性报告及接回证据保存在忽略目录backend/target/restore-verified-candidate/；完整HTTP失败和重跑记录均未覆盖。
+
+由于本机没有运行中的libseat业务服务，启用独立本机试用，未改日常环境。数据库容器名libseat-online-trial-db、卷名libseat-online-trial-postgres；数据库/API/前端仅监听本机15432/18080/15173。初始化当前schema，使用同口径合成种子100000段/80000根/1000个预约用户/10000候补，补全候补过程样例；独立创建并授权分析只读账号。新实例不清空或复用既有业务卷。后端使用当前打包产物、analytics.mode=online与analytics.enabled=true配置、真实时钟及真实JWT，定时任务、AI和知识调用关闭；前端使用真实Vite代理，无接口模拟。
+
+实际经前端代理登录管理员并读取用户身份，年度DAY/WEEK/MONTH均返回80000根、800名去重签到用户、259200000使用秒数及BUSINESS_DB来源；2026-11-30至12-06七日根数1533，候补过程接口成功。另用本机Chromium完成真实表单登录和年度MONTH看板浏览，页面显示80000根、无脚本错误、无错误提示，保存整页截图。试用配置最初生成了URL-safe JWT密钥，与服务要求的标准Base64不兼容，已在试用私有配置中改为标准Base64并重启后完成全部冒烟；未改认证实现。冒烟检查不调用付费模型，不是新增容量测试。
+
+本机运行包/私有配置/进程身份、smoke-result.json、browser-result.json及dashboard.png在忽略目录logs/online-trial/。已启动的试用环境可供手动使用，入口与启停命令见[接入指南](online-analytics.md#本次工作区的本机试用)。本次仅接回已验证优化并启用合成数据试用，不将正常业务容量改判通过；PENDING_CALIBRATION及离线保留不变，未推送远端。
