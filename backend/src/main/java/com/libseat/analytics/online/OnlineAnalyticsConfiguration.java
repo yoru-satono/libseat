@@ -11,8 +11,11 @@ import org.springframework.core.env.Environment;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 
 @Configuration(proxyBeanMethods=false)
-@ConditionalOnProperty(name="analytics.mode",havingValue="online")
+
 public class OnlineAnalyticsConfiguration {
+    @org.springframework.beans.factory.annotation.Autowired
+    public OnlineAnalyticsConfiguration(Environment env){if(!"online".equals(env.getProperty("analytics.mode","online")))throw new IllegalArgumentException("Only analytics.mode=online is supported");}
+    public OnlineAnalyticsConfiguration(){}
     @Bean(name="onlineAnalyticsDataSource",defaultCandidate=false,destroyMethod="close")
     @ConditionalOnProperty(name="analytics.enabled",havingValue="true")
     public HikariDataSource onlineAnalyticsDataSource(Environment env) {

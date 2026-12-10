@@ -1,8 +1,10 @@
+> 历史设计记录，离线链路已移除，不作为当前运行指南。
+
 # LibSeat V1 交付与演示
 
 核对日期：2026-11-28；业务基线：`7a0db25`；M3 交付基线：`ed36554`；交付命名基线：`f1c9a62`。
 
-本文说明现有离线运营分析的功能、启动、演示与验证方式。指标、采集、建模及编排协议见[数据平台入口](../../data-platform/README.md)。
+本文说明现有离线运营分析的功能、启动、演示与验证方式。指标、采集、建模及编排协议见[在线分析说明](online-analytics.md)。
 
 ## 交付范围
 
@@ -10,11 +12,11 @@ LibSeat 定位为**图书馆预约业务与离线运营分析平台**。现有�
 
 业务端覆盖预约、签到、签退、续约、候补及账号管理；数据端从独立演示业务源读取六张白名单表，经 Python 采集、PostgreSQL ODS、dbt 分层模型、Airflow 编排，向管理员提供只读分析接口和运营分析页。已具备全量/增量、原始归档、对账修复、原子发布、失败重试与日期补算能力。
 
-五项指标为根预约数、签到率、爽约率、系统记录使用分钟数、候补记录转化率。完整公式、分子分母、续约链与截点规则只在[指标契约](../../data-platform/docs/metrics.md)维护；架构和源字段白名单见[数据架构](../../data-platform/docs/architecture.md)。
+五项指标为根预约数、签到率、爽约率、系统记录使用分钟数、候补记录转化率。完整公式、分子分母、续约链与截点规则只在[在线分析说明](online-analytics.md)维护；架构和源字段白名单见[在线分析说明](online-analytics.md)。
 
 ## 环境与启动
 
-本地演示使用 Windows PowerShell 7、Docker Desktop Linux 引擎、uv、Java 25 / Maven、Node.js（至少 22.12）和 pnpm 11.16.0。数据工具由 uv 使用独立 Python 3.12.13 和冻结的 uv.lock；Airflow 使用固定镜像中的 Python 3.12.16，不与业务测试环境混用。固定依赖见 [uv.lock](../../data-platform/uv.lock)，Airflow 镜像摘要见 [Dockerfile](../../data-platform/airflow/Dockerfile)，容器配置见[编排说明](../../data-platform/docs/m3-orchestration.md#环境身份与依赖)。
+本地演示使用 Windows PowerShell 7、Docker Desktop Linux 引擎、uv、Java 25 / Maven、Node.js（至少 22.12）和 pnpm 11.16.0。数据工具由 uv 使用独立 Python 3.12.13 和冻结的 uv.lock；Airflow 使用固定镜像中的 Python 3.12.16，不与业务测试环境混用。固定依赖见 [在线分析说明](online-analytics.md)，Airflow 镜像摘要见 [在线分析说明](online-analytics.md)，容器配置见[在线分析说明](online-analytics.md)。
 
 先按[业务首次启动指南](getting-started.md)准备本机工具，并在 `frontend` 执行 `pnpm install --frozen-lockfile`、在 `data-platform` 执行 `uv sync --frozen`。后端启动脚本使用 Maven 离线缓存构建，因此需要事先完成 Maven 依赖准备。各组件有独立内存限制，启动前核对当前机器的可用资源。启动前关闭不需要的演示或测试环境。
 
@@ -36,7 +38,7 @@ LibSeat 定位为**图书馆预约业务与离线运营分析平台**。现有�
 
 这些服务与根目录 Compose 的业务开发环境分开；端口占用时拒绝启动，不自动换端口。分析功能在普通业务配置下默认关闭。编排计划为上海时间每日 03:30，停机期间不会自动补齐所有历史日期，需显式补算。
 
-Docker Desktop 中正式显示为 `libseat-data` 与 `libseat-airflow` 两组，Airflow 镜像为 `libseat-airflow:3.4.0`；`-1` 是 Compose 的正常实例序号。旧安装停止后直接 up，会在核对归属后重建容器并继续使用原四个卷，物理卷的历史名字保留以避免搬动数据。若发现新旧卷冲突、缺失或归属异常，脚本停止并要求先排查。迁移与安全边界见 [M3 操作说明](../../data-platform/docs/m3-orchestration.md)。
+Docker Desktop 中正式显示为 `libseat-data` 与 `libseat-airflow` 两组，Airflow 镜像为 `libseat-airflow:3.4.0`；`-1` 是 Compose 的正常实例序号。旧安装停止后直接 up，会在核对归属后重建容器并继续使用原四个卷，物理卷的历史名字保留以避免搬动数据。若发现新旧卷冲突、缺失或归属异常，脚本停止并要求先排查。迁移与安全边界见 [在线分析说明](online-analytics.md)。
 
 演示管理员使用被忽略的 `data-platform/.env.m3.local` 中 `M3_DEMO_ADMIN_USER` / `M3_DEMO_ADMIN_PASSWORD`；Airflow 用户为 `admin`，密码为该文件的 `M3_AIRFLOW_PASSWORD`。在本机编辑器内查看并登录，不把文件、密码、令牌复制进演示文档或截图。初始化还使用 `.env.m1.local` / `.env.m2.local`，脚本不读取根目录 `.env`。账号通过真实注册、激活和授予管理员权限准备，不使用公开固定演示密码。
 
@@ -53,7 +55,7 @@ Docker Desktop 中正式显示为 `libseat-data` 与 `libseat-airflow` 两组，
 ./data-platform/scripts/m3-demo.ps1 status
 ```
 
-范围补算使用 `m3-run.ps1 -From YYYY-MM-DD -To YYYY-MM-DD -Wait`。日报还会处理相关历史脏日期；跨日结果各有自己的源批次和截点，不应表述为统一历史快照。任务协议、接口参数和失败恢复细节见 [M3 操作说明](../../data-platform/docs/m3-orchestration.md)。
+范围补算使用 `m3-run.ps1 -From YYYY-MM-DD -To YYYY-MM-DD -Wait`。日报还会处理相关历史脏日期；跨日结果各有自己的源批次和截点，不应表述为统一历史快照。任务协议、接口参数和失败恢复细节见 [在线分析说明](online-analytics.md)。
 
 发布前回滚、提交后进程退出恢复及故障注入使用独立验证环境，入口见下节。需要在持久演示中展示错误提示时，仅在浏览器拦截查询响应，并明确标注这是页面行为模拟。
 

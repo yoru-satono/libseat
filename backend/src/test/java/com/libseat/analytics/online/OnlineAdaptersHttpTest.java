@@ -125,42 +125,6 @@ class OnlineAdaptersHttpTest {
         assertThat(report.path("failureMessage").asString()).contains("Retry manually later");
         verify(writer,never()).write(any(),any());verify(kernel).reportV2(any(),any(),any(),any(),any());
     }
-    @org.junit.jupiter.params.ParameterizedTest @org.junit.jupiter.params.provider.ValueSource(strings={"weekly-v1","weekly-online-v1"})
-    void storedLegacyReportSurvivesOnlineModeAndDisabledAiWithoutQueryingSources(String template)throws Exception{
-        // Historical weekly-v1 JSONB shape, with no online metadata or period-status fields.
-        var period=json.readTree("""
-            {"dateFrom":"2026-11-16","dateTo":"2026-11-22","coverage":"COMPLETE","publishedDays":7,
-             "missingDates":[],"partitions":[{"businessDate":"2026-11-19","modelRunId":"legacy-model",
-              "inputRunId":"legacy-input","asOf":"2026-11-23T00:00:00Z","generatedAt":"2026-11-23T01:00:00Z","quality":"PASS"}],
-             "asOfFrom":"2026-11-23T00:00:00Z","asOfTo":"2026-11-23T00:00:00Z","quality":"PASS","daily":[],
-             "summary":{"rootReservationCount":84,"checkinRate":0.75,"noShowRate":0.25,"usageMinutes":60,"waitlistConversionRate":null}}
-            """);
-        var evidence=json.createObjectNode();evidence.set("current",period);evidence.set("previous",period.deepCopy());
-        evidence.set("filter",json.readTree("{\"libraryName\":\"旧馆\",\"libraryId\":null,\"floor\":null,\"area\":null}"));
-        evidence.put("comparable",false);
-        if(template.equals("weekly-online-v1")) {
-            var online=f.json.valueToTree(tools.report(admin.getId(),LocalDate.of(2026,11,16),null,null,null));
-            for(String key:List.of("metadata","current","previous","changes","comparable"))evidence.set(key,online.path(key));
-        }
-        var document=com.libseat.common.Messages.withLocale(Locale.SIMPLIFIED_CHINESE,()->ReportContent.build(evidence));
-        UUID id=UUID.randomUUID();var query=new AiReportView.Request(UUID.randomUUID(),LocalDate.of(2026,11,16),null,null,null);
-        f.writer.update("""
-            insert into ai_reports(report_id,owner_id,request_id,query,filter_hash,status,document,selection,provider,model,
-                prompt_version,template_version,created_at,completed_at,locale)
-            values(?,?,?,?::jsonb,'fixture','READY',?::jsonb,?::jsonb,'fixture','fixture','weekly-select-v1',?,now(),now(),'zh-CN')
-            """,id,admin.getId(),query.requestId(),json.writeValueAsString(query),json.writeValueAsString(document),
-            json.writeValueAsString(new ReportContent.Selection(List.of("M01"),List.of(),List.of("REVIEW_DATA_QUALITY"))),template);
-        settings.setEnabled(false);clearInvocations(kernel,writer);
-        String path="/admin/ai/reports/"+id;
-        assertThat(data("GET",path,null,token).path("data").path("document")).isEqualTo(json.readTree(json.writeValueAsString(document)));
-        var request=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1"+path+"/pdf")).header("Authorization","Bearer "+token).build();
-        try(var pdf=org.apache.pdfbox.Loader.loadPDF(client.send(request,HttpResponse.BodyHandlers.ofByteArray()).body())){
-            var text=new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);assertThat(text).contains("旧馆");
-            if(template.equals("weekly-v1"))assertThat(text).contains("84","legacy-model").doesNotContain("Live business data");
-            else assertThat(text).contains("2026-11-16","在线业务数据").doesNotContain("legacy-model");
-        }
-        verifyNoInteractions(kernel,writer);
-    }
     @Test void invalidMockSelectionCannotBecomeReady() throws Exception {
         doReturn(new AiReportWriter.Result(new ReportContent.Selection(List.of("M01_other_report"),List.of(),List.of("REVIEW_DATA_QUALITY")),"fixture",0,0)).when(writer).write(any(),any());
         var query=new AiReportView.Request(UUID.randomUUID(),LocalDate.of(2026,11,16),null,null,null);

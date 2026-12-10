@@ -1,5 +1,0 @@
-**
-!airflow/Dockerfile
-!pyproject.toml
-!uv.lock
-!.python-version

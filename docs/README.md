@@ -1,13 +1,13 @@
 # 文档索引
 
-核对日期：2026-11-25；业务基线：`7a0db25`；M3 交付基线：`ed36554`；交付命名基线：`f1c9a62`。V1 为已完成的图书馆预约业务与离线运营分析平台，功能范围冻结于 M0–M3。历史材料的日期与当时结论保持原样。
+当前开发版本统一在线分析，离线工程及旧报告兼容已移除；历史设计归档和测试证据保留原始结论。
 
 ## 阅读顺序
 
 | 任务 | 文档 |
 | --- | --- |
-| 查看 V1 交付、准备完整演示 | [V1 交付说明](guides/v1-delivery.md) |
-| 理解指标、采集、模型、编排与分析接口 | [数据平台入口](../data-platform/README.md)、[指标契约](../data-platform/docs/metrics.md)、[数据架构](../data-platform/docs/architecture.md) |
+| 查看历史交付记录 | [V1 交付说明](archive/v1-delivery.md) |
+| 理解指标、采集、模型、编排与分析接口 | [在线分析说明](guides/online-analytics.md)、[在线分析说明](guides/online-analytics.md)、[在线分析说明](guides/online-analytics.md) |
 | 第一次运行项目 | [首次启动](guides/getting-started.md) |
 | 启用 AI 业务查询助手 | [AI 使用说明](guides/ai-assistant.md) |
 | 配置和切换 DeepSeek / Gemini | [模型接入说明](guides/ai-models.md) |
@@ -15,7 +15,7 @@
 | 启用和维护规则知识库 | [AI2 使用说明](guides/ai-knowledge.md) |
 | 在 AI 助手中确认预约和取消、升级已有业务库 | [AI3 使用说明](guides/ai-actions.md) |
 | 启用在线看板、AI 和周报 | [在线接入与升级](guides/online-analytics.md) |
-| 验证在线性能、确定离线退役门槛 | [整体验收指南](guides/online-analytics-acceptance.md) |
+| 验证当前在线功能与性能边界 | [整体验收指南](guides/online-analytics-acceptance.md) |
 | 管理员指标问答、周期比较、各馆排名 | [AI4 使用说明](guides/ai-analytics.md) |
 | 切换语言、维护文案与升级双语部署 | [语言资源指南](guides/i18n.md) |
 | 修改代码、联调接口 | [开发指南](guides/development.md)、[接口契约](reference/api.md) |
@@ -28,7 +28,7 @@
 
 操作指南提供可执行步骤；参考文档维护完整契约；架构文档解释实现机制。重复规则使用链接，不维护多份互相竞争的说明。
 
-统一的[接口契约](reference/api.md)、[配置参考](reference/configuration.md)和前后端架构均覆盖 V1；详细编排、独立身份及恢复协议以 [编排说明](../data-platform/docs/m3-orchestration.md)为准。数据平台文档维护现有功能、指标和操作方式，验证命令见[测试指南](guides/testing.md#分析与数据平台验证)。
+统一的[接口契约](reference/api.md)、[配置参考](reference/configuration.md)和前后端架构均覆盖 V1；详细编排、独立身份及恢复协议以 [在线分析说明](guides/online-analytics.md)为准。数据平台文档维护现有功能、指标和操作方式，验证命令见[测试指南](guides/testing.md#分析与数据平台验证)。
 
 ## 文档维护
 
@@ -51,7 +51,7 @@
 
 ## 改造草稿
 
-[在线分析七阶段实施草稿](drafts/online-analytics-plan.md)与[在线分析指标和接口契约草案](drafts/online-analytics-contract.md)记录分阶段改造。第一至三阶段已交付契约、独立样例、在线内核及看板/AI/周报接入；第四至七阶段待实施。默认仍为 offline，当前在线接口与升级见[在线接入指南](guides/online-analytics.md)及上述参考资料。
+[在线分析七阶段实施草稿](archive/online-analytics-plan.md)与[在线分析指标和接口契约草案](archive/online-analytics-contract.md)记录分阶段改造。第一至三阶段已交付契约、独立样例、在线内核及看板/AI/周报接入；后续阶段已完成，离线退役按开发范围收尾。当前只支持online，当前接口与启用见[在线接入指南](guides/online-analytics.md)及上述参考资料。
 
 第二阶段内核的只读角色、配置、隔离测试与显式负载入口见[在线分析内核验证](guides/online-analytics-kernel.md)。第三阶段的公开接口、版本化报告和双语验证见[接入指南](guides/online-analytics.md)。
 

@@ -64,13 +64,7 @@ Result 包含 code、message、data、timestamp，成功码 00000。过滤器鉴
 
 ## 独立运营分析读取
 
-AnalyticsFacade 按启动配置统一选择 online/offline，连接看板、AI 工具和周报；不进行故障回退。在线内核使用独立只读业务库身份及 Hikari 池（2连接、等待1秒、事务/语句5秒、并发许可5），每次响应在一个 REPEATABLE READ 快照中计算，固定 asOf；两期及逐馆结果共用快照。Metadata/Period/Comparison 类型集中于 analytics.online，来源为 BUSINESS_DB。旧 AnalyticsService 在 offline 模式继续服务。升级与隔离验证见[在线接入指南](../guides/online-analytics.md)。以下旧数仓配置仅适用于 offline。
-
-AnalyticsConfig 默认关闭；启用时创建 `defaultCandidate=false` 的 Hikari 连接池与 DataSourceTransactionManager，保留 Boot 原业务数据源及 JPA 自动配置。池最多 2 连接、最小空闲 0，连接超时 3 秒；启动时不要求分析库立即在线。配置入口见[配置参考](../reference/configuration.md#分析连接与数据平台配置)。
-
-AnalyticsService 每次响应使用只读 REPEATABLE READ 事务（10 秒超时），通过 JdbcTemplate 读取维度、日/小时汇总和脱敏元数据视图，使汇总、每日、小时与发布记录属于同一查询快照。跨日发布批次仍可能不同，不能宣称为统一源历史状态。没有分析库 JPA 实体或业务写入接口。
-
-管理员读取 `/v1/admin/analytics/filters` 和 `/dashboard`；关闭功能或分析连接异常返回 C0002，不回退业务库、不改变业务读写路径。只读账号只获所需关系权限；owner、采集、建模、编排和应用身份分离。指标契约见[数据平台](../../data-platform/docs/metrics.md)，完整 JSON 字段见[接口契约](../reference/api.md#管理员运营分析)。
+AnalyticsFacade统一连接看板、AI工具和当前周报，仅调用在线业务库内核。独立只读Hikari池2连接、等待1秒、事务/语句5秒、在途5；每次响应在REPEATABLE READ快照中计算，固定asOf。两期及逐馆结果共用快照，来源BUSINESS_DB。不创建旧数仓数据源或执行离线查询。启用条件、SQL和诊断见[内核指南](../guides/online-analytics-kernel.md)。
 
 ## 时间和调度
 
@@ -78,7 +72,6 @@ BusinessTime 依赖 Clock Bean，默认 Asia/Shanghai；服务测试可替换 Cl
 
 ReservationScheduler 每 5 分钟处理预约、每分钟处理候补、每天 03:00 清理已过期且未使用的邮件令牌。前两类先读取 ID，再逐项调用事务服务并捕获日志，单条失败不阻断后续。`app.scheduling.enabled=false` 关闭全部调度。状态边界与延迟见[业务规则](../reference/business-rules.md)。
 
-该开关仅指 Spring 业务调度，不控制 Airflow。数据平台另由 `libseat_offline_daily` 在上海 03:30 执行采集→对账/修复→建模发布→确认结果。M3 演示关闭业务调度但运行 Airflow；停止、补算和恢复见[M3 协议](../../data-platform/docs/m3-orchestration.md)。
 
 ## 持久化与运行
 
@@ -90,7 +83,7 @@ Spring 默认 Open EntityManager in View 仍启用，部分 DTO 映射会读取 
 
 ## AI5 周报与导出
 
-`ai.report` 将手动周报与聊天分离。AiAnalyticsTools.report 在统一入口选择的分析 REPEATABLE_READ 只读事务内采集两周五项指标、每日事实及馆名，online 保存统一截止时间，offline 保存发布批次；释放事务后由 ReportContent 构造版本化事实。AiReportWriter 只依赖通用 ChatModel，单轮请求、不注册工具，用结构化输出选择已有事实编号及允许的建议类别。服务端核验引用和适用条件并渲染文字，模型自由文本不进入报告。
+`ai.report` 将手动周报与聊天分离。AiAnalyticsTools.reportV2在分析只读快照内采集两周八项指标、趋势和候补过程，保存统一截止时间；释放事务后由 ReportContent 构造版本化事实。AiReportWriter 只依赖通用 ChatModel，单轮请求、不注册工具，用结构化输出选择已有事实编号及允许的建议类别。服务端核验引用和适用条件并渲染文字，模型自由文本不进入报告。
 
 AiReportService 以短业务写入保存 GENERATING 任务，后台执行，READY 保存不可变 document 和 selection；online 模板为 weekly-online-v1，旧 weekly-v1 按原证据渲染，JSONB 结构兼容，无新增表迁移；失败写安全原因，重启将遗留任务改为 INTERRUPTED。报告存于业务库 ai_reports，唯一(owner_id,request_id)实现请求幂等，单用户生成中唯一索引辅助保护；读取、下载和交付前由 AiAnalyticsAccess 检查数据库中的当前有效管理员身份及归属。分析、模型关闭时仍可读取既有快照。当前为单实例任务执行器，无分布式恢复或自动付费重试。
 

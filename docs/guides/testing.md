@@ -50,7 +50,7 @@ uv run --frozen --project test pytest test/tests/test_analytics_contract.py -q
 
 67 项通过。覆盖 18 个原正常快照、4 个原异常场景、9 个扩展指标快照及 9 个策略场景，并检查字段白名单、时间、父链、预期值约束及 SHA256。独立性测试把样例和校验器复制到仓库外，使用隔离解释器及标准库执行。未请求登录 fixtures，无需启动 API、数据库、Docker、dbt、Airflow 或模型。
 
-详细结构见[独立样例说明](../../test/fixtures/analytics/README.md)。本次为[第一阶段契约交付](../drafts/online-analytics-contract.md)，不代表在线查询已实现或性能目标已通过；第二阶段另行验证真实 PostgreSQL 聚合。
+详细结构见[独立样例说明](../../test/fixtures/analytics/README.md)。本次为[第一阶段契约交付](../archive/online-analytics-contract.md)，不代表在线查询已实现或性能目标已通过；第二阶段另行验证真实 PostgreSQL 聚合。
 
 ## 2026年12月2日 中英文适配验收
 
@@ -433,7 +433,7 @@ uv run --frozen pytest -q
 ./data-platform/scripts/verify-m3.ps1
 ```
 
-M0 使用临时存储；M1–M3 使用本次唯一项目名和卷，M3 另起协调器及前后端进程。脚本保存证据并核对归属后清理，仅操作本次资源。数据依赖与业务 Python API 测试环境隔离。当前模块和运行协议见[数据平台入口](../../data-platform/README.md)，启动及演示步骤见[V1 使用说明](v1-delivery.md)。
+M0 使用临时存储；M1–M3 使用本次唯一项目名和卷，M3 另起协调器及前后端进程。脚本保存证据并核对归属后清理，仅操作本次资源。数据依赖与业务 Python API 测试环境隔离。当前模块和运行协议见[数据平台入口](../../data-platform/README.md)，启动及演示步骤见[V1 使用说明](../archive/v1-delivery.md)。
 
 运行产物在 `data-platform/.artifacts/`：M0 以运行号分目录，M1/M2/M3 专用验收在各阶段 verify 目录；dbt manifest/run_results、归档、应用日志、浏览器截图与令牌均不提交。输出中的 skipped、未运行、失败和通过分别记录；`m3-demo.ps1 up` 的持久演示复核不能代替整套故障注入验收。
 
@@ -1481,3 +1481,17 @@ analyze_online_write_impact.py按阶段和30秒窗口汇总资源与写入P95，
 实际经前端代理登录管理员并读取用户身份，年度DAY/WEEK/MONTH均返回80000根、800名去重签到用户、259200000使用秒数及BUSINESS_DB来源；2026-11-30至12-06七日根数1533，候补过程接口成功。另用本机Chromium完成真实表单登录和年度MONTH看板浏览，页面显示80000根、无脚本错误、无错误提示，保存整页截图。试用配置最初生成了URL-safe JWT密钥，与服务要求的标准Base64不兼容，已在试用私有配置中改为标准Base64并重启后完成全部冒烟；未改认证实现。冒烟检查不调用付费模型，不是新增容量测试。
 
 本机运行包/私有配置/进程身份、smoke-result.json、browser-result.json及dashboard.png在忽略目录logs/online-trial/。已启动的试用环境可供手动使用，入口与启停命令见[接入指南](online-analytics.md#本次工作区的本机试用)。本次仅接回已验证优化并启用合成数据试用，不将正常业务容量改判通过；PENDING_CALIBRATION及离线保留不变，未推送远端。
+
+## 2026年12月10日 开发阶段离线退役收尾
+
+按用户确认的开发范围，在线业务库成为唯一来源；本阶段不以生产环境、正常业务SLO或历史版本兼容为前置条件。移除data-platform及采集/dbt/Airflow/离线演示入口、旧数仓数据源与查询、发布状态工具、Legacy前端页面、旧周报模板和旧响应兼容分支。共用参数校验迁至AnalyticsValidation，指标说明迁至docs/reference/analytics-metrics.md，独立夹具与人工预期保留。旧设计移入归档，仅作历史材料，不作为运行指引。
+
+默认analytics.mode=online，显式offline或其他值启动失败；analytics.enabled仍默认false，启用必须提供独立只读业务库身份。只生成和渲染weekly-online-v2，旧模板不再支持、不迁移旧报告。个人AI、模型提供商、Ollama/pgvector和业务功能保留。SQL与1＋2＋3设置未变，池/在途/超时及写入保护线未放宽，未重跑SQL性能矩阵。
+
+清空classes/test-classes后执行后端全量回归，554项中540通过、14项按显式条件跳过，零失败/错误。删除的离线专用及兼容用例不计入此数；当前在线HTTP/SSE、v2报告/PDF及个人业务回归继续覆盖。后续资料和清理修改分别补测校验/知识9项、工具调用13项、当前报告与HTTP/PDF20项，全通过，不与全量结果叠加。知识同步验证只使用隔离pgvector及确定性嵌入，不改日常知识索引，不调用付费模型。
+
+独立指标契约67项、前端单元176项均通过，前端类型检查和构建通过。浏览器在线探索、看板/助手、当前周报共12组通过，覆盖中英文及390/1440px；旧模板及离线演示用例删除。期间移除旧夹具后修正当前v2夹具及接口类型，最终检查不依赖已删除的工程或旧模板。
+
+最终JAR确认不含旧AnalyticsService/AnalyticsConfig、离线分析提示词及v1报告指令。已将本机试用包更新至当前实现，保留原合成数据库和卷；真实管理员登录、年度DAY/WEEK/MONTH均核对80000根/800名签到用户/259200000使用秒数，候补接口和七日1533根通过，真实浏览器登录/查询无页面错误。试用仍为http://localhost:15173；定时任务、付费模型和知识调用关闭。未删除任何Docker数据卷。
+
+开发阶段离线代码退役已完成。历史性能结果及原失败不重判，容量边界仍如实保留；旧测试记录中的生产门槛、保留离线与兼容要求是当时范围，当前以用户修订后的开发验收为准。证据在忽略目录backend/target/online-retirement/，运行配置与冒烟截图仍在logs/online-trial/。当前活动文档的本地文件链接检查通过。

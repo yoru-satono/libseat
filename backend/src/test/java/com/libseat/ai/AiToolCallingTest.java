@@ -123,7 +123,7 @@ class AiToolCallingTest {
 
     @Test void onlineBusyAbortsActualToolLoopAndOnlyExposesOnlineCallbacks() {
         var analytics=mock(com.libseat.ai.analytics.AiAnalyticsTools.class);
-        when(analytics.online()).thenReturn(true);
+
         var busy=new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,"busy","ANALYTICS_BUSY",Map.of());
         when(analytics.query(eq(owner),any())).thenThrow(busy);
         when(model.getOptions()).thenReturn(ToolCallingChatOptions.builder().model("fixture").build());

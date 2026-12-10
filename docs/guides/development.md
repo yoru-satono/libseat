@@ -42,11 +42,10 @@ API 调用统一放在 `frontend/src/api`，共享响应类型在 `frontend/src/
 
 ## 数据平台与分析联调
 
-优先使用 `m3-demo.ps1 up` 启动完整专用环境，前端 15173、API 18081、Airflow 18080，详情见[V1 交付说明](v1-delivery.md)。普通业务开发端口仍为 5173/8080，默认分析关闭；不要把根 `.env` 或开发数据库连接直接用于数据平台。M1/M2/M3 的本地配置由阶段脚本显式加载。
 
 数据工具在 `data-platform` 使用独立 Python 3.12.13 / uv.lock，原真实业务 API 测试在 `test` 使用 Python 3.14 环境，Airflow 在固定镜像使用自己的解释器。独立 CLI 的 `python -m ingestion/modeling/orchestration` 应在 `data-platform` 目录执行；`uv --project` 选择依赖环境，不等于切换模块搜索的当前目录。
 
-指标定义只维护[指标契约](../../data-platform/docs/metrics.md)；模型、源白名单或发布协议变更必须核对对应阶段文档和测试。SQL 由 M2 在工作 schema 构建并原子发布，不手工写正式 ADS；正常指定日期补算走 M3，失败先核对任务与批次状态，不直接重置库。状态、恢复和归档命令见[M3 协议](../../data-platform/docs/m3-orchestration.md)。
+指标定义只维护[在线分析说明](online-analytics.md)；模型、源白名单或发布协议变更必须核对对应阶段文档和测试。SQL 由 M2 在工作 schema 构建并原子发布，不手工写正式 ADS；正常指定日期补算走 M3，失败先核对任务与批次状态，不直接重置库。状态、恢复和归档命令见[在线分析说明](online-analytics.md)。
 
 ## 常见修改入口
 
@@ -58,7 +57,7 @@ API 调用统一放在 `frontend/src/api`，共享响应类型在 `frontend/src/
 | 管理规则与审批 | AdminService、SystemRulesPage；馆级作用域和并发回归 |
 | 座位筛选与预约弹窗 | SeatsPage、SeatFilterFields、ReserveModal；请求快照与冲突上下文 |
 | 运营分析接口与页面 | AnalyticsConfig、AnalyticsService、AnalyticsPage；[接口契约](../reference/api.md#管理员运营分析) |
-| 采集、建模与编排 | data-platform 的 ingestion / modeling / orchestration / warehouse / airflow；[数据架构](../../data-platform/docs/architecture.md) |
+| 采集、建模与编排 | data-platform 的 ingestion / modeling / orchestration / warehouse / airflow；[在线分析说明](online-analytics.md) |
 | 部署和配置 | docker-compose.yml、两个 Dockerfile、application*.yml、nginx.conf |
 
 完整目录和设计依据见[后端架构](../architecture/backend.md)、[前端架构](../architecture/frontend.md)。

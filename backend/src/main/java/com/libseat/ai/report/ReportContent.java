@@ -9,8 +9,6 @@ import tools.jackson.databind.JsonNode;
 
 /** Versioned, deterministic presentation shared by the page and PDF. No model-written prose is published. */
 public final class ReportContent {
-    public static final String VERSION="weekly-v1";
-    public static final String ONLINE_VERSION="weekly-online-v1";
     public static final String ONLINE_V2="weekly-online-v2";
     public record Fact(String id,String text) {}
     public record MetricRow(String metric,String label,String current,String previous,String numeratorDenominator,String previousNumeratorDenominator,String change) {}
@@ -19,20 +17,17 @@ public final class ReportContent {
     public record Document(JsonNode evidence,List<MetricRow> metrics,List<Fact> facts,List<Trend> trends,List<String> allowedSuggestions) {}
     public record Selection(List<String> summaryFactIds,List<String> changeFactIds,List<String> suggestions) {}
     private static final Map<String,String> SUGGESTIONS=Map.of(
-            "CHECK_PUBLICATION","reportContent.message",
             "CHECK_RESERVATIONS","reportContent.message2",
             "CHECK_NOSHOW","reportContent.message3",
             "CHECK_WAITLIST","reportContent.message4",
             "REVIEW_DATA_QUALITY","reportContent.message5");
     private ReportContent() {}
-    public static Document build(JsonNode evidence) { return build(evidence,false); }
-    public static Document buildV2(JsonNode evidence) { return build(evidence,true); }
-    private static Document build(JsonNode evidence,boolean modern) {
+    public static Document buildV2(JsonNode evidence) {
         var a=evidence.path("current");var b=evidence.path("previous");boolean comparable=evidence.path("comparable").asBoolean();
         var facts=new ArrayList<Fact>();var rows=new ArrayList<MetricRow>();
         facts.add(new Fact("F01",coverage(Messages.text("reportContent.message6"),a)));facts.add(new Fact("F02",coverage(Messages.text("reportContent.message7"),b)));
         int index=0;
-        for(var metric:modern?List.of(Metric.values()):com.libseat.ai.analytics.AiAnalyticsTools.WEEKLY_METRICS) {
+        for(var metric:List.of(Metric.values())) {
             index++;String label=label(metric);var current=a.path("summary");var previous=b.path("summary");
             String av=value(current.get(metric.key),metric),bv=value(previous.get(metric.key),metric);
             if(current.isMissingNode() || current.isNull())av=Messages.text("reportContent.message8");
@@ -51,14 +46,14 @@ public final class ReportContent {
             facts.add(new Fact("M0"+index,label+Messages.text("reportContent.message15")+av+(fraction.isEmpty()?"":Messages.text("reportContent.message16")+fraction+Messages.text("punctuation.closeParenthesis"))+Messages.text("reportContent.message17")+bv+(previousFraction.isEmpty()?"":Messages.text("reportContent.message16")+previousFraction+Messages.text("punctuation.closeParenthesis"))+Messages.text("punctuation.period")));
         }
         var suggestions=new ArrayList<String>();
-        if(!comparable || "WARN".equals(quality(a)) || "WARN".equals(quality(b)))suggestions.add(evidence.has("metadata")?"REVIEW_DATA_QUALITY":"CHECK_PUBLICATION");
+        if(!comparable || "WARN".equals(quality(a)) || "WARN".equals(quality(b)))suggestions.add("REVIEW_DATA_QUALITY");
         if(a.path("summary").path("rootReservationCount").asLong()>0)suggestions.add("CHECK_RESERVATIONS");
         if(a.path("summary").path("noShowDenominator").asLong()>0)suggestions.add("CHECK_NOSHOW");
         if(a.path("summary").path("waitlistDenominator").asLong()>0)suggestions.add("CHECK_WAITLIST");
         suggestions.add("REVIEW_DATA_QUALITY");
         var trends=new ArrayList<>(List.of(new Trend(Messages.text("reportContent.message18"),Messages.text("reportContent.message19"),points(a,"rootReservationCount"),points(b,"rootReservationCount")),
                 new Trend(Messages.text("reportContent.message20"),"%",points(a,"noShowRate"),points(b,"noShowRate"))));
-        if(modern) {
+        {
             trends.add(new Trend(label(Metric.CHECKED_IN_USERS),Messages.text("trend.users"),points(a,"checkedInUserCount"),points(b,"checkedInUserCount")));
             trends.add(new Trend(label(Metric.ROOT_CANCELLATION_RATE),"%",points(a,"rootCancellationRate"),points(b,"rootCancellationRate")));
             for(String period:List.of("current","previous")){
@@ -104,7 +99,7 @@ public final class ReportContent {
     private static String fraction(JsonNode value,Metric metric){return metric.numerator==null || value.isNull() || value.isMissingNode()?"":value.path(metric.numerator).asString()+" / "+value.path(metric.denominator).asString();}
     private static String signed(BigDecimal v){return (v.signum()>0?"+":"")+number(v);}
     private static String number(BigDecimal v){return v.setScale(2,RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();}
-    public static String quality(JsonNode period){var q=period.path("quality");return q.isObject()?q.path("status").asString():q.asString();}
-    public static String coverage(String label,JsonNode p){if(p.has("periodStatus"))return label+" "+p.path("dateFrom").asString()+" — "+p.path("dateTo").asString()+" · "+Messages.text("online."+(p.path("periodStatus").asString().equals("IN_PROGRESS")?"inProgress":"complete"));return label+" "+p.path("dateFrom").asString()+Messages.text("reportContent.message26")+p.path("dateTo").asString()+Messages.text("reportContent.message27")+p.path("publishedDays").asInt()+Messages.text("reportContent.message28")+(p.path("missingDates").isEmpty()?Messages.text("punctuation.period"):Messages.text("reportContent.message29")+String.join(Messages.text("punctuation.listSeparator"),p.path("missingDates").valueStream().map(JsonNode::asString).toList())+Messages.text("punctuation.period"));}
+    public static String quality(JsonNode p){return p.path("quality").path("status").asString();}
+    public static String coverage(String label,JsonNode p){return label+" "+p.path("dateFrom").asString()+" — "+p.path("dateTo").asString()+" · "+Messages.text("online."+(p.path("periodStatus").asString().equals("IN_PROGRESS")?"inProgress":"complete"));}
     private static List<Point> points(JsonNode period,String key){return period.path("daily").valueStream().map(p -> {var value=p.path("metrics").get(key);return new Point(p.path("businessDate").asString(),value==null || value.isNull()?null:value.asDouble()*(key.endsWith("Rate")?100:1));}).toList();}
 }

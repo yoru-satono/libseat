@@ -12,7 +12,7 @@ V1 演示业务源、分析库和 Airflow 元数据库是三个独立数据库�
 
 分析库已实现 ods / meta / dim / dwd / dws / ads；M0 的 m0 schema 仅在临时验证库，rt 未创建。M1/M2/M3 的初始化分别追加迁移版本 1/2/3，在 meta.schema_migrations 检查版本和校验和，不能用业务 20261119_api_fixes.sql 升级分析库，也不能用分析 init 代替业务 SQL。
 
-分析初始化 owner、采集、建模、编排与只读服务角色分离；ods 保存最新态，不是完整源历史，模型通过工作 schema 原子发布。完整关系、粒度、快照能力和角色边界见[数据架构](../../data-platform/docs/architecture.md)、[M2 协议](../../data-platform/docs/m2-modeling.md)和[M3 协议](../../data-platform/docs/m3-orchestration.md)。
+分析初始化 owner、采集、建模、编排与只读服务角色分离；ods 保存最新态，不是完整源历史，模型通过工作 schema 原子发布。完整关系、粒度、快照能力和角色边界见[在线分析说明](../guides/online-analytics.md)、[在线分析说明](../guides/online-analytics.md)和[在线分析说明](../guides/online-analytics.md)。
 
 ## 表与关系
 

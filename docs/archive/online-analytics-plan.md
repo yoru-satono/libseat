@@ -1,3 +1,5 @@
+> 历史设计记录，离线链路已移除，不作为当前运行指南。
+
 # 数据分析在线化与优化实施草稿
 
 状态：第一至六阶段已交付在线契约、内核、入口接入、新指标、看板探索和趋势事实/新版周报；第七阶段已完成本轮整体验收与优化，性能零失败门槛未通过，离线退役暂缓。更新日期：2026-12-07。原业务代码基线：`b92e187`，第一阶段来源基线：`984f67d`。
@@ -275,8 +277,8 @@
 
 ## 当前实现参考
 
-- [现有指标契约](../../data-platform/docs/metrics.md)与[固定样例](../../data-platform/fixtures/cases.json)
-- [数据架构及历史维度边界](../../data-platform/docs/architecture.md)
+- [在线分析说明](../guides/online-analytics.md)与[在线分析说明](../guides/online-analytics.md)
+- [在线分析说明](../guides/online-analytics.md)
 - [看板分析服务](../../backend/src/main/java/com/libseat/service/AnalyticsService.java)与[AI 分析工具](../../backend/src/main/java/com/libseat/ai/analytics/AiAnalyticsTools.java)
 - [AI 数值说明](../../backend/src/main/java/com/libseat/ai/analytics/AiAnalyticsAnswer.java)与[分析页面](../../frontend/src/pages/admin/AnalyticsPage.vue)
 - [候补业务服务](../../backend/src/main/java/com/libseat/service/WaitlistService.java)

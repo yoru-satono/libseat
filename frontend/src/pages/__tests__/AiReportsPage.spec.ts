@@ -3,7 +3,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 import AiReportsPage from '@/pages/admin/AiReportsPage.vue'
 import { reportsApi, previousWeek } from '@/api/admin/reports'
 import { adminAiApi } from '@/api/admin/ai'
-import fixture from '../../../e2e/fixtures/ai5-report.json'
+import { onlineReportV2 } from '../../../e2e/fixtures/online-analytics'
+const fixture = onlineReportV2()
 const state = vi.hoisted(() => ({ route: { params: {} as Record<string,string> }, push: vi.fn() }))
 vi.mock('vue-router', () => ({ useRoute: () => state.route, useRouter: () => ({ push: state.push }) }))
 vi.mock('@/stores/auth', () => ({ useAuthStore: () => ({ currentUser: { id: 'admin-1' } }) }))
@@ -36,7 +37,7 @@ describe('AI5 周报', () => {
     vi.useFakeTimers(); state.route.params = { id: fixture.id }
     vi.mocked(reportsApi.get).mockResolvedValueOnce(response({ ...fixture, status: 'GENERATING', document: null })).mockResolvedValueOnce(response(fixture))
     const p = mountPage(); await flushPromises(); expect(p.text()).toContain('正在整理本周报告')
-    await vi.advanceTimersByTimeAsync(2000); await flushPromises(); expect(p.text()).toContain('核心指标'); expect(p.text()).toContain('16.67%')
+    await vi.advanceTimersByTimeAsync(2000); await flushPromises(); expect(p.text()).toContain('核心指标'); expect(p.text()).toContain('weekly-online-v2')
     p.unmount(); await vi.advanceTimersByTimeAsync(4000); expect(reportsApi.get).toHaveBeenCalledTimes(2)
   })
   it('离开表单后到达的创建响应不抢回导航', async () => {

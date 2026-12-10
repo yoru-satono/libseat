@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import { applyLocale } from '@/i18n'
 import AiAnalyticsCard from './AiAnalyticsCard.vue'
 import AiReportDocument from './AiReportDocument.vue'
-import { dashboard,trendResult,onlineReportV2,onlineReport } from '../../../e2e/fixtures/online-analytics'
+import { dashboard,trendResult,onlineReportV2 } from '../../../e2e/fixtures/online-analytics'
 
 const card=(data=trendResult())=>mount(AiAnalyticsCard,{props:{result:{id:'trend',type:'queryTrends',query:{},queriedAt:dashboard.metadata.queriedAt,data}}})
 afterEach(()=>applyLocale('zh-CN'))
@@ -22,6 +22,5 @@ describe('verified trend evidence',()=>{
   })
   it('renders eight saved rows, four charts, facts and both waitlist periods only for v2',()=>{
     for(const locale of ['zh-CN','en-US'] as const){applyLocale(locale);const view=mount(AiReportDocument,{props:{report:onlineReportV2()}});expect(view.findAll('tbody tr')).toHaveLength(8);expect(view.findAll('figure')).toHaveLength(4);expect(view.text()).toContain('T_current_ROOT_MAXIMUM_report');expect(view.findAll('h2')).toHaveLength(3);expect(view.text()).toContain('2026-11-12');view.unmount()}
-    const old=mount(AiReportDocument,{props:{report:onlineReport()}});expect(old.findAll('tbody tr')).toHaveLength(5);expect(old.text()).not.toContain('T_current_ROOT');old.unmount()
   })
 })

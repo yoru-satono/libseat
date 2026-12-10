@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import fixture from './fixtures/ai5-report.json' with { type: 'json' }
+import fixture from './fixtures/report-v2.json' with { type: 'json' }
 
 for (const width of [1440,768,390]) {
   test(`AI5 saved report recovery PDF incomplete data and failure at ${width}px`, async ({ page }, info) => {

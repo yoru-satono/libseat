@@ -1,6 +1,5 @@
 import { test,expect } from '@playwright/test'
-import { dashboard,payload,trendResult,onlineReport,onlineReportV2 } from './fixtures/online-analytics'
-import legacy from './fixtures/ai5-report.json' with { type:'json' }
+import { dashboard,payload,trendResult,onlineReportV2 } from './fixtures/online-analytics'
 import zh from '../src/i18n/zh-CN/admin.json' with { type:'json' }
 import en from '../src/i18n/en-US/admin.json' with { type:'json' }
 
@@ -19,8 +18,6 @@ for(const locale of ['zh-CN','en-US'] as const)for(const width of [390,1440]){
       else if(path.endsWith('/messages')){
         await route.fulfill({contentType:'text/event-stream',body:`event:start\ndata:{"requestId":"fixture"}\n\nevent:tool_result\ndata:${JSON.stringify(metric)}\n\nevent:tool_result\ndata:${JSON.stringify(trend)}\n\nevent:delta\ndata:{"text":"[metric-result] Verified 1; [trend-result] Maximum 1"}\n\nevent:done\ndata:{}\n\n`});return
       }else if(path==='/admin/ai/reports/new')data=onlineReportV2()
-      else if(path==='/admin/ai/reports/old-online')data=onlineReport()
-      else if(path==='/admin/ai/reports/old-offline')data=legacy
       else data={items:[],total:0}
       await route.fulfill({json:{code:'00000',data}})
     })
@@ -38,10 +35,6 @@ for(const locale of ['zh-CN','en-US'] as const)for(const width of [390,1440]){
     await expect(page.locator('.report-paper').getByRole('heading',{name:labels.online.processTitle,exact:true})).toHaveCount(3)
     await expect(page.locator('.report-paper')).toContainText('T_current_ROOT_MAXIMUM_report');await expect(page.locator('.report-paper')).toContainText('weekly-online-v2')
     await noOverflow();await page.screenshot({path:info.outputPath('report-v2.png'),fullPage:true})
-    for(const version of ['old-online','old-offline']){
-      await page.goto('/admin/ai/reports/'+version);await expect(page.locator('.report-paper tbody tr')).toHaveCount(5)
-      await expect(page.locator('.report-paper')).toContainText(version==='old-online'?'weekly-online-v1':'weekly-v1');await noOverflow()
-    }
     expect(errors).toEqual([])
   })
 }

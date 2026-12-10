@@ -23,45 +23,21 @@ public final class AiAnalyticsAnswer {
             var filter=tree.path("filter");
             groups.add("["+result.id()+"] "+filter.path("libraryName").asString(Messages.text("aiAnalyticsTools.message5"))+" · "+filter.path("floor").asString("—")+" · "+filter.path("area").asString("—")+" · "+tree.path("metric").asString(tree.path("kind").asString())+"\n"+body);
         }
-        if(!groups.isEmpty())for(var result:results)if(Set.of("getAnalyticsStatus","getPublicationStatus").contains(result.type()))groups.add("["+result.id()+"] "+renderOne(List.of(result)));
+        if(!groups.isEmpty())for(var result:results)if(result.type().equals("getAnalyticsStatus"))groups.add("["+result.id()+"] "+renderOne(List.of(result)));
         return groups.isEmpty()?renderOne(results):String.join("\n\n",groups);
     }
     private static String renderOne(List<AiQueryResult> results) {
         AiQueryResult chosen=null;
         for(var result:results)if(Set.of("queryMetrics","comparePeriods","getWaitlistProcess").contains(result.type()))chosen=result;
-        if(chosen==null)for(var result:results)if(result.type().equals("getPublicationStatus"))chosen=result;
         if(chosen==null)for(var result:results)if(result.type().equals("getAnalyticsStatus")){
             var state=JSON.valueToTree(result.data());return Messages.text(state.path("available").asBoolean()?"online.available":"online.unavailable");
         }
         if(chosen==null)return results.isEmpty()?null:Messages.text("aiAnalyticsAnswer.message6");
         var data=JSON.valueToTree(chosen.data());
         if(data.path("kind").asString().equals("WAITLIST_PROCESS"))return process(data);
-        if(data.has("metadata"))return online(data);var current=data.path("current");var previous=data.path("previous");
-        var out=new StringBuilder(Messages.text("aiAnalyticsAnswer.message7")).append(range(current)).append(Messages.text("aiAnalyticsAnswer.message8")).append(current.path("publishedDays").asInt()).append(Messages.text("aiAnalyticsAnswer.message9"));
-        if(!previous.isMissingNode() && !previous.isNull())out.append(Messages.text("aiAnalyticsAnswer.message10")).append(range(previous)).append(Messages.text("aiAnalyticsAnswer.message8")).append(previous.path("publishedDays").asInt()).append(Messages.text("aiAnalyticsAnswer.message9"));
-        out.append('\n');
-        if(!current.path("coverage").asString().equals("COMPLETE") || !previous.isMissingNode() && !previous.isNull() && !previous.path("coverage").asString().equals("COMPLETE")){
-            out.append(Messages.text("aiAnalyticsAnswer.message11"));
-        }
-        if(current.hasNonNull("summary")){
-            var summary=current.path("summary");
-            for(String key:List.of("rootReservationCount","checkinRate","noShowRate","usageMinutes","waitlistConversionRate"))
-                out.append(Messages.text(LABELS.get(key))).append(Messages.text("punctuation.colon")).append(value(summary.path(key),key.endsWith("Rate"))).append(key.equals("usageMinutes")?Messages.text("aiAnalyticsAnswer.message12"):"").append(Messages.text("punctuation.semicolon"));
-            out.append('\n');
-        }
-        var metric=AiAnalyticsTools.Metric.valueOf(data.path("metric").asString("ROOT_RESERVATIONS"));boolean rate=metric.numerator!=null;
-        if(data.path("ranking").isArray() && !data.path("ranking").isEmpty()){
-            var first=data.path("ranking").get(0);
-            out.append(Messages.text("aiAnalyticsAnswer.message13")).append(Messages.text(LABELS.get(metric.key))).append(data.path("direction").asString().equals("ASC")?Messages.text("aiAnalyticsAnswer.message14"):Messages.text("aiAnalyticsAnswer.message15")).append(Messages.text("aiAnalyticsAnswer.message16"))
-                    .append(first.path("libraryName").asString()).append(Messages.text("aiAnalyticsAnswer.message17")).append(value(first.path("value"),rate)).append(Messages.text("punctuation.period"));
-            if(first.hasNonNull("change"))out.append(change(first.path("change"),rate));
-            out.append(Messages.text("aiAnalyticsAnswer.message18")).append(data.path("excludedLibraries").asInt()).append(Messages.text("aiAnalyticsAnswer.message19"));
-        }else if(data.hasNonNull("change"))out.append(Messages.text(LABELS.get(metric.key))).append(change(data.path("change"),rate)).append('\n');
-        if(current.hasNonNull("asOfFrom"))out.append(Messages.text("aiAnalyticsAnswer.message20")).append(current.path("asOfFrom").asString())
-                .append(current.path("asOfFrom").equals(current.path("asOfTo"))?"":Messages.text("aiAnalyticsAnswer.message21")+current.path("asOfTo").asString()).append(Messages.text("aiAnalyticsAnswer.message22"));
-        if(current.path("quality").asString().equals("WARN") || previous.path("quality").asString().equals("WARN"))out.append(Messages.text("aiAnalyticsAnswer.message23"));
-        return out.append(Messages.text("aiAnalyticsAnswer.message24")).toString();
+        return online(data);
     }
+
     private static String online(JsonNode data) {
         var out=new StringBuilder(Messages.text("online.source"));
         out.append(" · ").append(data.path("metadata").path("asOf").asString()).append('\n');

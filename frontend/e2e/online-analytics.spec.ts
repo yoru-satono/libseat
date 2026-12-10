@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { dashboard, payload, onlineReport, process } from './fixtures/online-analytics'
-import legacy from './fixtures/ai5-report.json' with { type: 'json' }
+import { dashboard, payload, onlineReportV2, process } from './fixtures/online-analytics'
+
 import zh from '../src/i18n/zh-CN/admin.json' with { type: 'json' }
 import en from '../src/i18n/en-US/admin.json' with { type: 'json' }
 
@@ -29,8 +29,7 @@ for (const locale of ['zh-CN', 'en-US'] as const) for (const width of [390, 1440
       else if (path.endsWith('/messages')) {
         const result = { id: 'result-fixture', type: 'queryMetrics', queriedAt: dashboard.metadata.queriedAt, query: {}, data: payload }
         await route.fulfill({ contentType: 'text/event-stream', body: `event:start\ndata:{"requestId":"fixture"}\n\nevent:tool_result\ndata:${JSON.stringify(result)}\n\nevent:delta\ndata:{"text":"Verified 1"}\n\nevent:done\ndata:{}\n\n` }); return
-      } else if (path === '/admin/ai/reports/live') data = onlineReport()
-      else if (path === '/admin/ai/reports/legacy') data = legacy
+      } else if (path === '/admin/ai/reports/live') data = onlineReportV2()
       else data = { items: [], total: 0 }
       await route.fulfill({ json: { code: '00000', data } })
     })
@@ -69,9 +68,6 @@ for (const locale of ['zh-CN', 'en-US'] as const) for (const width of [390, 1440
     await expect(page.locator('.report-paper')).not.toContainText(labels.AnalyticsPage.summary2)
     await noOverflow()
     await page.screenshot({ path: info.outputPath('online-report.png'), fullPage: true })
-    await page.goto('/admin/ai/reports/legacy')
-    await expect(page.locator('.report-paper')).toContainText('weekly-v1')
-    await expect(page.locator('.report-paper details')).not.toHaveCount(0)
     await noOverflow()
     expect(failures).toEqual([])
   })

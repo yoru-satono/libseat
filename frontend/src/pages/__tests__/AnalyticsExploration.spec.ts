@@ -72,14 +72,5 @@ describe('exploration',()=>{
     expect(vi.mocked(analyticsApi.records).mock.calls[0]![1].cohort).toBe('ALL')
     expect(page.text()).toContain('全部 · 本次总数');expect(select.element.value).toBe('CANCELLED');page.unmount()
   })
-  it('older online responses keep daily facts for automatic long ranges',async()=>{
-    const old=structuredClone(dashboard);old.metadata.metricVersion='1.0'
-    vi.mocked(analyticsApi.dashboard).mockResolvedValue(response(old))
-    const router=await navigation('/admin/analytics?dateFrom=2026-01-01&dateTo=2026-11-19')
-    const page=mount(OnlineAnalyticsPage,{global:{plugins:[router]}});await flushPromises()
-    expect(page.find('[role="alert"]').exists()).toBe(false);expect(page.find('svg rect').exists()).toBe(true)
-    expect(analyticsApi.waitlistProcess).not.toHaveBeenCalled()
-    expect(page.findAll('select').find(s=>s.find('option[value="MONTH"]').exists())!.element.value).toBe('DAY');page.unmount()
-  })
 
 })

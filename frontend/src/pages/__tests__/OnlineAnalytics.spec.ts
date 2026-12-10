@@ -5,8 +5,8 @@ import AiAnalyticsCard from '@/components/ai/AiAnalyticsCard.vue'
 import AiReportDocument from '@/components/ai/AiReportDocument.vue'
 import { analyticsApi } from '@/api/admin/analytics'
 import { applyLocale } from '@/i18n'
-import { dashboard, payload, onlineReport, process } from '../../../e2e/fixtures/online-analytics'
-import legacyReport from '../../../e2e/fixtures/ai5-report.json'
+import { dashboard, payload, onlineReportV2, process } from '../../../e2e/fixtures/online-analytics'
+import legacyReport from '../../../e2e/fixtures/report-v2.json'
 import type { AnalyticsResult } from '@/api/admin/ai'
 import type { AiReport } from '@/api/admin/reports'
 vi.mock('@/api/admin/analytics', () => ({ analyticsApi: { filters: vi.fn(), dashboard: vi.fn(), waitlistProcess: vi.fn() } }))
@@ -60,8 +60,7 @@ describe('在线分析入口', () => {
     expect(status.text()).toContain('手动重试'); status.unmount()
   })
   it('新旧周报按模板展示证据，未知模板拒绝展示正文', () => {
-    const old = mount(AiReportDocument, { props: { report: legacyReport as unknown as AiReport } }); expect(old.text()).toContain('批次'); old.unmount()
-    const current = onlineReport(); const online = mount(AiReportDocument, { props: { report: current } }); expect(online.text()).toContain('统计截止'); expect(online.text()).not.toContain('批次'); online.unmount()
+    const current = onlineReportV2(); const online = mount(AiReportDocument, { props: { report: current } }); expect(online.text()).toContain('统计截止'); expect(online.text()).not.toContain('批次'); online.unmount()
     const unknown = mount(AiReportDocument, { props: { report: { ...current, templateVersion: 'future-v9' } } }); expect(unknown.find('article').exists()).toBe(false); expect(unknown.find('[role="alert"]').exists()).toBe(true); unknown.unmount()
   })
   it('在线 AI 保留趋势、排除数量、小样本及逐馆前期变化', () => {
@@ -95,17 +94,5 @@ describe('在线分析入口', () => {
     page.unmount()
   })
 
-  it('旧1.0在线响应不依赖候补过程接口，新指标保留空值', async () => {
-    const old = structuredClone(dashboard); old.metadata.metricVersion = '1.0'
-    for (const metrics of [old.period.summary, ...old.period.daily.map(day => day.metrics)]) {
-      delete metrics.checkedInUserCount; delete metrics.usageMinutesPerCheckedInUser
-      delete metrics.rootCancellationNumerator; delete metrics.rootCancellationDenominator; delete metrics.rootCancellationRate
-    }
-    vi.mocked(analyticsApi.dashboard).mockResolvedValue(response(old))
-    const page = mount(OnlineAnalyticsPage); await flushPromises()
-    expect(analyticsApi.waitlistProcess).not.toHaveBeenCalled(); expect(page.find('[role="alert"]').exists()).toBe(false)
-    expect(page.findAll('article')[5]!.text()).toContain('—'); expect(page.find('[aria-label="候补过程"]').exists()).toBe(false)
-    page.unmount()
-  })
 
 })

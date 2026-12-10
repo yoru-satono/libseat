@@ -4,24 +4,6 @@
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。以下业务部署命令以仓库根目录为工作目录；数据库示例使用 libseat 用户/库，自定义后替换为实际值。完整 V1 演示使用下节独立入口。
 
-## V1 专用演示与业务部署的区别
-
-从仓库根目录执行：
-
-```powershell
-./data-platform/scripts/m3-demo.ps1 up
-./data-platform/scripts/m3-demo.ps1 status
-# 根据实际发布日期选择补算日；不依赖页面默认最近七天覆盖固定历史样例。
-./data-platform/scripts/m3-run.ps1 -Date 2026-11-19 -Wait
-./data-platform/scripts/m3-demo.ps1 stop
-```
-
-该流程面向本地 V1：`libseat-data` 包含专用业务源、分析库、Mailpit，`libseat-airflow` 包含 Airflow 元库和三个服务；前后端由宿主机受控进程运行，不是这两组中的应用容器。脚本准备独立身份、构建应用、完成真实四阶段全量链路，读取三个阶段的忽略配置文件，不读取根 `.env`。环境、凭据位置和端口见[V1 交付说明](v1-delivery.md)。
-
-stop 保留源、分析、Airflow 元库和日志四个卷，只停止自己登记且启动时间匹配的应用进程。旧安装先停止旧容器，再 up 即可核对标签并迁移分组，继续挂载原卷；物理卷名可保留历史前缀。外部卷不会因普通 Compose down --volumes 自动删除，不应据此尝试其他删除命令。显式 ResetDemo 是独立破坏性操作，不作为停止或升级步骤，具体边界见[M3 协议](../../data-platform/docs/m3-orchestration.md)。
-
-下文根 Compose 的 `prod` profile **只部署业务应用**，不会启动数据平台、创建分析角色或自动传入 ANALYTICS_*。若在自定义部署启用分析，需显式提供独立只读连接，并自行部署已验证的数据链路；本仓库未交付面向生产的完整数据平台部署方案。
-
 ## Compose 应用部署
 
 先按[首次启动](getting-started.md#2-配置本地环境)创建根 `.env`，填写密码、随机 JWT_SECRET 和浏览器实际访问的 FRONTEND_BASE_URL。容器部署本机演示设 `FRONTEND_BASE_URL=http://localhost`；正式域名应含正确协议和域名，不带末尾斜杠。
@@ -134,7 +116,7 @@ docker compose --profile prod down
 | 默认日期无数据或只有部分日期 | 选择逐日发布记录中的日期范围；未发布不是零，固定历史模拟数据不会自动移动到今天 |
 | 命名迁移提示卷冲突或缺失 | 先核对配置绑定与项目/用途标签，保留卷和本地配置备份，不通过删除卷或改连接绕过检查 |
 
-历史业务部署验证见[2026-11-19 测试记录](testing.md#本轮文档验收)，V1 复核见[交付说明](v1-delivery.md)。当前问题及验证边界见[已知问题](../reference/known-issues.md)；本次静态文档核对不重做这些运行验收。
+历史业务部署验证见[2026-11-19 测试记录](testing.md#本轮文档验收)，V1 复核见[交付说明](../archive/v1-delivery.md)。当前问题及验证边界见[已知问题](../reference/known-issues.md)；本次静态文档核对不重做这些运行验收。
 
 ## 2026-12-02 阅读时本地化增量
 

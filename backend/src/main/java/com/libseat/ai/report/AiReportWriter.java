@@ -11,7 +11,6 @@ import tools.jackson.databind.ObjectMapper;
 /** Provider-neutral, one model request, no tools and no retries. */
 @Component
 public class AiReportWriter {
-    public static final String PROMPT_VERSION="weekly-select-v1";
     public static final String PROMPT_V2="weekly-select-v2";
     public record Result(ReportContent.Selection selection,String model,int inputTokens,int outputTokens) {}
     private final ObjectProvider<ChatModel> models;
@@ -19,7 +18,7 @@ public class AiReportWriter {
     public AiReportWriter(ObjectProvider<ChatModel> models){this.models=models;}
     public Result write(ReportContent.Document document,Duration timeout) {
         var converter=new org.springframework.ai.converter.BeanOutputConverter<>(ReportContent.Selection.class);
-        String instructions=com.libseat.ai.AiText.prompt(document.evidence().has("reportId")?"instructions-v2":"instructions", com.libseat.common.Messages.currentLocale())+converter.getFormat();
+        String instructions=com.libseat.ai.AiText.prompt("instructions-v2", com.libseat.common.Messages.currentLocale())+converter.getFormat();
         var payload=Map.of("facts",document.facts(),"allowedSuggestions",document.allowedSuggestions());
         var text=new StringBuilder();int[] tokens={0,0};String[] actual={models.getObject().getOptions().getModel()};
         ChatClient.builder(models.getObject()).build().prompt().system(instructions).user(json.writeValueAsString(payload))

@@ -4,7 +4,6 @@
 
 本文以下步骤用于普通业务开发：“Compose 运行业务基础设施，本机运行后端与前端”，默认不启用分析。容器运行业务应用见[部署指南](deployment.md)。命令使用 PowerShell，从仓库根目录开始。
 
-要演示完整 V1（预约业务 + 数据采集 + 数仓 + Airflow + 运营分析），先按[V1 交付说明](v1-delivery.md#环境与启动)准备工具及依赖，再执行 `./data-platform/scripts/m3-demo.ps1 up`。它使用 `libseat-data` / `libseat-airflow` 专用环境、前端 15173/API 18081，不需要先完成本文根 Compose 的业务库启动。结束执行 `m3-demo.ps1 stop`，保留四个数据卷。两种环境的配置文件、账号、端口和种子不能混用。
 
 ## 1. 准备工具
 

@@ -2,7 +2,7 @@ package com.libseat.analytics.online;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.mock;
-import com.libseat.config.AnalyticsConfig;
+
 import com.libseat.ai.analytics.AiAnalyticsAccess;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -11,12 +11,12 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class OnlineAnalyticsConfigurationTest {
     final ApplicationContextRunner runner=new ApplicationContextRunner()
-        .withUserConfiguration(AnalyticsConfig.class,OnlineAnalyticsConfiguration.class)
+        .withUserConfiguration(OnlineAnalyticsConfiguration.class)
         .withBean(Clock.class,Clock::systemUTC).withBean(AiAnalyticsAccess.class,()->mock(AiAnalyticsAccess.class))
         .withBean(io.micrometer.core.instrument.MeterRegistry.class,SimpleMeterRegistry::new)
         .withPropertyValues("analytics.url=jdbc:postgresql://127.0.0.1:1/unavailable","analytics.user=fixture","analytics.password=fixture");
     @Test void defaultIsDisabled(){runner.run(c->assertThat(c).doesNotHaveBean("analyticsDataSource").doesNotHaveBean("onlineAnalyticsDataSource"));}
-    @Test void offlineRemainsDefaultWhenEnabled(){runner.withPropertyValues("analytics.enabled=true").run(c->assertThat(c).hasBean("analyticsDataSource").doesNotHaveBean("onlineAnalyticsDataSource"));}
+    @Test void onlineIsDefaultWhenEnabled(){runner.withPropertyValues("analytics.enabled=true").run(c->assertThat(c).doesNotHaveBean("analyticsDataSource").hasBean("onlineAnalyticsDataSource"));}
     @Test void onlineHasIndependentNonDefaultBeans(){runner.withPropertyValues("analytics.enabled=true","analytics.mode=online").run(c->{
         assertThat(c).hasSingleBean(OnlineAnalyticsService.class).hasBean("onlineAnalyticsTransactionManager").doesNotHaveBean("analyticsDataSource");
         var pool=c.getBean("onlineAnalyticsDataSource",com.zaxxer.hikari.HikariDataSource.class);
@@ -28,6 +28,7 @@ class OnlineAnalyticsConfigurationTest {
     });}
     @Test void emptyCredentialsAndInvalidModeAreRejected(){
         runner.withPropertyValues("analytics.enabled=true","analytics.mode=online","analytics.password=").run(c->assertThat(c).hasFailed());
+        runner.withPropertyValues("analytics.mode=offline").run(c->assertThat(c).hasFailed());
         runner.withPropertyValues("analytics.enabled=true","analytics.mode=unexpected").run(c->assertThat(c).hasFailed());
         runner.withPropertyValues("analytics.enabled=true","analytics.mode=online","analytics.small-sample-threshold=0").run(c->assertThat(c).hasFailed());
     }

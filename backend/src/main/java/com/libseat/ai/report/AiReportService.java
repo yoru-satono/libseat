@@ -61,7 +61,7 @@ public class AiReportService {
         var monday=request.weekStart()==null?today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(1):request.weekStart();
         if(monday.getDayOfWeek()!=DayOfWeek.MONDAY || !monday.plusDays(6).isBefore(today))throw invalid(Messages.text("aiReportService.message3"));
         String area=request.area()==null || request.area().isBlank()?null:request.area().strip();
-        com.libseat.service.AnalyticsService.validate(monday,monday.plusDays(6),request.floor(),area);
+        com.libseat.analytics.AnalyticsValidation.validate(monday,monday.plusDays(6),request.floor(),area);
         return new AiReportView.Request(request.requestId(),monday,request.libraryId(),request.floor(),area);
     }
     /** Serialized admission closes the local idempotency/permit race; the database also enforces uniqueness. */
@@ -76,24 +76,24 @@ public class AiReportService {
         if(!analyticsEnabled)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.message("aiReportService.message5"));
         if(!properties.isActive() || models.getIfAvailable()==null)throw new BusinessException(ErrorCode.SERVICE_UNAVAILABLE,Messages.message("aiReportService.message6"));
         var locale=Messages.currentLocale();
-        final boolean modern=analytics.online();
+
         var permit=limiter.acquire(owner);UUID id=UUID.randomUUID();long started=System.nanoTime();
         try {
             jdbc.update("""
                     insert into ai_reports(report_id,owner_id,request_id,query,filter_hash,status,provider,model,prompt_version,template_version,created_at,locale)
                     values(?,?,?,?::jsonb,?,'GENERATING',?,?,?,?,?,?)
-                    """,id,owner,query.requestId(),encoded,hash,properties.selectedProvider(),models.getObject().getOptions().getModel(),modern?AiReportWriter.PROMPT_V2:AiReportWriter.PROMPT_VERSION,modern?ReportContent.ONLINE_V2:ReportContent.VERSION,Timestamp.from(clock.instant()),locale.toLanguageTag());
-            executor.submit(() -> Messages.withLocale(locale, () -> generate(owner,id,query,permit,started,modern)));
+                    """,id,owner,query.requestId(),encoded,hash,properties.selectedProvider(),models.getObject().getOptions().getModel(),AiReportWriter.PROMPT_V2,ReportContent.ONLINE_V2,Timestamp.from(clock.instant()),locale.toLanguageTag());
+            executor.submit(() -> Messages.withLocale(locale, () -> generate(owner,id,query,permit,started)));
         } catch(RuntimeException failure){permit.close();fail(id,"UNAVAILABLE",Messages.text("aiReportService.message7"),started);throw failure;}
         return get(owner,id);
     }
-    private void generate(UUID owner,UUID id,AiReportView.Request query,AiRequestLimiter.Permit permit,long started,boolean modern){
+    private void generate(UUID owner,UUID id,AiReportView.Request query,AiRequestLimiter.Permit permit,long started){
         String outcome="failed";
         try{
             access.requireAdmin(owner);
-            var evidence=modern?analytics.reportV2(owner,query.weekStart(),query.libraryId(),query.floor(),query.area()):analytics.report(owner,query.weekStart(),query.libraryId(),query.floor(),query.area());
-            if(modern)evidence.put("reportId",id.toString());
-            var document=modern?ReportContent.buildV2(json.valueToTree(evidence)):ReportContent.build(json.valueToTree(evidence));
+            var evidence=analytics.reportV2(owner,query.weekStart(),query.libraryId(),query.floor(),query.area());
+            evidence.put("reportId",id.toString());
+            var document=ReportContent.buildV2(json.valueToTree(evidence));
             jdbc.update("update ai_reports set document=?::jsonb where report_id=? and status='GENERATING'",json.writeValueAsString(document),id);
             access.requireAdmin(owner);
             long remaining=properties.getTimeout().toNanos()-(System.nanoTime()-started);

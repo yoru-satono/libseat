@@ -17,7 +17,7 @@ class ReportSelectionTest {
              "current":{"periodStatus":"COMPLETE","quality":{"status":"WARN"},"summary":{},"daily":[]},
              "previous":{"periodStatus":"COMPLETE","quality":{"status":"PASS"},"summary":{},"daily":[]},"changes":{}}
             """);
-        assertThat(ReportContent.build(evidence).allowedSuggestions()).containsExactly("REVIEW_DATA_QUALITY");
+        assertThat(ReportContent.buildV2(evidence).allowedSuggestions()).containsExactly("REVIEW_DATA_QUALITY");
     }
     @Test void malformedModelJsonIsClassifiedAsInvalidOutputWithoutRetry(){
         var model=org.mockito.Mockito.mock(org.springframework.ai.chat.model.ChatModel.class);

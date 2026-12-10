@@ -17,7 +17,7 @@ import org.springframework.core.type.AnnotatedTypeMetadata;
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(AiProperties.class)
 public class AiConfig {
-    static final String ANALYTICS_PROMPT = com.libseat.ai.AiText.prompt("analytics-prompt");
+    static final String ANALYTICS_PROMPT = com.libseat.ai.AiText.prompt("analytics-online-prompt");
     static final String SYSTEM_PROMPT = com.libseat.ai.AiText.prompt("system-prompt");
     @Bean
     @ConditionalOnMissingBean(MeterRegistry.class)

@@ -61,14 +61,13 @@ final class AiToolExecution {
     }
     List<ToolCallback> analyticsCallbacks(AiAnalyticsTools tools) {
         if(request.purpose()!=AiConversations.Purpose.ANALYTICS || request.userRole()!=com.libseat.entity.UserRole.ADMIN) return List.of();
-        boolean live=tools.online();
         var callbacks=new ArrayList<ToolCallback>(List.of(
             callback("getAnalyticsFilters",com.libseat.ai.AiText.tool("getAnalyticsFilters"),AiAnalyticsTools.Filters.class,Set.of(),q -> tools.filters(owner(),q)),
             callback("queryMetrics",com.libseat.ai.AiText.tool("queryMetrics"),AiAnalyticsTools.Query.class,Set.of(),q -> tools.query(owner(),q)),
             callback("comparePeriods",com.libseat.ai.AiText.tool("comparePeriods"),AiAnalyticsTools.Comparison.class,Set.of(),q -> tools.compare(owner(),q)),
-            live?callback("getAnalyticsStatus",com.libseat.ai.AiText.tool("getAnalyticsStatus"),AiAnalyticsTools.Status.class,Set.of(),q -> tools.status(owner(),q)):callback("getPublicationStatus",com.libseat.ai.AiText.tool("getPublicationStatus"),AiAnalyticsTools.Publication.class,Set.of(),q -> tools.publication(owner(),q))));
-        if(live)callbacks.add(callback("getWaitlistProcess",com.libseat.ai.AiText.tool("getWaitlistProcess"),AiAnalyticsTools.ProcessQuery.class,Set.of(),q -> tools.waitlistProcess(owner(),q)));
-        if(live)callbacks.add(callback("queryTrends",com.libseat.ai.AiText.tool("queryTrends"),AiAnalyticsTools.TrendQuery.class,Set.of(),q -> tools.trends(owner(),q)));
+            callback("getAnalyticsStatus",com.libseat.ai.AiText.tool("getAnalyticsStatus"),AiAnalyticsTools.Status.class,Set.of(),q -> tools.status(owner(),q))));
+        callbacks.add(callback("getWaitlistProcess",com.libseat.ai.AiText.tool("getWaitlistProcess"),AiAnalyticsTools.ProcessQuery.class,Set.of(),q -> tools.waitlistProcess(owner(),q)));
+        callbacks.add(callback("queryTrends",com.libseat.ai.AiText.tool("queryTrends"),AiAnalyticsTools.TrendQuery.class,Set.of(),q -> tools.trends(owner(),q)));
         return List.copyOf(callbacks);
     }
     List<ToolCallback> callbacks(AiQueryTools tools,AiActionService actions,Consumer<AiActionView> proposed) {

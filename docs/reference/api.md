@@ -8,7 +8,7 @@
 
 ## 约定与认证
 
-- 普通业务开发基址为 `http://localhost:8080/api/v1`；专用 V1 演示为 `http://localhost:18081/api/v1`，见[V1 交付说明](../guides/v1-delivery.md)。下表路径省略 `/api/v1`。路径中的 id、seatId、userId、reservationId、waitlistId、requestId 均为必填 UUID；JSON 字段使用 camelCase，枚举使用大写字符串。
+- 普通业务开发基址为 `http://localhost:8080/api/v1`；专用 V1 演示为 `http://localhost:18081/api/v1`，见[V1 交付说明](../archive/v1-delivery.md)。下表路径省略 `/api/v1`。路径中的 id、seatId、userId、reservationId、waitlistId、requestId 均为必填 UUID；JSON 字段使用 camelCase，枚举使用大写字符串。
 - 匿名表示不必带认证；登录表示携带 `Authorization: Bearer <accessToken>`，管理员也可访问本人接口；ADMIN 需要数据库当前角色为管理员。refresh token 只放刷新接口请求体，不能充当 access token。停用、锁定、暂停的权限差异见[业务规则](business-rules.md#时间规则和账号)。
 - 七个公开认证接口：register、activate、login、refresh、password/reset-request、password/reset、email/confirm。logout 需登录；GET seats/libraries 公开，座位写入仅管理员。
 - 除明确可选外，请求体 DTO 本身必需；无请求体接口不要包装空 data。业务列表筛选通常可选，分析 dashboard 的 dateFrom/dateTo 必填，分页默认值见下表；路径与主体中的标识不存在通常 A0410，访问他人记录通常 A0301。
@@ -828,11 +828,11 @@ total 为总条数，totalPages=ceil(total/pageSize)，零条时为 0；列表�
 
 COMPLETE 只表示自然日结束，不保证业务状态全部判定。无记录的成功查询为 EMPTY，完整零计数、零分母比例 null；服务错误不返回空结果。包含今天的比较 comparable=false、comparisonReason=PERIOD_IN_PROGRESS，changes 的八个指标值均为 null，ranking=[]；已结束的空周期仍可比较。未来日期非法。Changes 以八个指标枚举为键，值为 `{delta,percentagePoints,relativeChange,reasonCode}`，零分母/零基数分别为 ZERO_DENOMINATOR/ZERO_BASELINE；relativeChange 是小数比例。排名增加 smallSample，默认阈值20；默认只排除零分母；excludeSmallSamples=true 时同时排除小样本，随后排名并取前十。
 
-在线 AI queryMetrics/comparePeriods 另含 kind、metric、groupBy、direction、change 和 queriedAt，复用相同核心结果。统一截止时间由服务端生成，不接受客户端 asOf。完整边界见[在线契约](../drafts/online-analytics-contract.md)。
+在线 AI queryMetrics/comparePeriods 另含 kind、metric、groupBy、direction、change 和 queriedAt，复用相同核心结果。统一截止时间由服务端生成，不接受客户端 asOf。完整边界见[在线契约](../archive/online-analytics-contract.md)。
 
 在线 2.0 新增 `checkedInUserCount`、`usageMinutesPerCheckedInUser`、`rootCancellationNumerator`、`rootCancellationDenominator`、`rootCancellationRate`；相应枚举为 CHECKED_IN_USERS、USAGE_MINUTES_PER_CHECKED_IN_USER、ROOT_CANCELLATION_RATE。签到人数按各日/整期/单馆/全馆独立去重，不能相加；人均分钟=记录秒÷60÷人数，人数零为 null；取消率只计根预约，分母零为 null。人数与分钟差为数值，取消率差为百分点。
 
-WaitlistProcess 返回 kind=WAITLIST_PROCESS、metadata、filter、dateFrom/dateTo、periodStatus、coverage、terminalReasons、notifiedConversion、pendingNotifiedCount、creationToTermination、creationToConversion。coverage 披露 collectionStartedAt、completeCount、incompleteCount、status、reasonCodes；没有创建事件即不完整，历史未知不推断。通知后转化只统计完整、曾通知且已终结记录，重复通知计一次，sources 分别为 waitlistConfirm 和 reservationMatch；待判定独立披露。等待平均分钟和 sampleCount 配对，无样本平均值 null；覆盖不足不补历史零值。完整字段见[候补过程契约](../drafts/online-analytics-contract.md#候补过程接口20)。
+WaitlistProcess 返回 kind=WAITLIST_PROCESS、metadata、filter、dateFrom/dateTo、periodStatus、coverage、terminalReasons、notifiedConversion、pendingNotifiedCount、creationToTermination、creationToConversion。coverage 披露 collectionStartedAt、completeCount、incompleteCount、status、reasonCodes；没有创建事件即不完整，历史未知不推断。通知后转化只统计完整、曾通知且已终结记录，重复通知计一次，sources 分别为 waitlistConfirm 和 reservationMatch；待判定独立披露。等待平均分钟和 sampleCount 配对，无样本平均值 null；覆盖不足不补历史零值。完整字段见[候补过程契约](../archive/online-analytics-contract.md#候补过程接口20)。
 
 ### 在线聚合与业务下钻（第五阶段）
 
@@ -869,7 +869,7 @@ CSV 为前端已查询事实导出，没有新增服务器导出接口；支持�
 
 recentRuns 每项包含 `workflowId: string`（Airflow 运行标识）、`mode: all/daily/range`、`status: RUNNING/SUCCEEDED/FAILED/ABORTED`、`dateFrom` / `dateTo`（date 或 null）、`startedAt`、`finishedAt`（timestamp 或 null）、`errorPhase` / `errorType`（string 或 null）。失败信息只返回受控阶段与类型，不返回数据库异常正文或凭据。
 
-分析时间点返回 UTC ISO 字符串，日期按上海业务日解释，页面按上海时区展示。分区各有输入批次和 asOf，不代表可以还原源表过去状态。失败运行不抹掉已发布数据；指标语义及边界以[指标契约](../../data-platform/docs/metrics.md)为准。
+分析时间点返回 UTC ISO 字符串，日期按上海业务日解释，页面按上海时区展示。分区各有输入批次和 asOf，不代表可以还原源表过去状态。失败运行不抹掉已发布数据；指标语义及边界以[在线分析说明](../guides/online-analytics.md)为准。
 
 ### AnalyticsMetrics
 

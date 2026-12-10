@@ -93,16 +93,8 @@ async function load(hours = false, fromUrl = false) {
     const response={data:{data:next}}
     if (token !== revision || disposed) return
     if (!isOnlineDashboard(response.data.data)) throw new Error(t('admin.online.unavailable'))
-    if(!response.data.data.period.buckets){
-      if(view.excludeSmallSamples==='true' || (query.granularity!=='DAY' && view.granularity!=='AUTO'))throw new Error(t('admin.online.unavailable'))
-      // Older servers only provide daily facts. Preserve them without inventing weekly/monthly users.
-      query.granularity='DAY';granularity.value='DAY'
-    }
-    let nextProcess: WaitlistProcess | undefined
-    if (response.data.data.metadata.metricVersion !== '1.0') {
-      nextProcess = (await analyticsApi.waitlistProcess(query, controller.signal)).data.data
-      if (token !== revision || disposed) return
-    }
+    const nextProcess = (await analyticsApi.waitlistProcess(query, controller.signal)).data.data
+    if (token !== revision || disposed) return
     data.value = response.data.data; comparison.value=nextComparison; appliedQuery.value={...query,ranking:view.ranking,direction:view.direction};appliedMetric.value=metricEnums.indexOf(view.metric!);process.value = nextProcess; hoursLoaded.value = hours;hoursCutoff.value=nextHoursCutoff;heatPage.value=1
     applied.value = `${query.dateFrom} — ${query.dateTo} · ${filters.value.libraries.find(l => l.id === query.libraryId)?.name || t('admin.AnalyticsPage.message11')}${query.floor != null ? ' · ' + query.floor : ''}${query.area ? ' · ' + query.area : ''}`
   } catch (failure: any) {
@@ -150,10 +142,10 @@ onUnmounted(() => { disposed = true; revision++; controller?.abort() })
       <label class="flex flex-col text-sm gap-1">{{ t('admin.AnalyticsPage.label9') }}<select v-model="floor" class="border rounded p-2" @change="area=''"><option value="">{{ t('admin.AnalyticsPage.option') }}</option><option v-for="f in floors" :key="f" :value="String(f)">{{ f }}</option></select></label>
       <label class="flex flex-col text-sm gap-1">{{ t('admin.AnalyticsPage.label10') }}<select v-model="area" class="border rounded p-2"><option value="">{{ t('admin.AnalyticsPage.option3') }}</option><option v-for="a in areas" :key="a" :value="a">{{ t('admin.AnalyticsPage.' + a) }}</option></select></label>
       <label class="flex flex-col text-sm gap-1">{{ t('admin.explore.grain') }}<select v-model="granularity" class="border rounded p-2" :disabled="!!data && !data.period.buckets"><option v-for="g in ['AUTO','DAY','WEEK','MONTH']" :key="g" :value="g">{{ t('admin.explore.'+g) }}</option></select></label>
-      <label><input v-model="compare" type="checkbox" :disabled="data?.metadata.metricVersion==='1.0' && !compare"> {{ t('admin.explore.compare') }}</label>
+      <label><input v-model="compare" type="checkbox" > {{ t('admin.explore.compare') }}</label>
       <label v-if="compare" class="text-sm">{{ t('admin.explore.previousFrom') }}<input v-model="previousFrom" type="date" :max="today" class="border rounded p-2"></label>
       <label v-if="compare" class="text-sm">{{ t('admin.explore.previousTo') }}<input v-model="previousTo" type="date" :max="today" class="border rounded p-2"></label>
-      <label><input v-model="ranking" type="checkbox" :disabled="data?.metadata.metricVersion==='1.0' && !ranking"> {{ t('admin.explore.ranking') }}</label>
+      <label><input v-model="ranking" type="checkbox" > {{ t('admin.explore.ranking') }}</label>
       <label v-if="ranking"><input v-model="exclude" type="checkbox" :disabled="!!data && !data.period.buckets && !exclude"> {{ t('admin.explore.exclude') }}</label>
       <select v-if="ranking" v-model="direction" :aria-label="t('admin.explore.order')" class="border rounded p-2"><option value="DESC">{{ t('admin.explore.DESC') }}</option><option value="ASC">{{ t('admin.explore.ASC') }}</option></select>
       <button class="bg-primary-800 text-white rounded px-4 py-2 disabled:opacity-50" :disabled="loading">{{ loading ? t('admin.AnalyticsPage.text4') : t('admin.AnalyticsPage.text5') }}</button>
