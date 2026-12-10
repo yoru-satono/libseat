@@ -15,7 +15,7 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("prod") @Import({OnlineAcceptanceHarness.Time.class,OnlineAcceptanceHarness.DiagnosticConfiguration.class})
 @EnabledIfEnvironmentVariable(named="LIBSEAT_ONLINE_RESOURCE_DIAGNOSTIC",matches="true")
 class OnlineResourceDiagnosticTest extends OnlineAcceptanceHarness {
-    final int recursiveFactor=Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_RESOURCE_RECURSIVE_FACTOR","1"));
+    final int recursiveFactor=Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_RESOURCE_RECURSIVE_FACTOR","10"));
     final boolean httpOnly=Boolean.parseBoolean(System.getenv().getOrDefault("LIBSEAT_ONLINE_RESOURCE_HTTP_ONLY","false"));
     final ConcurrentHashMap<String,Samples> sqlStages=new ConcurrentHashMap<>();
     final Map<String,Object> evidence=new LinkedHashMap<>();

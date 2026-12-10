@@ -181,7 +181,6 @@ public final class OnlineAnalyticsService {
                     jdbc.execute("SET LOCAL jit=off");
                     jdbc.execute("SET LOCAL plan_cache_mode=force_custom_plan");
                     jdbc.execute("SET LOCAL work_mem='32MB'");
-                    jdbc.execute("SET LOCAL recursive_worktable_factor=1");
                     return action.apply(jdbc);
                 });
                 authorize.accept(owner); outcome="success"; return value;

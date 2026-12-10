@@ -1369,3 +1369,7 @@ mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
 ```
 
 证据位于忽略的backend/target/final-service-validation/：每边result.json、resources.jsonl、阶段记录、资源汇总、verification.json、日志及Surefire，另有完整回归、comparison.json、preflight和独立verify-http.py。两边实测源码及SQL/服务字节码已冻结在各自source-snapshot/，复核脚本据冻结快照验证，避免后续工作树恢复影响证据。完整候选保存为本地试验版本，随后恢复已验证生产实现，工具和本次失败记录保留；未修改日常环境或推送远端。
+
+完整候选及真实事务设置回归用例保存于本地试验提交`cbff7af`。由于写入保护未通过，最终恢复online.sql、OnlineAnalyticsService和该集成测试文件至d1c8fbd，保留此前已验证的segments四列优化；恢复对应运行指南，未将质量过滤、sessions八列或因子1留在生产实现中。HTTP_ONLY、事实探针和原始失败证据保留，独立SQL控制的默认因子也恢复为10。后续应在宿主负载可比时针对写入对照和混合4档复核；本次失败不会被覆盖或重判。
+
+恢复后对OnlineAnalyticsIntegrationTest、OnlinePhaseFourIntegrationTest、OnlineAdaptersHttpTest、OnlineSqlProjectionEvidenceTest定向复验61项全部通过、零跳过，不与候选完整回归叠加计数。再次核对三个恢复文件与d1c8fbd字节一致，构建SQL及服务字节码与实测基线冻结快照一致。withdrawal.json及withdrawal-regression-summary.json保存复验与恢复证据；基线和候选的独立脚本在恢复后仍分别返回0和1，五个原保护失败保持不变。

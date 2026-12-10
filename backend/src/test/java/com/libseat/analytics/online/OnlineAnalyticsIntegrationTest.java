@@ -67,29 +67,6 @@ class OnlineAnalyticsIntegrationTest {
         assertThatThrownBy(()->s.dashboard(f.owner,OnlineFixture.query(c),false)).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getReason()).isEqualTo("ANALYTICS_DATA_INVALID"));
         assertThat(f.writer.queryForObject("select count(*) from reservations",Long.class)).isEqualTo(1);
     }
-    @Test void recursivePlannerSettingIsLocalToTheRealServiceTransactionAndResetsAfterSuccessOrFailure()throws Exception {
-        var fixture=sample("cross_hour");f.load(fixture);String original=new JdbcTemplate(f.reader).queryForObject("show recursive_worktable_factor",String.class);
-        var observed=new OnlineAnalyticsDataSource(f.reader);var jdbc=new JdbcTemplate(observed);var checks=new java.util.concurrent.atomic.AtomicInteger();
-        Clock checkedClock=new Clock(){
-            public ZoneId getZone(){return ZoneId.of("Asia/Shanghai");}public Clock withZone(ZoneId zone){return this;}
-            public Instant instant(){
-                assertThat(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
-                var settings=jdbc.queryForMap("select current_setting('recursive_worktable_factor') factor,current_setting('transaction_read_only') readonly,current_setting('transaction_isolation') isolation");
-                assertThat(settings).containsEntry("factor","1").containsEntry("readonly","on").containsEntry("isolation","repeatable read");checks.incrementAndGet();return Instant.parse("2026-11-20T12:00:00Z");
-            }
-        };
-        var service=new OnlineAnalyticsService(observed,new OnlineAnalyticsConfiguration().onlineAnalyticsTransactionManager(observed),checkedClock,id->{},new io.micrometer.core.instrument.simple.SimpleMeterRegistry(),20);
-        for(boolean invalid:List.of(false,true)){
-            if(invalid)f.writer.execute("update reservations set checkin_at=null");
-            if(invalid)assertThatThrownBy(()->service.dashboard(f.owner,OnlineFixture.query(fixture),true)).isInstanceOfSatisfying(BusinessException.class,e->assertThat(e.getReason()).isEqualTo("ANALYTICS_DATA_INVALID"));
-            else assertThat(service.dashboard(f.owner,OnlineFixture.query(fixture),true).period().summary().checkedRootCount()).isEqualTo(1);
-            assertThat(f.reader.getHikariPoolMXBean().getActiveConnections()).isZero();
-            try(var one=f.reader.getConnection();var two=f.reader.getConnection()){
-                for(var c:List.of(one,two))assertThat(new JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(c,true)).queryForObject("show recursive_worktable_factor",String.class)).isEqualTo(original);
-            }
-        }
-        assertThat(checks.get()).isGreaterThanOrEqualTo(2);
-    }
     @Test void snapshotIsStableAcrossConcurrentBusinessCommit() throws Exception {
         var c=sample("cross_hour");f.load(c);var changed=new java.util.concurrent.atomic.AtomicBoolean();
         Clock clock=new Clock(){public ZoneId getZone(){return ZoneId.of("Asia/Shanghai");} public Clock withZone(ZoneId z){return this;}
