@@ -1,4 +1,5 @@
 using Microsoft.Net.Http.Headers;
+using System.Text.Json.Serialization;
 
 namespace LibSeat.Api;
 
@@ -6,13 +7,41 @@ public sealed record ApiResult<T>(string Code, string Message, T? Data) where T 
 {
     public DateTimeOffset Timestamp { get; } = DateTimeOffset.UtcNow;
 
-    public static ApiResult<T> Success(T data) => new("00000", "success", data);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FieldIssue[]? FieldErrors { get; init; }
+
+    public static ApiResult<T> Success(T? data) => new("00000", "success", data);
 
     public static ApiResult<T> InvalidFormat(HttpRequest request) =>
         Failure("A0402", ApiLanguage.PreferEnglish(request) ? "Invalid request format" : "参数格式错误");
 
     public static ApiResult<T> Failure(string code, string message) => new(code, message, null);
+
+    public static ApiResult<T> MissingFields(HttpRequest request, IEnumerable<string> fields)
+    {
+        var message = ApiLanguage.PreferEnglish(request) ? "must not be blank" : "不能为空白";
+        var errors = fields.Select(field => new FieldIssue(field, "REQUIRED", message)).ToArray();
+        return Failure("A0400", string.Join("; ", errors.Select(error => error.Message))) with { FieldErrors = errors };
+    }
+
+    public static ApiResult<T> AuthFailure(string code, HttpRequest request)
+    {
+        var (chinese, english) = code switch
+        {
+            "A0100" => ("未登录", "Sign in required"),
+            "A0201" => ("Token 已过期", "Token expired"),
+            "A0202" => ("Token 无效", "Invalid token"),
+            "A0301" => ("无权限访问该资源", "You do not have access to this resource"),
+            "A0600" => ("账号或密码错误", "Invalid student or staff ID or password"),
+            "A0601" => ("账号已锁定，请稍后重试", "Your account is locked. Try again later."),
+            "A0603" => ("账号未激活", "Your account is inactive"),
+            _ => throw new ArgumentOutOfRangeException(nameof(code))
+        };
+        return Failure(code, ApiLanguage.PreferEnglish(request) ? english : chinese);
+    }
 }
+
+public sealed record FieldIssue(string Field, string Reason, string Message);
 
 internal static class ApiLanguage
 {

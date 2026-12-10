@@ -1,22 +1,8 @@
-import os
 from datetime import datetime
-
-import httpx
-import pytest
 
 
 LIBRARY_ID = "a0000000-0000-0000-0000-000000000001"
 MISSING_ID = "a0000000-0000-0000-0000-000000000002"
-
-
-@pytest.fixture(scope="module", params=["JAVA", "DOTNET"], ids=["java", "dotnet"])
-def client(request):
-    env_key = f"LIBSEAT_{request.param}_BASE_URL"
-    base_url = os.getenv(env_key)
-    if not base_url:
-        pytest.fail(f"Set {env_key} to the backend URL including /api/v1", pytrace=False)
-    with httpx.Client(base_url=base_url, timeout=5) as backend_client:
-        yield backend_client
 
 
 def parse_offset_time(value):

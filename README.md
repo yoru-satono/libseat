@@ -1,10 +1,10 @@
 # LibSeat ASP.NET Core
 
-LibSeat 的 .NET 10 后端。阶段 01 提供 `GET /api/v1/libraries/{id}`，其中 `id` 使用标准的带连字符 UUID 格式。用同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
+LibSeat 的 .NET 10 后端。目前提供图书馆详情、登录、刷新令牌、退出、本人资料和管理员座位二维码查询。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
 
 ## 启动测试数据库
 
-准备 .NET 10 SDK、JDK 25、Maven、Docker Compose、OpenSSL、uv 和 Python 3.14。以下命令在 `libseat-cs` 根目录执行。数据库仅绑定本机，Java 使用 `15441`，.NET 使用 `15442`。两库各自从 `backend/sql/init` 初始化，停止容器会清空测试数据。
+准备 .NET 10 SDK、ASP.NET Core 10.0.16 或更新的 .NET 10 运行时、JDK 25、Maven、Docker Compose、OpenSSL、uv 和 Python 3.14。以下命令在 `libseat-cs` 根目录执行。数据库仅绑定本机，Java 使用 `15441`，.NET 使用 `15442`。两库各自从 `backend/sql/init` 初始化，停止容器会清空测试数据。
 
 ```sh
 export LIBSEAT_CONTRACT_DB_PASSWORD="$(openssl rand -hex 24)"
@@ -24,6 +24,7 @@ SPRING_DOCKER_COMPOSE_ENABLED=false APP_SCHEDULING_ENABLED=false \
   ANALYTICS_ENABLED=false AI_ENABLED=false AI_KNOWLEDGE_ENABLED=false \
   DB_HOST=127.0.0.1 DB_PORT=15441 DB_NAME=libseat DB_USER=libseat \
   DB_PASSWORD="$LIBSEAT_CONTRACT_DB_PASSWORD" JWT_SECRET="$(openssl rand -base64 32)" \
+  APP_JWT_ACCESS_TOKEN_EXPIRATION=8 APP_JWT_REFRESH_TOKEN_EXPIRATION=20 \
   SERVER_PORT=18081 SERVER_ADDRESS=127.0.0.1 \
   java -jar target/backend-0.0.1-SNAPSHOT.jar
 ```
@@ -33,12 +34,15 @@ SPRING_DOCKER_COMPOSE_ENABLED=false APP_SCHEDULING_ENABLED=false \
 ```sh
 dotnet build backend/LibSeat.Api.csproj
 ConnectionStrings__LibSeat="Host=127.0.0.1;Port=15442;Database=libseat;Username=libseat;Password=$LIBSEAT_CONTRACT_DB_PASSWORD" \
+  Jwt__Secret="$(openssl rand -base64 32)" Jwt__AccessTokenExpirationSeconds=8 Jwt__RefreshTokenExpirationSeconds=20 \
   dotnet run --project backend/LibSeat.Api.csproj --no-build -- --urls http://127.0.0.1:18082
 ```
 
+以上是契约测试专用的短令牌期限。常规运行时 .NET 默认为 7200 秒访问令牌和 604800 秒刷新令牌。每套部署使用自己的签名密钥。
+
 ## 运行契约测试
 
-两个后端都已监听各自的端口后，从 `libseat-cs` 根目录执行以下命令。每条用例分别请求 Java 和 .NET，覆盖种子图书馆、查无记录和 UUID 格式错误。
+两个后端都已监听各自的端口后，从 `libseat-cs` 根目录执行以下命令。每条用例分别请求 Java 和 .NET，覆盖图书馆详情及鉴权。角色变更和账号锁定用例会修改 Compose 创建的临时测试库。
 
 ```sh
 LIBSEAT_JAVA_BASE_URL=http://127.0.0.1:18081/api/v1 \
@@ -46,4 +50,20 @@ LIBSEAT_JAVA_BASE_URL=http://127.0.0.1:18081/api/v1 \
   uv run --locked --project test pytest test/tests
 ```
 
-验收后按 `Ctrl+C` 停止两个后端，再运行 `docker compose -f compose.contract.yml down` 清理本次测试数据库。
+## 验证现有 Vue 前端
+
+在 `../libseat/frontend` 安装依赖及浏览器后，在两个终端分别运行以下 Vite 命令。两个 Vite 实例使用同一份前端源码。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium
+```
+
+```sh
+VITE_API_PROXY_TARGET=http://127.0.0.1:18081 pnpm exec vite --host 127.0.0.1 --port 15171 --strictPort
+VITE_API_PROXY_TARGET=http://127.0.0.1:18082 pnpm exec vite --host 127.0.0.1 --port 15172 --strictPort
+```
+
+在 `libseat-cs` 根目录运行 `node test/browser/auth-smoke.mjs`，验证登录、读取本人资料、访问令牌过期后自动刷新和退出。浏览器通过 `localhost` 打开 Vite，以满足 Java 基线的来源配置。也可以通过 `CHROMIUM_EXECUTABLE_PATH` 使用本机已有的 Chromium。
+
+验收后按 `Ctrl+C` 停止 Vite 和后端，再运行 `docker compose -f compose.contract.yml down` 清理本次测试数据库。

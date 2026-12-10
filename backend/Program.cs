@@ -7,6 +7,7 @@ var connectionString = builder.Configuration.GetConnectionString("LibSeat")
     ?? throw new InvalidOperationException("Set ConnectionStrings__LibSeat to the LibSeat database connection string.");
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+builder.Services.AddLibSeatAuthentication(builder.Configuration);
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 {
     options.InvalidModelStateResponseFactory = context =>
@@ -21,5 +22,7 @@ app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
     await context.Response.WriteAsJsonAsync(ApiResult<object>.Failure(
         "C0001", english ? "Internal server error" : "服务器内部错误"), context.RequestAborted);
 }));
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 app.Run();
