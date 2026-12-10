@@ -104,3 +104,5 @@ finally { Remove-Item Env:LIBSEAT_LIVE_AI2_TEST -ErrorAction SilentlyContinue }
 ```
 
 本地测试含40条冻结问题及10条无答案、权限和注入探针。付费测试使用真实 Ollama、pgvector、DeepSeek；实时规则工具用受控3小时规则验证优先级，并非重新验收全部业务数据库流程。证据保存于忽略的 backend/target/ai2-retrieval-evidence.json、ai2-live-evidence.json。来源显示、历史恢复与读取权限另由HTTP、前端及浏览器测试覆盖。
+
+2026-12-10 已通过项目 Gemini 嵌入适配器完成真实 API 冒烟验证：文档与问题均返回1024维向量，未下载本地模型。执行方式、实际结果及验证边界见[真实嵌入 API 验证记录](testing.md#gemini-真实嵌入-api-验证2026-12-10)；该结果不代表完整知识库召回已验收。

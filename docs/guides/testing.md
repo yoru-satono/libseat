@@ -112,7 +112,27 @@ mvn -f backend/pom.xml test '-Dtest=GeminiEmbeddingModelTest,KnowledgeStoreInteg
 pwsh -NoProfile -File scripts/test-ai-knowledge.ps1
 ```
 
-2026-12-10 在 Linux、Java 25、Maven 3.10.2、Docker 29.10.1、PowerShell 7.4.6 下验证以上入口。Maven 使用临时 settings 匹配现有 Central 缓存，未修改项目依赖或用户 Maven 配置。数据库检查使用独立 pgvector Testcontainers 容器；Gemini 仅调用本地 HTTP 替身，真实 Gemini 召回及付费调用未执行。Compose 默认只列出 vectors，启用 ollama profile 后才包含本地模型服务。
+2026-12-10 在 Linux、Java 25、Maven 3.10.2、Docker 29.10.1、PowerShell 7.4.6 下验证以上入口。Maven 使用临时 settings 匹配现有 Central 缓存，未修改项目依赖或用户 Maven 配置。数据库检查使用独立 pgvector Testcontainers 容器；该轮 Gemini 仅调用本地 HTTP 替身，未调用真实 API；后续真实嵌入 API 验证见下节。Compose 默认只列出 vectors，启用 ollama profile 后才包含本地模型服务。
+
+### Gemini 真实嵌入 API 验证（2026-12-10）
+
+代码基线：`c6fd686`。环境：Linux、Java 25，使用启动进程已导出的 `GEMINI_API_KEY`；未设置 `GEMINI_BASE_URL` 或 `AI_EMBEDDING_MODEL`，因此访问 Google 默认地址并使用 `gemini-embedding-001`。密钥未打印、未写入文档或测试产物。
+
+执行方式：通过临时 Python 驱动从已有 Surefire 测试报告读取 `java.class.path`，使用 `javac -cp <classpath> -d <临时目录> <临时目录>/GeminiLiveProbe.java` 编译临时探针，再执行 `java -cp <临时目录>:<classpath> com.libseat.ai.knowledge.GeminiLiveProbe`。探针与生产适配器处于同一 Java 包，构造 `KnowledgeProperties` 并显式选择 gemini，通过项目实际的 `GeminiEmbeddingModel` 执行以下两次调用；临时源码及编译文件执行后自动删除，没有新增常规付费测试入口。
+
+```java
+model.embed(new Document("图书馆座位预约可以在系统中取消，请按规则提前操作。"));
+model.embed("如何取消图书馆的座位预约？");
+```
+
+| 检查 | 实际结果 |
+| --- | --- |
+| 文档嵌入 `RETRIEVAL_DOCUMENT` | 成功，1024维，归一化后范数 1.000000 |
+| 问题嵌入 `RETRIEVAL_QUERY` | 成功，1024维，归一化后范数 1.000000 |
+| 两个示例向量的余弦相似度 | 0.825360 |
+| 探针总耗时（包含客户端构造与两次请求） | 2.22秒 |
+
+本次确认真实 API 的鉴权、请求协议和项目适配器的向量生成及归一化正常。未启动 Ollama、未下载本地模型、未写入或重建 pgvector 索引，也未验证聊天生成、完整知识库召回、权限过滤或中英文准确率。相似度及耗时仅为该次单组示例结果，不代表召回质量或性能基线；未采集实际账单金额。
 
 ## 数据隔离与清理
 
