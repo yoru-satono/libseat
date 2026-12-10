@@ -15,6 +15,26 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("prod") @Import({OnlineAcceptanceHarness.Time.class,OnlineAcceptanceHarness.DiagnosticConfiguration.class})
 @EnabledIfEnvironmentVariable(named="LIBSEAT_ONLINE_RESOURCE_DIAGNOSTIC",matches="true")
 class OnlineResourceDiagnosticTest extends OnlineAcceptanceHarness {
+    static final Set<String> WRITE_OPERATIONS=Set.of("create","cancel","checkin","checkout","renew","checkoutRenewalRoot","joinWaitlist","releaseAndNotify","waitlistConfirm","reservationMatch");
+    record WriteEvent(String phase,String operation,long startNano,long endNano,double millis,boolean success,String reason) {}
+    final ConcurrentLinkedQueue<WriteEvent> writeEvents=new ConcurrentLinkedQueue<>();
+    volatile String tracePhase="setup";
+    @Override void timed(Map<String,Samples> samples,String name,Checked action,boolean measured)throws Exception {
+        long start=System.nanoTime();Throwable failure=null;
+        try{action.run();}catch(Exception e){failure=e;}
+        long end=System.nanoTime();
+        if(measured){
+            var value=new Sample((end-start)/1e6,failure==null,failure==null?"":Objects.toString(failure.getMessage(),failure.getClass().getSimpleName()));
+            samples.computeIfAbsent(name,k->new Samples()).values.add(value);
+            if(WRITE_OPERATIONS.contains(name))
+                writeEvents.add(new WriteEvent(tracePhase,name,start,end,value.millis(),value.success(),value.reason()));
+        }
+    }
+    void saveWriteEvents(Path out)throws Exception {
+        try(var output=Files.newBufferedWriter(out.resolve("write-events.jsonl"),StandardOpenOption.CREATE,StandardOpenOption.APPEND)){
+            for(WriteEvent event;(event=writeEvents.poll())!=null;){output.write(json.writeValueAsString(event));output.newLine();}
+        }
+    }
     final int recursiveFactor=Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_RESOURCE_RECURSIVE_FACTOR","10"));
     final boolean httpOnly=Boolean.parseBoolean(System.getenv().getOrDefault("LIBSEAT_ONLINE_RESOURCE_HTTP_ONLY","false"));
     final ConcurrentHashMap<String,Samples> sqlStages=new ConcurrentHashMap<>();
@@ -61,16 +81,17 @@ class OnlineResourceDiagnosticTest extends OnlineAcceptanceHarness {
         assertThat(warmup).isPositive();assertThat(seconds).isGreaterThanOrEqualTo(10);assertThat(sqlSamples).isPositive();assertThat(sqlWarmup).isPositive();
         var out=Path.of(System.getenv().getOrDefault("LIBSEAT_ONLINE_RESOURCE_OUTPUT","target/resource-diagnostic-"+System.currentTimeMillis()));AcceptancePolicy.reserveOutput(out);
         evidence.put("profile","RESOURCE_DIAGNOSTIC");evidence.put("measurementStatus","INCOMPLETE");evidence.put("businessAcceptanceStatus","PENDING_CALIBRATION");evidence.put("performanceGatePassed",false);evidence.put("retirementEligible",false);evidence.put("startedAt",Instant.now());evidence.put("protocol",Map.of("warmupSeconds",warmup,"sampleSeconds",seconds,"sqlSamplesPerClient",sqlSamples,"sqlWarmup",sqlWarmup));save(out);
+        evidence.put("instrumentation",Map.of("hostProcesses",true,"hostProcessIdentity",true,"allFixtureClientWaits",true,"gcCounters",true,"timestampedWrites",true,"intervalSeconds",1));save(out);
         assertThat(recursiveFactor).isIn(1,10);evidence.put("directSqlRecursiveFactor",recursiveFactor);evidence.put("scope",httpOnly?"HTTP_ONLY":"HTTP_AND_SQL");save(out);
         f.writer.execute("alter system set track_io_timing=on");f.writer.execute("select pg_reload_conf()");seed();
         evidence.put("environment",Map.of("java",System.getProperty("java.version"),"processors",Runtime.getRuntime().availableProcessors(),"heap",Runtime.getRuntime().maxMemory(),"postgres",f.writer.queryForObject("select version()",String.class),"cutoff",CUTOFF,"cache","warm; no cache clearing; fake models"));
         evidence.put("settings",f.writer.queryForList("select name,setting,unit from pg_settings where name in('track_io_timing','shared_buffers','work_mem','max_connections')"));evidence.put("sqlHash",com.libseat.ai.knowledge.KnowledgeCatalog.hash(new org.springframework.core.io.ClassPathResource("analytics/online.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8)));
         evidence.put("httpFactsBefore",httpFacts());save(out);
-        var sampler=new ResourceSampler(f,out);
+        var sampler=new ResourceSampler(f,out,true);
         try(sampler){
             for(String phase:List.of("writes","analysis@4","mixed@4","analysis@8","mixed@8")){
                 String mode=phase.split("@")[0];int rate=phase.contains("@")?Integer.parseInt(phase.split("@")[1]):0;
-                sampler.mark(phase+":warmup");run(mode,rate,warmup,false);sampler.mark(phase+":sample");var result=run(mode,rate,seconds,true);evidence.put(phase,result);save(out);
+                tracePhase=phase+":warmup";sampler.mark(tracePhase);run(mode,rate,warmup,false);tracePhase=phase+":sample";sampler.mark(tracePhase);var result=run(mode,rate,seconds,true);evidence.put(phase,result);saveWriteEvents(out);save(out);
             }
             if(!httpOnly){
             var names=List.of("dashboard","comparison","annualDAY","annualWEEK","annualMONTH");
@@ -87,7 +108,7 @@ class OnlineResourceDiagnosticTest extends OnlineAcceptanceHarness {
             }
             sampler.mark("httpFacts:verify");evidence.put("httpFactsAfter",httpFacts());assertThat(evidence.get("httpFactsAfter")).isEqualTo(evidence.get("httpFactsBefore"));
             sampler.mark("complete");
-        }
+        }finally{saveWriteEvents(out);}
         assertThat(sampler.thread.isAlive()).isFalse();assertThat(Files.exists(out.resolve("sampler-error.txt"))).isFalse();
         evidence.put("measurementStatus","DIAGNOSTIC");evidence.put("completedAt",Instant.now());save(out);
     }

@@ -13,6 +13,7 @@ final class ResourceSampler implements AutoCloseable {
     void mark(String label){phase=label;markers.add(Map.of("phase",label,"at",Instant.now(),"nanoTime",System.nanoTime()));}
     final AtomicBoolean running=new AtomicBoolean(true);final Thread thread;volatile String phase="setup";
     static String file(String path){try{return Files.readString(Path.of(path));}catch(Exception e){return "UNAVAILABLE:"+e.getClass().getSimpleName();}}
+    static String link(String path){try{return Files.readSymbolicLink(Path.of(path)).toString();}catch(Exception e){return "UNAVAILABLE:"+e.getClass().getSimpleName();}}
     static String command(String... args)throws Exception {var p=new ProcessBuilder(args).redirectErrorStream(true).start();String text=new String(p.getInputStream().readAllBytes());if(p.waitFor()!=0)throw new IllegalStateException("Command unavailable: "+args[0]);return text.strip();}
     ResourceSampler(OnlineFixture fixture,Path out)throws Exception {this(fixture,out,false);}
     ResourceSampler(OnlineFixture fixture,Path out,boolean writeImpactDetails)throws Exception {
@@ -32,9 +33,12 @@ final class ResourceSampler implements AutoCloseable {
                     long start=System.nanoTime();var row=new LinkedHashMap<String,Object>();row.put("at",Instant.now());row.put("nanoTime",start);row.put("phase",phase);row.put("jvmPid",ProcessHandle.current().pid());row.put("postgresPid",postgres);row.put("clockTicks",ticks);
                     for(String path:List.of("stat","meminfo","vmstat","diskstats","pressure/cpu","pressure/io","pressure/memory"))row.put("host/"+path,file("/proc/"+path));
                     if(writeImpactDetails){
-                        long scan=System.nanoTime();var hostProcesses=new TreeMap<String,String>();
-                        try(var entries=Files.newDirectoryStream(Path.of("/proc"),p->p.getFileName().toString().matches("[0-9]+"))){for(var entry:entries)hostProcesses.put(entry.getFileName().toString(),file(entry+"/stat"));}
-                        row.put("hostProcesses",hostProcesses);row.put("hostProcessSamplerMs",(System.nanoTime()-scan)/1e6);
+                        long scan=System.nanoTime();var hostProcesses=new TreeMap<String,String>();var identities=new TreeMap<String,Object>();
+                        try(var entries=Files.newDirectoryStream(Path.of("/proc"),p->p.getFileName().toString().matches("[0-9]+"))){for(var entry:entries){
+                            String pid=entry.getFileName().toString();String stat=file(entry+"/stat");hostProcesses.put(pid,stat);
+                            var identity=new TreeMap<String,String>();identity.put("executable",link(entry+"/exe"));identity.put("cgroup",file(entry+"/cgroup"));identity.put("statAfterIdentity",file(entry+"/stat"));identities.put(pid,identity);
+                        }}
+                        row.put("hostProcesses",hostProcesses);row.put("hostProcessIdentity",identities);row.put("hostProcessSamplerMs",(System.nanoTime()-scan)/1e6);
                         row.put("gc",java.lang.management.ManagementFactory.getGarbageCollectorMXBeans().stream().map(g->Map.of("name",g.getName(),"count",g.getCollectionCount(),"timeMs",g.getCollectionTime())).toList());
                     }
                     var processes=new TreeMap<String,Object>();var ids=new ArrayList<Long>();ids.add(ProcessHandle.current().pid());ids.add(postgres);ProcessHandle.of(postgres).ifPresent(p->p.descendants().forEach(c->ids.add(c.pid())));

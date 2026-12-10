@@ -11,6 +11,15 @@ from analyze_online_resources import cpu, delta, kv, process_delta, process_tick
 WRITE_OPERATIONS = {'create', 'cancel', 'checkin', 'checkout', 'renew', 'checkoutRenewalRoot',
                     'joinWaitlist', 'releaseAndNotify', 'waitlistConfirm', 'reservationMatch'}
 
+def identity(row, pid):
+    """Reject identities whose PID was reused during the multi-file snapshot."""
+    details = row.get('hostProcessIdentity', {}).get(pid)
+    if not details:
+        return None
+    before = process_ticks(row.get('hostProcesses', {}).get(pid, 'UNAVAILABLE:Missing'))
+    after = process_ticks(details.get('statAfterIdentity', 'UNAVAILABLE:Missing'))
+    return {k: details[k] for k in ['executable', 'cgroup']} if before and after and before[0] == after[0] else None
+
 
 def percentile(values, fraction=.95):
     return sorted(values)[max(0, math.ceil(len(values) * fraction) - 1)] if values else None
@@ -53,7 +62,7 @@ def intervals(rows):
         for name in ['pswpin', 'pswpout']:
             amount = delta(vm_a.get(name), vm_b.get(name))
             row[name + 'PagesPerSecond'] = amount / seconds if amount is not None else None
-        top = {}
+        top, identities = {}, {}
         for pid, stat in b.get('hostProcesses', {}).items():
             old = a.get('hostProcesses', {}).get(pid)
             if not old or pid in b['processes'] or pid in a['processes']:
@@ -62,8 +71,13 @@ def intervals(rows):
             if ticks is not None and ticks > 0:
                 start, _ = process_ticks(stat)
                 name = stat[stat.find('(') + 1:stat.rfind(')')]
-                top[f'{pid}:{start}:{name}'] = ticks / seconds / b['clockTicks']
+                key = f'{pid}:{start}:{name}'
+                top[key] = ticks / seconds / b['clockTicks']
+                details = identity(b, pid)
+                if details:
+                    identities[key] = details
         row['externalProcessesCores'] = top
+        row['externalProcessIdentity'] = identities
         row['waits'] = dict(collections.Counter(
             ('reader' if x.get('usename') == 'online_test_reader' else 'writer' if 'usename' in x else 'reader') + ':' +
             (x.get('wait_event_type') or 'CPU_OR_RUNNABLE') + ':' + (x.get('wait_event') or 'NONE')
@@ -87,8 +101,12 @@ def summarize(data):
             if numbers and name != 'nanoTime':
                 metrics[name] = {'mean': statistics.mean(numbers), 'p95': percentile(numbers), 'max': max(numbers), 'valid': len(numbers)}
         top = sum((collections.Counter(r['externalProcessesCores']) for r in values), collections.Counter())
+        identities = {}
+        for key, _ in top.most_common(10):
+            identities[key] = [json.loads(text) for text in sorted({json.dumps(r['externalProcessIdentity'][key], sort_keys=True) for r in values if key in r['externalProcessIdentity']})]
         result[phase] = {'intervals': len(values), 'metrics': metrics,
                          'activeWaitSamples': dict(sum((collections.Counter(r['waits']) for r in values), collections.Counter())),
+                         'topVisibleExternalProcessIdentity': identities,
                          'topVisibleExternalProcessesMeanCores': {k: v / len(values) for k, v in top.most_common(10)}}
     return result
 
@@ -109,10 +127,12 @@ def analyze(directory):
     events = [json.loads(s) for s in events_path.read_text().splitlines()]
     measured = json.loads((directory / 'result.json').read_text())
     markers = json.loads((directory / 'phase-markers.json').read_text())
-    assert all(e['phase'] in ['writes:sample', 'mixed@4:sample'] and e['endNano'] >= e['startNano'] and
+    labels = [m['phase'][:-7] for m in markers if m['phase'].endswith(':sample') and (m['phase'] == 'writes:sample' or m['phase'].startswith('mixed@'))]
+    assert labels and len(labels) == len(set(labels))
+    assert all(e['phase'] in [label + ':sample' for label in labels] and e['endNano'] >= e['startNano'] and
                e['millis'] == (e['endNano'] - e['startNano']) / 1e6 for e in events)
     windows = []
-    for label in ['writes', 'mixed@4']:
+    for label in labels:
         phase = label + ':sample'
         selected = [e for e in events if e['phase'] == phase]
         assert {e['operation'] for e in selected} == WRITE_OPERATIONS
@@ -127,8 +147,11 @@ def analyze(directory):
             lower, upper = start + offset * 10**9, start + (offset + 30) * 10**9
             rs = [r for r in data if r['phase'] == phase and lower <= r['nanoTime'] < upper]
             es = [e for e in selected if lower <= e['startNano'] < upper]
+            resource_summary = summarize(rs).get(phase, {})
             windows.append({'phase': phase, 'offsetSeconds': offset, 'writes': len(es),
-                            'resourceMetrics': summarize(rs).get(phase, {}).get('metrics', {}),
+                            'resourceMetrics': resource_summary.get('metrics', {}),
+                            'topVisibleExternalProcessesMeanCores': resource_summary.get('topVisibleExternalProcessesMeanCores', {}),
+                            'topVisibleExternalProcessIdentity': resource_summary.get('topVisibleExternalProcessIdentity', {}),
                             'writeP95Ms': {op: percentile([e['millis'] for e in es if e['operation'] == op and e['success']]) for op in sorted({e['operation'] for e in es})}})
     result.update(writeTimelineAvailable=True, writeEventCount=len(events), writeCountersAndP95Matched=True, windows=windows)
     return result

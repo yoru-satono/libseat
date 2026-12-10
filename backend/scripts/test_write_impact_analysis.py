@@ -4,7 +4,7 @@ import pathlib
 import tempfile
 import unittest
 
-from analyze_online_write_impact import WRITE_OPERATIONS, analyze, intervals, percentile, pressure
+from analyze_online_write_impact import WRITE_OPERATIONS, analyze, identity, intervals, percentile, pressure
 
 
 def stat(start, ticks):
@@ -14,6 +14,14 @@ def stat(start, ticks):
 
 
 class WriteImpactAnalysis(unittest.TestCase):
+    def test_process_identity_rejects_pid_reuse_during_capture(self):
+        row = {'hostProcesses': {'12': stat(1, 10)}, 'hostProcessIdentity': {
+            '12': {'executable': '/usr/bin/worker', 'cgroup': '0::/fixture', 'statAfterIdentity': stat(1, 11)}}}
+        self.assertEqual(identity(row, '12'), {'executable': '/usr/bin/worker', 'cgroup': '0::/fixture'})
+        row['hostProcessIdentity']['12']['statAfterIdentity'] = stat(2, 11)
+        self.assertIsNone(identity(row, '12'))
+        self.assertIsNone(identity(row, '20'))
+
     def rows(self):
         a = {'phase': 'mixed@4:sample', 'nanoTime': 0, 'at': 'a', 'jvmPid': 12, 'clockTicks': 100,
              'host/stat': 'cpu 100 0 0 100 0 0 0 0\ncpu0 50 0 0 50 0 0 0 0\ncpu1 50 0 0 50 0 0 0 0',
@@ -80,7 +88,8 @@ class WriteImpactAnalysis(unittest.TestCase):
             (directory / 'resources.jsonl').write_text('\n'.join(json.dumps(r) for r in self.rows()))
             report = {'protocol': {'sampleSeconds': 30}}
             markers, events = [], []
-            for label in ['writes', 'mixed@4']:
+            markers.append({'phase': 'analysis@4:sample', 'nanoTime': 0})
+            for label in ['writes', 'mixed@4', 'mixed@8']:
                 markers.append({'phase': label + ':sample', 'nanoTime': 0})
                 report[label] = {op: {'attempts': 1, 'errors': 0, 'successful': {'p95Ms': 1}} for op in WRITE_OPERATIONS}
                 events.extend({'phase': label + ':sample', 'operation': op, 'startNano': 0, 'endNano': 1000000, 'millis': 1, 'success': True} for op in WRITE_OPERATIONS)
