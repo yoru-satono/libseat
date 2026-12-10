@@ -1373,3 +1373,51 @@ mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
 完整候选及真实事务设置回归用例保存于本地试验提交`cbff7af`。由于写入保护未通过，最终恢复online.sql、OnlineAnalyticsService和该集成测试文件至d1c8fbd，保留此前已验证的segments四列优化；恢复对应运行指南，未将质量过滤、sessions八列或因子1留在生产实现中。HTTP_ONLY、事实探针和原始失败证据保留，独立SQL控制的默认因子也恢复为10。后续应在宿主负载可比时针对写入对照和混合4档复核；本次失败不会被覆盖或重判。
 
 恢复后对OnlineAnalyticsIntegrationTest、OnlinePhaseFourIntegrationTest、OnlineAdaptersHttpTest、OnlineSqlProjectionEvidenceTest定向复验61项全部通过、零跳过，不与候选完整回归叠加计数。再次核对三个恢复文件与d1c8fbd字节一致，构建SQL及服务字节码与实测基线冻结快照一致。withdrawal.json及withdrawal-regression-summary.json保存复验与恢复证据；基线和候选的独立脚本在恢复后仍分别返回0和1，五个原保护失败保持不变。
+
+## 2026年12月10日 混合4档写入退化原因排查
+
+重新分析上述完整HTTP对照的逐秒原始计数。宿主CPU以逻辑核数计，减去本次PostgreSQL容器CPU及测试JVM CPU后，得到“其余CPU”估计量；它也包含内核、代理和采样误差，不能直接视作某个外部进程的精确用量。
+
+| 采样组 | 基线其余CPU平均核数 | 候选其余CPU平均核数 |
+| --- | --- | --- |
+| 写入对照 | 1.14 | 0.90 |
+| 仅分析4档 | 0.71 | 6.62 |
+| 混合4档 | 1.08 | 8.54 |
+| 混合8档 | 0.98 | 0.81 |
+
+候选混合4档的四个连续约30秒窗口，其余CPU依次约7.52、10.43、9.85、6.28核，并非仅一个尖峰。原基线和候选对应阶段均无新增死锁，分析连接活动采样主要为CPU执行或可运行；候选临时文件写入约226MB，基线约2554MB，减少约91%。这些证据不支持“候选临时文件IO显著增加”的解释。旧采样没有业务写连接等待、外部进程计数和逐笔写入时间，不能排除短锁等待，也无法恢复当时具体哪个进程造成负载，不能仅凭全阶段平均值认定唯一根因。宿主还有空闲CPU，不能把其余CPU上升直接等同于CPU总容量耗尽。
+
+新增显式启用的OnlineWriteImpactDiagnosticTest，只执行写入对照与mixed@4，各30秒预热、60秒采样，沿用原十种业务和分析操作、4次/秒分析、最多5个驱动客户端及原资源配置。额外记录逐笔写入起止单调时钟，耗时与汇总使用同一数值，事件在负载结束后落盘。详细ResourceSampler仅在此入口启用：采集隔离库全部客户端的角色/状态/等待/阻塞者数量、可见宿主进程stat及GC累计时间；不采集查询内容、进程命令行或凭据。默认完整诊断仍只采分析连接。1Hz快照不能证明不存在毫秒级等待。
+
+补测前冻结协议：候选cbff7af先测，原基线d1c8fbd后测，反转上次顺序；同组两版其余CPU平均差不超过1核、且每组平均不超过2核，才称宿主背景负载基本可比。该规则只限定本轮诊断可比性，不是容量或性能放行阈值。所有结果保留，不按写入是否通过来选择重跑。两边均使用相同哈希的工具，各自独立种子、PostgreSQL及真实HTTP应用；生产实现继续保持已回退版本，未切换日常环境。仍按原20%计算写入影响，并保留PENDING_CALIBRATION、performanceGatePassed=false、retirementEligible=false。
+
+复用入口（当前生产源码运行的是基线；测候选须使用保留的候选隔离worktree）：
+
+```sh
+LIBSEAT_ONLINE_WRITE_IMPACT_DIAGNOSTIC=true \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineWriteImpactDiagnosticTest
+python3 backend/scripts/analyze_online_write_impact.py <诊断输出目录>
+```
+
+analyze_online_write_impact.py按阶段和30秒窗口汇总资源与写入P95，核对逐笔事件数、错误数及P95与HTTP汇总完全一致；PID重用、计数器重置、缺失计数及不可用GC时间保持未知。分析不改变验收状态，缺少旧事件文件时明确标为writeTimelineAvailable=false。
+
+本轮两边均按协议完成，候选于17:08–17:11、基线于17:12–17:15运行（Asia/Shanghai）。SQL及服务字节码分别与上次完整对照中对应版本的冻结产物完全一致，避免将不同实现混作复测。两边年度DAY/WEEK/MONTH完整period事实哈希在负载前后、跨版本及对照原完整测试均一致；分析240次计划、240次已发、零错误、零丢弃；所有业务和准备错误为零，连接/在途峰值未越2/5，恢复检查通过。真实dashboard每次SQL语句仍分别为候选8条、基线7条。
+
+| 本轮短测 | 基线 | 候选 |
+| --- | --- | --- |
+| 写入对照次数 | 8490 | 8490 |
+| 混合4档写入次数 | 8370 | 8400 |
+| 十种写入P95最大增幅 | 14.09% | 6.74% |
+| 写入对照其余CPU平均核数 | 1.15 | 0.89 |
+| 混合4档其余CPU平均核数 | 0.59 | 1.45 |
+| 混合4档看板成功P95 ms | 247.11 | 179.00 |
+| 混合4档年度DAY成功P95 ms | 684.47 | 613.21 |
+
+满足事先冻结的背景CPU可比规则；两边1Hz业务/分析活动采样均未捕获锁阻塞，逐笔事件计数及P95与HTTP汇总完全吻合。详细采样平均约14–16ms/秒、最大约33ms；包含宿主进程扫描的测量开销已记录，双方均启用，不能声称零开销。本次仅几十次每类分析请求，不将P95差值当作精确稳定收益。
+
+结论：已确定原完整对照的4档存在明显宿主背景CPU不平衡；背景负载干扰是目前解释原异常的最强线索。在背景CPU基本可比、反转版本顺序的短测中，没有复现候选22%–30%的写入退化。仍无法确认原干扰的具体进程、调度/频率/缓存机制，也没有重复配对或受控干预来证明唯一因果关系；短测也不能排除长时运行、原阶段顺序或GC影响。因此不将原异常定性为已修复，不恢复候选、不重判完整验证通过，容量验收和离线退役状态保持不变。
+
+证据位于忽略目录backend/target/write-impact-cause/：preflight.json含测试前版本/工具哈希及可比规则，previous-sha256.json保护原完整对照数据，candidate/及baseline/各含源码/字节码快照、真实HTTP结果、逐秒资源、逐笔写入、阶段记录、Surefire及cause-analysis.json。comparison.json及verify-cause.py独立复核事实、计数、真实语句数、写入影响和资源可比性，原完整对照全部JSON/JSONL哈希保持不变；original-*-cause-analysis.json可从旧采样重复得到上述线索。
+
+工具定向回归ResourceSamplerTest及AcceptancePolicyTest共11项通过；两个需显式启用的诊断入口默认跳过，确认普通测试不会启动压力负载。每个版本实测的诊断入口及ResourceSamplerTest各2项通过。Python分析器及既有资源分析共11项通过，覆盖CPU单位、缺失/重置/PID重用、等待角色划分，以及混合组含分析请求时仅核对十种写入事件并拒绝漏记。生产SQL/服务与此前回退版本保持一致。
