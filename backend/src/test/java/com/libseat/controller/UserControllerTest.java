@@ -4,7 +4,7 @@ import com.libseat.config.SecurityConfig;
 import com.libseat.dto.user.UserProfileResponse;
 import com.libseat.entity.UserRole;
 import com.libseat.entity.UserStatus;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.security.JwtAuthenticationFilter;
 import com.libseat.service.JwtService;
 import com.libseat.service.UserService;
@@ -36,7 +36,7 @@ class UserControllerTest extends ControllerTestBase {
 
     @MockitoBean UserService userService;
     @MockitoBean JwtService jwtService;
-    @MockitoBean UserRepository userRepository;
+    @MockitoBean UserMapper userRepository;
 
     @Test
     void getProfile_authenticated_returnsProfile() throws Exception {

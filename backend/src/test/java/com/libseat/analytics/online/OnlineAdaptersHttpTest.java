@@ -4,7 +4,8 @@ import com.libseat.ai.*;
 import com.libseat.ai.analytics.*;
 import com.libseat.ai.report.*;
 import com.libseat.entity.*;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.model.UserRow;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.service.JwtService;
 import com.libseat.exception.BusinessException;
 import com.libseat.common.ErrorCode;
@@ -35,12 +36,12 @@ class OnlineAdaptersHttpTest {
         r.add("analytics.url",f.db::getJdbcUrl);r.add("analytics.user",()->"online_test_reader");r.add("analytics.password",()->"fixture-only");
     }
     @AfterAll static void close(){if(f!=null)f.close();}
-    @Autowired UserRepository users;@Autowired JwtService jwt;@Autowired AiAnalyticsTools tools;
+    @Autowired UserMapper users;@Autowired JwtService jwt;@Autowired AiAnalyticsTools tools;
     @Autowired AiProperties settings;
     @MockitoSpyBean OnlineAnalyticsService kernel;
     @MockitoBean AiGateway gateway;@MockitoBean AiReportWriter writer;
     @LocalServerPort int port;
-    final ObjectMapper json=new ObjectMapper();final HttpClient client=HttpClient.newHttpClient();String token;User admin;
+    final ObjectMapper json=new ObjectMapper();final HttpClient client=HttpClient.newHttpClient();String token;UserRow admin;
     @BeforeEach void setup()throws Exception{
         settings.setEnabled(true);
         f.load(f.document("cases.json").path("cases").get(0));
@@ -49,7 +50,7 @@ class OnlineAdaptersHttpTest {
         when(gateway.stream(any(AiGateway.Request.class))).thenAnswer(call->{var data=tools.query(admin.getId(),new AiAnalyticsTools.Query(LocalDate.of(2026,11,19),LocalDate.of(2026,11,19),null,null,null,null,null,null));
             return Flux.just(new AiGateway.Chunk("untrusted 999",10,2,new AiQueryResult(UUID.randomUUID(),"queryMetrics",Map.of(),OffsetDateTime.now(),data)));});
     }
-    User user(UserRole role){var u=new User();String id=UUID.randomUUID().toString().substring(0,12);u.setUserNo(id);u.setRealName("fixture");u.setEmail(id+"@fixture.invalid");u.setPasswordHash("fixture");u.setRole(role);u.setStatus(UserStatus.ACTIVE);return users.save(u);}
+    UserRow user(UserRole role){var u=new UserRow();String id=UUID.randomUUID().toString().substring(0,12);u.setUserNo(id);u.setRealName("fixture");u.setEmail(id+"@fixture.invalid");u.setPasswordHash("fixture");u.setRole(role);u.setStatus(UserStatus.ACTIVE);users.insert(u);return u;}
     HttpResponse<String> send(String method,String path,Object body,String bearer,String language)throws Exception{
         var b=HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/v1"+path)).timeout(Duration.ofSeconds(20)).header("Accept-Language",language).header("Content-Type","application/json");
         if(bearer!=null)b.header("Authorization","Bearer "+bearer);

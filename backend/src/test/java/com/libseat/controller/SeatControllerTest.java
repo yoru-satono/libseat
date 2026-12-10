@@ -5,7 +5,7 @@ import com.libseat.dto.PageResult;
 import com.libseat.dto.seat.SeatResponse;
 import com.libseat.entity.SeatArea;
 import com.libseat.entity.SeatStatus;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.security.JwtAuthenticationFilter;
 import com.libseat.service.JwtService;
 import com.libseat.service.SeatService;
@@ -36,7 +36,7 @@ class SeatControllerTest extends ControllerTestBase {
 
     @MockitoBean SeatService seatService;
     @MockitoBean JwtService jwtService;
-    @MockitoBean UserRepository userRepository;
+    @MockitoBean UserMapper userRepository;
 
     private SeatResponse seatResp() {
         return new SeatResponse(UUID.randomUUID(), UUID.randomUUID(), "总馆",

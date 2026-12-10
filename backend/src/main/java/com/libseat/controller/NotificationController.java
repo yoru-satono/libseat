@@ -3,7 +3,7 @@ package com.libseat.controller;
 import com.libseat.common.Result;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.notification.NotificationResponse;
-import com.libseat.entity.User;
+import com.libseat.persistence.model.UserRow;
 import com.libseat.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,7 +21,7 @@ public class NotificationController {
 
     @GetMapping
     public Result<PageResult<NotificationResponse>> list(
-            @AuthenticationPrincipal User currentUser,
+            @AuthenticationPrincipal UserRow currentUser,
             @RequestParam(required = false) Boolean isRead,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
@@ -30,28 +30,28 @@ public class NotificationController {
     }
 
     @GetMapping("/unread-count")
-    public Result<Map<String, Long>> unreadCount(@AuthenticationPrincipal User currentUser) {
+    public Result<Map<String, Long>> unreadCount(@AuthenticationPrincipal UserRow currentUser) {
         long count = notificationService.countUnread(currentUser.getId());
         return Result.success(Map.of("count", count));
     }
 
     @PatchMapping("/{id}/read")
     public Result<Void> markRead(
-            @AuthenticationPrincipal User currentUser,
+            @AuthenticationPrincipal UserRow currentUser,
             @PathVariable UUID id) {
         notificationService.markRead(currentUser.getId(), id);
         return Result.success();
     }
 
     @PatchMapping("/read-all")
-    public Result<Void> markAllRead(@AuthenticationPrincipal User currentUser) {
+    public Result<Void> markAllRead(@AuthenticationPrincipal UserRow currentUser) {
         notificationService.markAllRead(currentUser.getId());
         return Result.success();
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> delete(
-            @AuthenticationPrincipal User currentUser,
+            @AuthenticationPrincipal UserRow currentUser,
             @PathVariable UUID id) {
         notificationService.deleteNotification(currentUser.getId(), id);
         return Result.success();

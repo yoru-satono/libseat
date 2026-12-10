@@ -55,7 +55,7 @@ class AiHttpIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired AiConversations conversations;
     @Autowired AiQueryTools queries;
-    @Autowired TransactionTemplate tx;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyFixtureTransaction") TransactionTemplate tx;
     @Autowired EntityManager em;
     @Autowired JdbcTemplate jdbc;
     final List<UUID> actionLibraries=new ArrayList<>();

@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import com.libseat.entity.User;
+import com.libseat.persistence.model.UserRow;
 import com.libseat.entity.UserRole;
 import com.libseat.ai.knowledge.KnowledgeEvidence;
 import com.libseat.ai.action.AiActionService;
@@ -43,24 +43,24 @@ public class AiService {
         try { analyticsAccess.getObject().requireAdmin(owner); }
         catch(BusinessException denied){conversations.invalidateAnalytics(owner);throw denied;}
     }
-    public AiConversations.View createAnalytics(User user){requireEnabled();authorizeAnalytics(user.getId());return conversations.create(user.getId(),UserRole.ADMIN,AiConversations.Purpose.ANALYTICS);}
-    public AiConversations.View getAnalytics(User user,UUID id){checkAnalytics(user,id);return conversations.get(user.getId(),id);}
-    public void deleteAnalytics(User user,UUID id){checkAnalytics(user,id);conversations.delete(user.getId(),id);}
-    public void cancelAnalytics(User user,UUID id,UUID request){checkAnalytics(user,id);conversations.cancel(user.getId(),id,request);}
-    public SseEmitter streamAnalytics(User user,UUID id,String message){checkAnalytics(user,id);return stream(user.getId(),id,message,UserRole.ADMIN);}
-    private void checkAnalytics(User user,UUID id){requireEnabled();authorizeAnalytics(user.getId());conversations.checkPurpose(user.getId(),id,AiConversations.Purpose.ANALYTICS);}
+    public AiConversations.View createAnalytics(UserRow user){requireEnabled();authorizeAnalytics(user.getId());return conversations.create(user.getId(),UserRole.ADMIN,AiConversations.Purpose.ANALYTICS);}
+    public AiConversations.View getAnalytics(UserRow user,UUID id){checkAnalytics(user,id);return conversations.get(user.getId(),id);}
+    public void deleteAnalytics(UserRow user,UUID id){checkAnalytics(user,id);conversations.delete(user.getId(),id);}
+    public void cancelAnalytics(UserRow user,UUID id,UUID request){checkAnalytics(user,id);conversations.cancel(user.getId(),id,request);}
+    public SseEmitter streamAnalytics(UserRow user,UUID id,String message){checkAnalytics(user,id);return stream(user.getId(),id,message,UserRole.ADMIN);}
+    private void checkAnalytics(UserRow user,UUID id){requireEnabled();authorizeAnalytics(user.getId());conversations.checkPurpose(user.getId(),id,AiConversations.Purpose.ANALYTICS);}
 
     public boolean enabled() { return properties.isActive(); }
-    public AiConversations.View create(User user) { requireEnabled(); return conversations.create(user.getId(), user.getRole()); }
-    public AiConversations.View get(User user, UUID id) {
+    public AiConversations.View create(UserRow user) { requireEnabled(); return conversations.create(user.getId(), user.getRole()); }
+    public AiConversations.View get(UserRow user, UUID id) {
         checkAudience(user,id); var view=conversations.get(user.getId(),id); var service=actions.getIfAvailable();
         return new AiConversations.View(view.id(),view.expiresAt(),view.messages(),view.generating(),
                 service==null?java.util.List.of():service.history(user.getId(),user.getRole(),id));
     }
-    public void delete(User user, UUID id) { checkAudience(user, id); delete(user.getId(), id); }
-    public void cancel(User user, UUID id, UUID requestId) { checkAudience(user, id); cancel(user.getId(), id, requestId); }
-    public SseEmitter stream(User user, UUID id, String message) { checkAudience(user, id); return stream(user.getId(), id, message, user.getRole()); }
-    private void checkAudience(User user, UUID id) {
+    public void delete(UserRow user, UUID id) { checkAudience(user, id); delete(user.getId(), id); }
+    public void cancel(UserRow user, UUID id, UUID requestId) { checkAudience(user, id); cancel(user.getId(), id, requestId); }
+    public SseEmitter stream(UserRow user, UUID id, String message) { checkAudience(user, id); return stream(user.getId(), id, message, user.getRole()); }
+    private void checkAudience(UserRow user, UUID id) {
         requireEnabled();
         conversations.checkPurpose(user.getId(),id,AiConversations.Purpose.PERSONAL);
         try { conversations.checkAudience(user.getId(), id, user.getRole()); }

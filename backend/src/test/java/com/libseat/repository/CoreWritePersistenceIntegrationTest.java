@@ -25,7 +25,7 @@ class CoreWritePersistenceIntegrationTest extends RepositoryTestBase {
  @Autowired AuthService auth;
  @Autowired ReservationService booking;
  @Autowired UserRepository legacyUsers;
- @Autowired PlatformTransactionManager manager;
+ @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyJpaTransactionManager") PlatformTransactionManager manager;
  @Autowired Clock clock;
  @MockitoBean EmailService email;
  UUID user,reviewer,library,seat;

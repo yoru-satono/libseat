@@ -6,7 +6,7 @@ import com.libseat.dto.reservation.CreateReservationRequest;
 import com.libseat.dto.reservation.ReservationResponse;
 import com.libseat.entity.ReservationStatus;
 import com.libseat.entity.SeatArea;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.security.JwtAuthenticationFilter;
 import com.libseat.service.ExcelExportService;
 import com.libseat.service.JwtService;
@@ -42,7 +42,7 @@ class ReservationControllerTest extends ControllerTestBase {
     @MockitoBean ReservationService reservationService;
     @MockitoBean ExcelExportService excelExportService;
     @MockitoBean JwtService jwtService;
-    @MockitoBean UserRepository userRepository;
+    @MockitoBean UserMapper userRepository;
 
     private ReservationResponse reservationResp() {
         return new ReservationResponse(

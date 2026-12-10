@@ -49,7 +49,7 @@ class BusinessErrorRegressionIntegrationTest extends RepositoryTestBase {
     @Autowired LibraryRepository libraries;
     @Autowired SystemRulesRepository rules;
     @Autowired PasswordEncoder passwords;
-    @Autowired PlatformTransactionManager manager;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyJpaTransactionManager") PlatformTransactionManager manager;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean EmailService email;
     TransactionTemplate tx;

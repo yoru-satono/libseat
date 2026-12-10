@@ -32,7 +32,7 @@ import static org.assertj.core.api.Assertions.*;
 class AiLiveBusinessIntegrationTest {
     @LocalServerPort int port;
     @Autowired EntityManager em;
-    @Autowired TransactionTemplate transactions;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyFixtureTransaction") TransactionTemplate transactions;
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder passwords;
     @Autowired Clock clock;

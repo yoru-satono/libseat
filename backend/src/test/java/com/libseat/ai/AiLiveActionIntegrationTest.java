@@ -32,7 +32,7 @@ class AiLiveActionIntegrationTest {
     @LocalServerPort int port;
     @Autowired EntityManager em;
     @Autowired JdbcTemplate jdbc;
-    @Autowired TransactionTemplate tx;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyFixtureTransaction") TransactionTemplate tx;
     @Autowired PasswordEncoder passwords;
     @Autowired Clock clock;
     @Autowired AiService chat;

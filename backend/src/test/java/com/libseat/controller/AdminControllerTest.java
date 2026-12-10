@@ -11,7 +11,7 @@ import com.libseat.entity.ReservationStatus;
 import com.libseat.entity.SeatArea;
 import com.libseat.entity.UserRole;
 import com.libseat.entity.UserStatus;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.security.JwtAuthenticationFilter;
 import com.libseat.service.AdminService;
 import com.libseat.service.ExcelExportService;
@@ -47,7 +47,7 @@ class AdminControllerTest extends ControllerTestBase {
     @MockitoBean LibraryService libraryService;
     @MockitoBean ExcelExportService excelExportService;
     @MockitoBean JwtService jwtService;
-    @MockitoBean UserRepository userRepository;
+    @MockitoBean UserMapper userRepository;
 
     private AdminUserResponse adminUserResp() {
         return new AdminUserResponse(

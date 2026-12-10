@@ -10,7 +10,7 @@ import com.libseat.service.ExcelExportService;
 import com.libseat.service.LibraryService;
 import com.libseat.dto.user.ChangeRequestResponse;
 import com.libseat.entity.ReservationStatus;
-import com.libseat.entity.User;
+import com.libseat.persistence.model.UserRow;
 import com.libseat.entity.UserRole;
 import com.libseat.entity.UserStatus;
 import com.libseat.service.AdminService;
@@ -45,9 +45,9 @@ public class AdminController {
     @GetMapping("/libraries/{id}/system-rules")
     public Result<SystemRulesResponse> libraryRules(@PathVariable UUID id) { return Result.success(adminService.getLibraryRules(id)); }
     @PutMapping("/libraries/{id}/system-rules")
-    public Result<SystemRulesResponse> libraryRules(@AuthenticationPrincipal User user, @PathVariable UUID id, @Valid @RequestBody UpdateSystemRulesRequest req) { return Result.success(adminService.updateRules(user.getId(), id, req)); }
+    public Result<SystemRulesResponse> libraryRules(@AuthenticationPrincipal UserRow user, @PathVariable UUID id, @Valid @RequestBody UpdateSystemRulesRequest req) { return Result.success(adminService.updateRules(user.getId(), id, req)); }
     @DeleteMapping("/libraries/{id}/system-rules")
-    public Result<Void> deleteLibraryRules(@AuthenticationPrincipal User user, @PathVariable UUID id) { adminService.deleteLibraryRules(user.getId(), id); return Result.success(); }
+    public Result<Void> deleteLibraryRules(@AuthenticationPrincipal UserRow user, @PathVariable UUID id) { adminService.deleteLibraryRules(user.getId(), id); return Result.success(); }
 
     // ── 用户管理 ───────────────────────────────────────────────────────────
 
@@ -67,7 +67,7 @@ public class AdminController {
     }
 
     @PatchMapping("/users/{userId}")
-    public Result<AdminUserResponse> updateUser(@AuthenticationPrincipal User currentUser,
+    public Result<AdminUserResponse> updateUser(@AuthenticationPrincipal UserRow currentUser,
                                                 @PathVariable UUID userId,
                                                 @Valid @RequestBody UpdateUserRequest req) {
         return Result.success(adminService.updateUser(currentUser.getId(), userId, req));
@@ -103,7 +103,7 @@ public class AdminController {
     }
 
     @DeleteMapping("/reservations/{reservationId}")
-    public Result<Void> cancelReservation(@AuthenticationPrincipal User currentUser,
+    public Result<Void> cancelReservation(@AuthenticationPrincipal UserRow currentUser,
                                           @PathVariable UUID reservationId) {
         adminService.adminCancelReservation(currentUser.getId(), reservationId);
         return Result.success();
@@ -120,7 +120,7 @@ public class AdminController {
 
     @PatchMapping("/change-requests/{requestId}")
     public Result<AdminChangeRequestResponse> handleChangeRequest(
-            @AuthenticationPrincipal User currentUser,
+            @AuthenticationPrincipal UserRow currentUser,
             @PathVariable UUID requestId,
             @Valid @RequestBody HandleChangeRequestRequest req) {
         return Result.success(adminService.handleChangeRequest(requestId, currentUser.getId(), req));
@@ -134,7 +134,7 @@ public class AdminController {
     }
 
     @PutMapping("/system-rules")
-    public Result<SystemRulesResponse> updateSystemRules(@AuthenticationPrincipal User currentUser,
+    public Result<SystemRulesResponse> updateSystemRules(@AuthenticationPrincipal UserRow currentUser,
                                                          @Valid @RequestBody UpdateSystemRulesRequest req) {
         return Result.success(adminService.updateSystemRules(currentUser.getId(), req));
     }

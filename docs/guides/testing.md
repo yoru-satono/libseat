@@ -37,7 +37,7 @@ TestcontainersConfig 使用 `postgres:17-alpine` 和 classpath 中的 `db/init/0
 
 ## MyBatis-Plus 接入验证
 
-2026-12-10 新增持久层原型，核心业务已切换至 Mapper，JPA 事务管理器与部分读取仍保留。在 backend 目录执行：
+2026-12-10 新增持久层原型，核心业务已切换至 Mapper，业务已使用 JDBC 事务管理器，旧 JPA 映射仍供历史测试使用。在 backend 目录执行：
 
 ```sh
 mvn -B -ntp test '-Dtest=BusinessMybatisIntegrationTest,BusinessMybatisAnalyticsIntegrationTest'
@@ -76,6 +76,18 @@ mvn -B -ntp test '-Dtest=CoreWritePersistenceIntegrationTest,BookingWorkflowInte
 CoreWritePersistenceIntegrationTest 使用独立 Testcontainers 数据库并在提交后回读：验证旧 JPA 用户快照不覆盖 Row 修改、账号限制清空、资料及换邮箱持久化；通过测试专属 PostgreSQL 触发器使审计或通知写入失败，确认用户编辑或预约插入整体回滚。触发器仅在测试数据库创建并在每项结束后删除。
 
 BookingWorkflowIntegrationTest、ChangeRequestConsistencyIntegrationTest 和 AiActionIntegrationTest 继续验证额度、续约、签退、候补事件、并发审批、操作幂等及回执失败回滚。GlobalExceptionHandlerTest 使用 PostgreSQL 约束元数据验证错误映射。完整后端回归仍为阶段完成关口；真实模型和负载开关保持关闭。
+
+## 鉴权、AI 与调度切换验证
+
+第五阶段业务 transactionManager 为 JdbcTransactionManager。BusinessMybatisIntegrationTest 及分析启用的子类验证其绑定业务数据源、Mapper/JdbcTemplate 同连接共同回滚、锁竞争与缓存可见性，并覆盖调度 ID 条件及令牌严格过期边界。ReservationSchedulerTest 验证单项失败后的继续处理；JwtAuthenticationFilterTest 验证当前数据库角色、锁定账号、删除账号及 refresh token 拒绝。
+
+历史 JPA 夹具显式使用测试专属 legacyJpaTransactionManager / legacyFixtureTransaction，旧 Repository 的事务也明确指向该管理器；生产不注册这些 Bean。现有业务流程和 AI 操作测试调用生产 JDBC 事务服务；保留的旧 JPA 对照测试不作为生产事务管理器的替代。后续退役 JPA 时继续移除这些历史夹具及测试配置。
+
+定向入口：
+
+```sh
+mvn -B -ntp test '-Dtest=JwtAuthenticationFilterTest,ReservationSchedulerTest,BusinessMybatis*IntegrationTest,AiActionIntegrationTest,AiHttpIntegrationTest,BookingWorkflowIntegrationTest,BusinessErrorRegressionIntegrationTest,ChangeRequestConsistencyIntegrationTest'
+```
 
 ## 前端单元测试和构建
 

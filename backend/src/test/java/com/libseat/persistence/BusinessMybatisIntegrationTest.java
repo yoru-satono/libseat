@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.libseat.entity.*;
 import com.libseat.persistence.probe.*;
 import com.libseat.persistence.probe.ProbeModels.*;
-import com.libseat.repository.UserRepository;
 import com.zaxxer.hikari.HikariDataSource;
 import java.sql.*;
 import java.time.*;
@@ -51,7 +50,7 @@ class BusinessMybatisIntegrationTest {
     @Autowired NotificationProbeMapper notifications;
     @Autowired AuditLogProbeMapper audit;
     @Autowired WaitlistEventProbeMapper events;
-    @Autowired UserRepository jpa;
+
     @Autowired JdbcTemplate jdbc;
     @Autowired @Qualifier("transactionManager") PlatformTransactionManager manager;
     @Autowired @Qualifier("businessSqlSessionFactory") SqlSessionFactory factory;
@@ -65,8 +64,8 @@ class BusinessMybatisIntegrationTest {
     }
     @Test void wiringAndReadOnlyIsolation() {
         assertThat(factory.getConfiguration().getEnvironment().getDataSource()).isSameAs(source);
-        assertThat(manager).isInstanceOf(org.springframework.orm.jpa.JpaTransactionManager.class);
-        assertThat(((org.springframework.orm.jpa.JpaTransactionManager)manager).getDataSource()).isSameAs(source);
+        assertThat(manager).isInstanceOf(org.springframework.jdbc.support.JdbcTransactionManager.class);
+        assertThat(((org.springframework.jdbc.support.JdbcTransactionManager)manager).getDataSource()).isSameAs(source);
         assertThat(factory.getConfiguration().getLocalCacheScope()).isEqualTo(LocalCacheScope.STATEMENT);
         assertThat(factory.getConfiguration().isCacheEnabled()).isFalse();
         assertThat(factory.getConfiguration().getDefaultExecutorType()).isEqualTo(ExecutorType.SIMPLE);
@@ -136,7 +135,7 @@ class BusinessMybatisIntegrationTest {
             handler.setParameter(ps,1,null,org.apache.ibatis.type.JdbcType.OTHER);try(var rs=ps.executeQuery()){rs.next();assertThat(handler.getResult(rs,1)).isNull();}
         }
     }
-    @Test void sharedJpaMapperAndJdbcCommitAndRollback() {
+    @Test void sharedMapperAndJdbcCommitAndRollback() {
         UUID committed=writeThree(false);assertThat(jdbc.queryForObject("select count(*) from users",Integer.class)).isEqualTo(3);
         assertThat(users.selectById(committed)).isNotNull();
         jdbc.execute("truncate users cascade");
@@ -145,7 +144,7 @@ class BusinessMybatisIntegrationTest {
     }
     UUID writeThree(boolean fail) {
         return tx.execute(status->{
-            var entity=new User();var id=UUID.randomUUID();entity.setUserNo(id.toString().substring(0,20));entity.setEmail(id+"@fixture.invalid");entity.setRealName("jpa");entity.setPasswordHash("fixture");jpa.saveAndFlush(entity);
+            var entity=row();var id=UUID.randomUUID();entity.setUserNo(id.toString().substring(0,20));entity.setEmail(id+"@fixture.invalid");entity.setRealName("mapper");entity.setPasswordHash("fixture");users.insert(entity);
             var u=row();users.insert(u);
             UUID third=UUID.randomUUID();jdbc.update("insert into users(user_id,user_no,real_name,password_hash,email) values(?,?,'jdbc','fixture',?)",third,third.toString().substring(0,20),third+"@fixture.invalid");
             assertThat(users.connectionId()).isEqualTo(jdbc.queryForObject("select pg_backend_pid()",Integer.class));
@@ -170,5 +169,25 @@ class BusinessMybatisIntegrationTest {
             } finally {release.countDown();}
             assertThat(first.get(10,TimeUnit.SECONDS)).isTrue();assertThat(second.get(10,TimeUnit.SECONDS)).isEqualTo("committed");
         } finally {release.countDown();}
+    }
+    @Autowired com.libseat.persistence.mapper.EmailTokenMapper tokenWrites;
+    @Autowired com.libseat.persistence.mapper.ReservationMapper reservationWrites;
+    @Autowired com.libseat.persistence.mapper.WaitlistMapper waitlistWrites;
+    @Test void schedulerSelectsIdsAndPreservesStrictTokenCleanupBoundary() {
+        var u=row();users.insert(u);
+        UUID library=UUID.randomUUID(),seat=UUID.randomUUID();
+        jdbc.update("insert into libraries(library_id,name) values(?,?)",library,library.toString());
+        jdbc.update("insert into seats(seat_id,library_id,seat_no,floor,area) values(?,?,'1',1,'QUIET')",seat,library);
+        var day=LocalDate.of(2026,12,10);var now=day.atStartOfDay().atOffset(ZoneOffset.UTC);
+        UUID active=UUID.randomUUID(),future=UUID.randomUUID(),done=UUID.randomUUID();
+        for(var id:List.of(active,future,done))jdbc.update("insert into reservations(reservation_id,user_id,seat_id,date,start_time,end_time,status) values(?,?,?,?,'10:00','11:00',?::reservation_status)",id,u.getId(),seat,id.equals(future)?day.plusDays(1):day,id.equals(done)?"COMPLETED":"ACTIVE");
+        assertThat(reservationWrites.expiryIds(day)).containsExactly(active);
+        UUID due=UUID.randomUUID(),later=UUID.randomUUID();
+        for(var id:List.of(due,later))jdbc.update("insert into waitlists(waitlist_id,user_id,seat_id,date,start_time,end_time,expires_at) values(?,?,?,?,'10:00','11:00',?)",id,u.getId(),seat,day,id.equals(due)?now:now.plusSeconds(1));
+        assertThat(waitlistWrites.expiryIds(now)).containsExactly(due);
+        UUID expired=UUID.randomUUID(),boundary=UUID.randomUUID(),used=UUID.randomUUID();
+        for(var id:List.of(expired,boundary,used))jdbc.update("insert into email_tokens(token_id,user_id,token,type,expires_at,used_at) values(?,?,?,'ACTIVATION',?,?)",id,u.getId(),id.toString(),id.equals(boundary)?now:now.minusSeconds(1),id.equals(used)?now:null);
+        tokenWrites.deleteExpired(now);
+        assertThat(tokenWrites.findById(expired)).isEmpty();assertThat(tokenWrites.findById(boundary)).isPresent();assertThat(tokenWrites.findById(used)).isPresent();
     }
 }

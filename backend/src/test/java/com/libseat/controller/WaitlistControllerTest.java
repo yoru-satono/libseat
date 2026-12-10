@@ -5,7 +5,7 @@ import com.libseat.dto.PageResult;
 import com.libseat.dto.waitlist.WaitlistResponse;
 import com.libseat.entity.SeatArea;
 import com.libseat.entity.WaitlistStatus;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.security.JwtAuthenticationFilter;
 import com.libseat.service.JwtService;
 import com.libseat.service.WaitlistService;
@@ -39,7 +39,7 @@ class WaitlistControllerTest extends ControllerTestBase {
 
     @MockitoBean WaitlistService waitlistService;
     @MockitoBean JwtService jwtService;
-    @MockitoBean UserRepository userRepository;
+    @MockitoBean UserMapper userRepository;
 
     private static final UUID SEAT_ID = UUID.randomUUID();
     private static final UUID WAITLIST_ID = UUID.randomUUID();

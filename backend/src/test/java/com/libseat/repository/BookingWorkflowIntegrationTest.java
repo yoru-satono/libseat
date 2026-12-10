@@ -50,7 +50,7 @@ class BookingWorkflowIntegrationTest extends RepositoryTestBase {
     @Autowired ReservationRepository reservations;
     @Autowired WaitlistRepository waitlists;
     @Autowired EmailTokenRepository tokens;
-    @Autowired PlatformTransactionManager manager;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyJpaTransactionManager") PlatformTransactionManager manager;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean EmailService email;
     User owner, guest;

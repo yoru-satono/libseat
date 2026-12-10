@@ -4,7 +4,7 @@ import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
 public final class AccountPolicy {
     private AccountPolicy() {}
-    private static ErrorCode loginError(UserStatus status,OffsetDateTime locked,OffsetDateTime now) {
+    public static ErrorCode loginError(UserStatus status,OffsetDateTime locked,OffsetDateTime now) {
         if(status==UserStatus.INACTIVE)return ErrorCode.ACCOUNT_INACTIVE;
         if(status==UserStatus.LOCKED || locked!=null && locked.isAfter(now))return ErrorCode.ACCOUNT_LOCKED;
         return null;

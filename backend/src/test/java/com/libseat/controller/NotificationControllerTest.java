@@ -4,7 +4,7 @@ import com.libseat.config.SecurityConfig;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.notification.NotificationResponse;
 import com.libseat.entity.NotificationType;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.security.JwtAuthenticationFilter;
 import com.libseat.service.JwtService;
 import com.libseat.service.NotificationService;
@@ -33,7 +33,7 @@ class NotificationControllerTest extends ControllerTestBase {
 
     @MockitoBean NotificationService notificationService;
     @MockitoBean JwtService jwtService;
-    @MockitoBean UserRepository userRepository;
+    @MockitoBean UserMapper userRepository;
 
     @Test
     void list_authenticated_returnsPage() throws Exception {

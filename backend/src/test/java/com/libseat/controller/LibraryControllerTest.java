@@ -2,7 +2,7 @@ package com.libseat.controller;
 
 import com.libseat.config.SecurityConfig;
 import com.libseat.dto.library.LibraryResponse;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.security.JwtAuthenticationFilter;
 import com.libseat.service.JwtService;
 import com.libseat.service.LibraryService;
@@ -29,7 +29,7 @@ class LibraryControllerTest extends ControllerTestBase {
 
     @MockitoBean LibraryService libraryService;
     @MockitoBean JwtService jwtService;
-    @MockitoBean UserRepository userRepository;
+    @MockitoBean UserMapper userRepository;
 
     private static final UUID LIB_ID = UUID.randomUUID();
 

@@ -8,7 +8,7 @@
 
 ## 请求与分层
 
-后端使用 Java 25、Spring Boot 4.0.6、Spring Security、MyBatis-Plus 3.5.18、PostgreSQL 17；JPA 保留为事务管理和部分读取的过渡依赖。入口为 `com.libseat.LibseatServerApplication`。应用 context 为 `/api`，控制器映射从 `/v1` 开始。
+后端使用 Java 25、Spring Boot 4.0.6、Spring Security、MyBatis-Plus 3.5.18、PostgreSQL 17；JPA 依赖及旧映射暂留供历史测试使用。入口为 `com.libseat.LibseatServerApplication`。应用 context 为 `/api`，控制器映射从 `/v1` 开始。
 
 ```mermaid
 flowchart LR
@@ -16,11 +16,10 @@ flowchart LR
     Filter --> Controller[业务 Controller]
     Controller --> Service[事务 Service]
     Service --> Write[核心写入 / MyBatis-Plus]
-    Write --> DB
-    Filter --> Repository[鉴权等过渡 JPA 读取]
+    Filter --> Write
     Service --> Query[独立查询 / MyBatis-Plus]
     Query --> DB
-    Repository --> DB[(PostgreSQL)]
+    Write --> DB[(PostgreSQL)]
     Service --> Mail[同步 SMTP 邮件]
     Scheduler[定时任务] --> Service
     Filter --> Analytics[AnalyticsController / AnalyticsFacade]
@@ -32,7 +31,7 @@ flowchart LR
 | --- | --- |
 | `controller` / `dto` | 业务与在线分析控制器、参数校验和响应投影；在线分析结构由 OnlineAnalytics 定义 |
 | `service` | 预约、候补、账号、审核、座位、图书馆、通知、JWT、邮件、Excel，以及独立在线分析读取 |
-| `repository` | 鉴权、AI 用户锁、调度及仓储测试保留的 JPA 读取 |
+| `repository` | 待退役的旧 JPA 仓储，仅供历史测试使用 |
 | `persistence` | Row、业务 Mapper、显式更新与独立查询组件 |
 | `entity` | 业务实体和状态枚举；当前业务库共 14 张表，AI 操作、报告和候补采集配置部分使用 JDBC 管理 |
 | `common` | Result、ErrorCode、Pages、AccountPolicy、BusinessTime、BookingLocks |
@@ -74,15 +73,15 @@ AnalyticsFacade统一连接看板、AI工具和当前周报，仅调用在线业
 
 ## MyBatis-Plus 迁移基础设施
 
-2026-12-10 第二阶段接入 MyBatis-Plus 3.5.18，使用 Boot 4 专用 Starter 和同版本分页模块。第三阶段接入独立查询，第四阶段已将核心业务读写改为 Row/Mapper；业务事务管理器仍为 JpaTransactionManager，鉴权、AI 用户锁和调度的部分 JPA 读取待下一阶段切换。
+2026-12-10 第二阶段接入 MyBatis-Plus 3.5.18，使用 Boot 4 专用 Starter 和同版本分页模块。第三阶段接入独立查询，第四阶段已将核心业务读写改为 Row/Mapper；第五阶段已切换鉴权、AI 用户锁和调度，业务事务管理器为 JdbcTransactionManager。
 
-`com.libseat.persistence.BusinessMybatisConfiguration` 显式建立 businessSqlSessionFactory 与 businessSqlSessionTemplate，绑定现有 dataSource；沿用业务 transactionManager（JpaTransactionManager），不新增同库事务管理器。生产 Mapper 扫描已指定 businessSqlSessionTemplate。分析的数据源和事务管理器继续独立，不参与业务 Mapper 装配。
+`com.libseat.persistence.BusinessMybatisConfiguration` 显式建立 businessSqlSessionFactory 与 businessSqlSessionTemplate，绑定现有 dataSource；显式提供默认业务 transactionManager（JdbcTransactionManager）。生产 Mapper 扫描已指定 businessSqlSessionTemplate。分析的数据源和事务管理器继续独立，不参与业务 Mapper 装配。
 
 MyBatis 使用 STATEMENT 本地缓存、关闭二级缓存、SIMPLE 执行器和驼峰映射；PostgreSQL 分页插件限制每页 100 条，越界页不自动回到首页。接口层仍由 Pages 校验非法页码和大小，不将插件截断行为替代接口参数校验；导出不得复用该分页限制。
 
 UUID 处理器保留 Java UUID 与 PostgreSQL UUID，目标模型插入前分配 UUID；identity 主键回填。九种业务枚举按名字以 JDBC OTHER 绑定，兼容原生 ENUM 和文本列。JSONB 的两种 Map 处理器使用 Jackson 3、PostgreSQL PGobject，按字段显式指定并启用结果映射，不全局注册 Map；Wrapper 写 JSONB 时也应显式指定对应处理器。PostgreSQL 驱动因此作为编译依赖。
 
-生成时间保留数据库默认值和更新时间触发器，原型模型不写这些字段，插入或更新后回读取得数据库值。生产的 11 个标量模型和 BaseMapper 位于 persistence.model / persistence.mapper，过渡测试模型仍位于测试源码的 persistence.probe，不暴露新接口。真实 PostgreSQL 原型验证类型、分页、同事务 JPA/Mapper/JDBC 回滚、锁竞争及 JDBC 写后重新查询；运行入口见[测试指南](../guides/testing.md#mybatis-plus-接入验证)。
+生成时间保留数据库默认值和更新时间触发器，原型模型不写这些字段，插入或更新后回读取得数据库值。生产的 11 个标量模型和 BaseMapper 位于 persistence.model / persistence.mapper，过渡测试模型仍位于测试源码的 persistence.probe，不暴露新接口。真实 PostgreSQL 原型验证类型、分页、同事务 Mapper/JDBC 回滚、锁竞争及 JDBC 写后重新查询；运行入口见[测试指南](../guides/testing.md#mybatis-plus-接入验证)。
 
 ## 独立查询与过渡期写入
 
@@ -94,7 +93,9 @@ ReservationCapabilities 供旧实体装配和新批量查询共用时间、状�
 
 第四阶段核心服务直接使用 Row 与 Mapper，创建显式分配 UUID，状态变化通过选定字段的 Wrapper 更新；没有自动脏检查或通用 upsert。WriteSupport 仅组装服务端明确指定的列和值并检查更新行数，不负责追踪对象变化。写后需要生成时间的响应重新读取数据库。候补终结服务同时更新状态并追加事件，保持 MANDATORY；通知失败、事件失败、审计失败或 AI 回执失败会回滚所属业务事务。
 
-过渡期保留 JwtAuthenticationFilter 的 JPA 用户读取、AiActionService 的 JPA 用户锁/refresh 和调度的 JPA ID 查询；核心服务已不注入 EntityManager 或 JPA Repository。AI 规则工具与 JWT 签发增加必要的 Row/标量适配，令牌 claims 和对外 DTO 不变。AI 取消后的详情已读取同事务内执行的 Mapper 写入；其外层仍沿用同一 JpaTransactionManager，不在本阶段替换为第二套业务事务管理器。
+第五阶段 JWT Filter 通过 UserMapper 加载当前账号，以 UserRow 作为 principal；所有 Controller 和 AI 入口使用该类型，JWT claims 不变。AI 操作按用户→操作→座位→预约顺序锁定最新数据，取消后的详情读取同事务 Mapper 写入；成功回执与业务写入共用 JDBC 事务，业务失败在回滚后另开事务保存 FAILED。操作事务超时仍为 10 秒，不包含模型调用。
+
+调度由 Mapper 按原条件只读取 ID，逐项调用事务服务；单项失败不阻断后续项。清理令牌仅删除 expires_at 严格早于当前时间且 used_at 为空的记录。生产入口不再依赖 JPA 仓储或 EntityManager；旧类型重载和依赖留待最终退役。
 
 ## 时间和调度
 
@@ -137,7 +138,7 @@ SSE 支持总超时、客户端断连及显式取消。停止携带 requestId，
 
 ## AI2 权限知识检索
 
-AI2 在工具循环外增加 KnowledgeAdvisor，每条用户消息只检索一次；通过 AI_EMBEDDING_PROVIDER 在启动时选择 Spring AI OllamaEmbeddingModel 或基于已有 Google GenAI SDK 的 Gemini EmbeddingModel 适配器，与 PgVectorStore 配合，保持2.0.3版本。Gemini 默认 gemini-embedding-001、固定1024维，区分入库/检索任务并归一化，验证返回数量、维度及有限非零向量，不自动重试；读超时8秒、入库120秒，客户端随基础设施关闭。KnowledgeInfrastructure 自持独立只读连接池，不注册为业务主数据源，不改变 JPA 或分析数据源选择。资料目录明确列出发布范围，检索先按活动 generation、本轮语言、角色和全局作用域做 SQL 过滤，再选最多 5 章。中文和英文在同一代发布，各自使用独立来源 ID，章节编号一一对应。Ollama 索引指纹保持标签、摘要、维度及切分版本；Gemini 指纹包含服务商、模型、维度、任务类型、归一化与切分版本。跨服务商必须重建，失败不发布。
+AI2 在工具循环外增加 KnowledgeAdvisor，每条用户消息只检索一次；通过 AI_EMBEDDING_PROVIDER 在启动时选择 Spring AI OllamaEmbeddingModel 或基于已有 Google GenAI SDK 的 Gemini EmbeddingModel 适配器，与 PgVectorStore 配合，保持2.0.3版本。Gemini 默认 gemini-embedding-001、固定1024维，区分入库/检索任务并归一化，验证返回数量、维度及有限非零向量，不自动重试；读超时8秒、入库120秒，客户端随基础设施关闭。KnowledgeInfrastructure 自持独立只读连接池，不注册为业务主数据源，不改变业务或分析数据源选择。资料目录明确列出发布范围，检索先按活动 generation、本轮语言、角色和全局作用域做 SQL 过滤，再选最多 5 章。中文和英文在同一代发布，各自使用独立来源 ID，章节编号一一对应。Ollama 索引指纹保持标签、摘要、维度及切分版本；Gemini 指纹包含服务商、模型、维度、任务类型、归一化与切分版本。跨服务商必须重建，失败不发布。
 
 独立 KnowledgeCli 在业务应用之外使用写账号准备新 generation，内容哈希支持增量复用，成功后原子发布。模型变化要求 rebuild，失败保留旧版，退役版本在后续同步时按一天保留期清理。来源接口只读取活动版本并再次验证角色；用户权限变化时旧会话失效。历史知识正文不传给后续模型，防止复用旧证据。服务不可用只影响知识检索，AI1 工具仍可工作。启动、维护与边界见 [AI2 使用说明](../guides/ai-knowledge.md)。
 

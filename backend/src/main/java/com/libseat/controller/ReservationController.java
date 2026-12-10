@@ -4,7 +4,7 @@ import com.libseat.common.Result;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.reservation.*;
 import com.libseat.entity.ReservationStatus;
-import com.libseat.entity.User;
+import com.libseat.persistence.model.UserRow;
 import com.libseat.service.ExcelExportService;
 import com.libseat.service.ReservationService;
 import jakarta.validation.Valid;
@@ -30,7 +30,7 @@ public class ReservationController {
 
     @GetMapping
     public Result<PageResult<ReservationResponse>> listMyReservations(
-            @AuthenticationPrincipal User currentUser,
+            @AuthenticationPrincipal UserRow currentUser,
             @RequestParam(required = false) ReservationStatus status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
@@ -42,7 +42,7 @@ public class ReservationController {
 
     @GetMapping("/export")
     public ResponseEntity<byte[]> exportMyReservations(
-            @AuthenticationPrincipal User currentUser,
+            @AuthenticationPrincipal UserRow currentUser,
             @RequestParam(required = false) ReservationStatus status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo) {
@@ -53,19 +53,19 @@ public class ReservationController {
     }
 
     @GetMapping("/{reservationId}")
-    public Result<ReservationResponse> getReservation(@AuthenticationPrincipal User currentUser,
+    public Result<ReservationResponse> getReservation(@AuthenticationPrincipal UserRow currentUser,
                                                       @PathVariable UUID reservationId) {
         return Result.success(reservationService.getReservation(currentUser.getId(), reservationId));
     }
 
     @PostMapping
-    public Result<ReservationResponse> createReservation(@AuthenticationPrincipal User currentUser,
+    public Result<ReservationResponse> createReservation(@AuthenticationPrincipal UserRow currentUser,
                                                          @Valid @RequestBody CreateReservationRequest req) {
         return Result.success(reservationService.createReservation(currentUser.getId(), req));
     }
 
     @DeleteMapping("/{reservationId}")
-    public Result<Void> cancelReservation(@AuthenticationPrincipal User currentUser,
+    public Result<Void> cancelReservation(@AuthenticationPrincipal UserRow currentUser,
                                           @PathVariable UUID reservationId,
                                           @Valid @RequestBody(required = false) CancelReservationRequest req) {
         reservationService.cancelReservation(currentUser.getId(), reservationId, req);
@@ -73,7 +73,7 @@ public class ReservationController {
     }
 
     @PostMapping("/{reservationId}/checkin")
-    public Result<Void> checkIn(@AuthenticationPrincipal User currentUser,
+    public Result<Void> checkIn(@AuthenticationPrincipal UserRow currentUser,
                                 @PathVariable UUID reservationId,
                                 @Valid @RequestBody CheckInRequest req) {
         reservationService.checkIn(currentUser.getId(), reservationId, req);
@@ -81,12 +81,12 @@ public class ReservationController {
     }
 
     @PostMapping("/{reservationId}/checkout")
-    public Result<ReservationResponse> checkout(@AuthenticationPrincipal User currentUser, @PathVariable UUID reservationId) {
+    public Result<ReservationResponse> checkout(@AuthenticationPrincipal UserRow currentUser, @PathVariable UUID reservationId) {
         return Result.success(reservationService.checkout(currentUser.getId(), reservationId));
     }
 
     @PostMapping("/{reservationId}/renew")
-    public Result<ReservationResponse> renew(@AuthenticationPrincipal User currentUser,
+    public Result<ReservationResponse> renew(@AuthenticationPrincipal UserRow currentUser,
                                              @PathVariable UUID reservationId,
                                              @Valid @RequestBody RenewRequest req) {
         return Result.success(reservationService.renew(currentUser.getId(), reservationId, req));

@@ -4,7 +4,7 @@ import com.libseat.common.Result;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.waitlist.JoinWaitlistRequest;
 import com.libseat.dto.waitlist.WaitlistResponse;
-import com.libseat.entity.User;
+import com.libseat.persistence.model.UserRow;
 import com.libseat.entity.WaitlistStatus;
 import com.libseat.service.WaitlistService;
 import jakarta.validation.Valid;
@@ -23,14 +23,14 @@ public class WaitlistController {
 
     @PostMapping
     public Result<WaitlistResponse> join(
-            @AuthenticationPrincipal User currentUser,
+            @AuthenticationPrincipal UserRow currentUser,
             @Valid @RequestBody JoinWaitlistRequest req) {
         return Result.success(waitlistService.joinWaitlist(currentUser.getId(), req));
     }
 
     @GetMapping
     public Result<PageResult<WaitlistResponse>> list(
-            @AuthenticationPrincipal User currentUser,
+            @AuthenticationPrincipal UserRow currentUser,
             @RequestParam(required = false) WaitlistStatus status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int pageSize) {
@@ -39,13 +39,13 @@ public class WaitlistController {
     }
 
     @PostMapping("/{waitlistId}/convert")
-    public Result<com.libseat.dto.reservation.ReservationResponse> convert(@AuthenticationPrincipal User currentUser, @PathVariable UUID waitlistId) {
+    public Result<com.libseat.dto.reservation.ReservationResponse> convert(@AuthenticationPrincipal UserRow currentUser, @PathVariable UUID waitlistId) {
         return Result.success(waitlistService.convert(currentUser.getId(), waitlistId));
     }
 
     @DeleteMapping("/{id}")
     public Result<Void> cancel(
-            @AuthenticationPrincipal User currentUser,
+            @AuthenticationPrincipal UserRow currentUser,
             @PathVariable UUID id) {
         waitlistService.cancelWaitlist(currentUser.getId(), id);
         return Result.success();

@@ -7,7 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 @Import(TestcontainersConfig.class)
-@Transactional
+@Transactional("legacyJpaTransactionManager")
 @TestPropertySource(properties = {
         "spring.jpa.hibernate.ddl-auto=none",
         "spring.docker.compose.enabled=false",

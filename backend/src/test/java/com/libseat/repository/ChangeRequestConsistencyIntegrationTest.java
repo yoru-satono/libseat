@@ -30,7 +30,7 @@ class ChangeRequestConsistencyIntegrationTest extends RepositoryTestBase {
     @Autowired AdminService admin;
     @Autowired UserRepository users;
     @Autowired JdbcTemplate jdbc;
-    @Autowired PlatformTransactionManager manager;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyJpaTransactionManager") PlatformTransactionManager manager;
     @MockitoBean EmailService email;
     TransactionTemplate tx;
     UUID userId, reviewerId;

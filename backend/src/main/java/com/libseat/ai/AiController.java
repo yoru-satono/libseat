@@ -1,7 +1,7 @@
 package com.libseat.ai;
 
 import com.libseat.common.Result;
-import com.libseat.entity.User;
+import com.libseat.persistence.model.UserRow;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -27,20 +27,20 @@ public class AiController {
     public Result<Map<String, Boolean>> status() { return Result.success(Map.of("enabled", service.enabled())); }
 
     @PostMapping("/conversations")
-    public Result<AiConversations.View> create(@AuthenticationPrincipal User user) { return Result.success(service.create(user)); }
+    public Result<AiConversations.View> create(@AuthenticationPrincipal UserRow user) { return Result.success(service.create(user)); }
 
     @GetMapping("/conversations/{id}")
-    public Result<AiConversations.View> get(@AuthenticationPrincipal User user, @PathVariable UUID id) {
+    public Result<AiConversations.View> get(@AuthenticationPrincipal UserRow user, @PathVariable UUID id) {
         return Result.success(service.get(user, id));
     }
 
     @DeleteMapping("/conversations/{id}")
-    public Result<Void> delete(@AuthenticationPrincipal User user, @PathVariable UUID id) {
+    public Result<Void> delete(@AuthenticationPrincipal UserRow user, @PathVariable UUID id) {
         service.delete(user, id); return Result.success();
     }
 
     @PostMapping("/conversations/{id}/messages")
-    public ResponseEntity<SseEmitter> message(@AuthenticationPrincipal User user, @PathVariable UUID id,
+    public ResponseEntity<SseEmitter> message(@AuthenticationPrincipal UserRow user, @PathVariable UUID id,
                                              @Valid @RequestBody MessageRequest request) {
         var emitter = service.stream(user, id, request.message());
         return ResponseEntity.ok().contentType(MediaType.TEXT_EVENT_STREAM)
@@ -48,7 +48,7 @@ public class AiController {
     }
 
     @PostMapping("/conversations/{id}/cancel")
-    public Result<Void> cancel(@AuthenticationPrincipal User user, @PathVariable UUID id,
+    public Result<Void> cancel(@AuthenticationPrincipal UserRow user, @PathVariable UUID id,
                                @Valid @RequestBody CancelRequest request) {
         service.cancel(user, id, request.requestId()); return Result.success();
     }

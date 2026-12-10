@@ -17,7 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest(properties = {"spring.docker.compose.enabled=false", "app.scheduling.enabled=false", "ai.enabled=false"})
-@ActiveProfiles("test") @Import(TestcontainersConfig.class) @Transactional
+@ActiveProfiles("test") @Import(TestcontainersConfig.class) @Transactional("legacyJpaTransactionManager")
 class AiQueryIntegrationTest {
     @Autowired EntityManager em;
     @Autowired AiQueryTools tools;

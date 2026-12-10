@@ -4,7 +4,7 @@ import com.libseat.common.Messages;
 
 import com.libseat.ai.*;
 import com.libseat.common.*;
-import com.libseat.entity.User;
+import com.libseat.persistence.model.UserRow;
 import com.libseat.exception.BusinessException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -22,7 +22,7 @@ public class AiActionController {
     private final AiConversations conversations;
 
     @PostMapping("/conversations/{conversation}/actions")
-    public Result<AiActionView> prepare(@AuthenticationPrincipal User user, @PathVariable UUID conversation, @Valid @RequestBody Prepare request) {
+    public Result<AiActionView> prepare(@AuthenticationPrincipal UserRow user, @PathVariable UUID conversation, @Valid @RequestBody Prepare request) {
         var view=chat.get(user,conversation);
         if(view.generating()) throw new BusinessException(ErrorCode.PARAM_INVALID,Messages.message("aiActionController.message"));
         var source=view.messages().stream().flatMap(t -> t.results().stream()).filter(r -> r.id().equals(request.sourceResultId())).findFirst()
@@ -33,12 +33,12 @@ public class AiActionController {
                 }));
     }
     @GetMapping("/actions/{id}")
-    public Result<AiActionView> get(@AuthenticationPrincipal User user,@PathVariable UUID id){return Result.success(actions.get(user.getId(),id));}
+    public Result<AiActionView> get(@AuthenticationPrincipal UserRow user,@PathVariable UUID id){return Result.success(actions.get(user.getId(),id));}
     @PostMapping("/actions/{id}/confirm")
-    public Result<AiActionView> confirm(@AuthenticationPrincipal User user,@PathVariable UUID id,@RequestBody(required=false) JsonNode body){
+    public Result<AiActionView> confirm(@AuthenticationPrincipal UserRow user,@PathVariable UUID id,@RequestBody(required=false) JsonNode body){
         if(body!=null && (!body.isObject() || !body.isEmpty())) throw new BusinessException(ErrorCode.PARAM_INVALID,Messages.message("aiActionController.message3"));
         return Result.success(actions.confirm(user.getId(),id));
     }
     @DeleteMapping("/actions/{id}")
-    public Result<AiActionView> dismiss(@AuthenticationPrincipal User user,@PathVariable UUID id){return Result.success(actions.dismiss(user.getId(),id));}
+    public Result<AiActionView> dismiss(@AuthenticationPrincipal UserRow user,@PathVariable UUID id){return Result.success(actions.dismiss(user.getId(),id));}
 }

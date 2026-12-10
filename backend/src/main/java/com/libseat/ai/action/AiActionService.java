@@ -7,10 +7,10 @@ import com.libseat.common.*;
 import com.libseat.dto.reservation.*;
 import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.service.*;
 import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.persistence.*;
+import com.libseat.persistence.model.UserRow;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.*;
@@ -23,11 +23,11 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-/** No model calls here. Business writes and the durable receipt share the existing JPA transaction. */
+/** No model calls here. Business writes and the durable receipt share the business JDBC transaction. */
 @Service
 public class AiActionService {
     private final JdbcTemplate jdbc;
-    private final UserRepository users;
+    private final UserMapper users;
     private final SeatService seats;
     private final ReservationService reservations;
     private final BookingLocks locks;
@@ -36,10 +36,9 @@ public class AiActionService {
     private final MeterRegistry meters;
     private final TransactionTemplate transaction;
     private final ObjectMapper json = new ObjectMapper();
-    @PersistenceContext private EntityManager em;
     private record Stored(UUID owner, boolean administrator, String hash, AiActionView view) {}
 
-    public AiActionService(JdbcTemplate jdbc, UserRepository users, SeatService seats, ReservationService reservations,
+    public AiActionService(JdbcTemplate jdbc, UserMapper users, SeatService seats, ReservationService reservations,
             BookingLocks locks, Clock clock, AiProperties properties, MeterRegistry meters,
             @Qualifier("transactionManager") PlatformTransactionManager manager) {
         this.jdbc=jdbc; this.users=users; this.seats=seats; this.reservations=reservations; this.locks=locks;
@@ -89,7 +88,6 @@ public class AiActionService {
                 ReservationResponse result;
                 if (view.type().equals("CREATE")) result = reservations.createReservation(owner, createRequest(target));
                 else { reservations.cancelReservation(owner, target.reservationId(), null); result = reservations.getReservation(owner, target.reservationId()); }
-                em.flush();
                 finish(id, "SUCCEEDED", result, null);
                 meters.counter("libseat.ai.actions", "operation", "confirm", "outcome", "succeeded").increment();
                 return load(owner,id).view();
@@ -146,10 +144,10 @@ public class AiActionService {
         var req=new CreateReservationRequest(); req.setSeatId(target.seat().id()); req.setDate(target.date());
         req.setStartTime(target.startTime()); req.setEndTime(target.endTime()); return req;
     }
-    private User lockUser(UUID owner) {
-        var user=users.lockById(owner).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)); em.refresh(user); return user;
+    private UserRow lockUser(UUID owner) {
+        var user=users.lockById(owner).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)); return user;
     }
-    private void requireLogin(User user) {
+    private void requireLogin(UserRow user) {
         var error=AccountPolicy.loginError(user,OffsetDateTime.now(clock)); if(error!=null) throw new BusinessException(error);
     }
     private Stored load(UUID owner, UUID id) {

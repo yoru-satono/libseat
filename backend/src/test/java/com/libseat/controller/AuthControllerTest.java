@@ -6,7 +6,7 @@ import com.libseat.dto.auth.RegisterRequest;
 import com.libseat.dto.auth.TokenPairResponse;
 import com.libseat.exception.BusinessException;
 import com.libseat.common.ErrorCode;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.security.JwtAuthenticationFilter;
 import com.libseat.service.AuthService;
 import com.libseat.service.JwtService;
@@ -33,7 +33,7 @@ class AuthControllerTest extends ControllerTestBase {
 
     @MockitoBean AuthService authService;
     @MockitoBean JwtService jwtService;
-    @MockitoBean UserRepository userRepository;
+    @MockitoBean UserMapper userRepository;
 
     @Test
     void register_validRequest_returnsSuccess() throws Exception {

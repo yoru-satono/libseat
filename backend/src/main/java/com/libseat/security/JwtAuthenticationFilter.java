@@ -1,7 +1,7 @@
 package com.libseat.security;
 
 import com.libseat.common.ErrorCode;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.service.JwtService;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -28,7 +28,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     public static final String ATTR_JWT_ERROR = "JWT_ERROR_CODE";
 
     private final JwtService jwtService;
-    private final UserRepository userRepository;
+    private final UserMapper userRepository;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,

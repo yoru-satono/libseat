@@ -30,7 +30,7 @@ class AiActionIntegrationTest {
     @Autowired AiQueryTools queries;
     @Autowired ReservationService reservations;
     @Autowired WaitlistService waitlists;
-    @Autowired TransactionTemplate tx;
+    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyFixtureTransaction") TransactionTemplate tx;
     @Autowired EntityManager em;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean Clock clock;

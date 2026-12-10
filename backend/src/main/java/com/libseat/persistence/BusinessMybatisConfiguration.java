@@ -19,6 +19,12 @@ import org.springframework.context.annotation.*;
 @org.mybatis.spring.annotation.MapperScan(basePackages="com.libseat.persistence.mapper", sqlSessionTemplateRef="businessSqlSessionTemplate")
 @Configuration(proxyBeanMethods = false)
 public class BusinessMybatisConfiguration {
+    @Bean(name="transactionManager")
+    @Primary
+    public org.springframework.jdbc.support.JdbcTransactionManager transactionManager(@Qualifier("dataSource") DataSource source) {
+        return new org.springframework.jdbc.support.JdbcTransactionManager(source);
+    }
+
     @Bean
     public SqlSessionFactory businessSqlSessionFactory(@Qualifier("dataSource") DataSource source) throws Exception {
         var configuration = new MybatisConfiguration();
