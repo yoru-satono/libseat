@@ -1,10 +1,13 @@
 package com.libseat.ai;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
 import com.libseat.repository.*;
 import com.libseat.service.*;
-import jakarta.persistence.EntityManager;
+
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -17,36 +20,37 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest(properties = {"spring.docker.compose.enabled=false", "app.scheduling.enabled=false", "ai.enabled=false"})
-@ActiveProfiles("test") @Import(TestcontainersConfig.class) @Transactional("legacyJpaTransactionManager")
+@ActiveProfiles("test") @Import(TestcontainersConfig.class) @Transactional
 class AiQueryIntegrationTest {
-    @Autowired EntityManager em;
+    @Autowired FixtureRows fixtures;
+
     @Autowired AiQueryTools tools;
     @Autowired SeatService seats;
     @Autowired ReservationService reservations;
     @Autowired WaitlistService waitlists;
     @Autowired Clock clock;
     @Autowired ObjectMapper json;
-    Library library;
-    User owner, stranger;
-    Seat occupied, free;
-    Reservation reservation;
+    LibraryRow library;
+    UserRow owner, stranger;
+    SeatRow occupied, free;
+    ReservationRow reservation;
     LocalDate date;
 
     @BeforeEach void fixtures() {
         date = LocalDate.now(clock).plusDays(1);
-        library = new Library(); library.setName("AI1-" + UUID.randomUUID()); library.setAddress("测试馆"); em.persist(library);
+        library = new LibraryRow(); library.setName("AI1-" + UUID.randomUUID()); library.setAddress("测试馆"); fixtures.insert(library);
         owner = user(); stranger = user();
         free = seat("B1-001", (short)-1); occupied = seat("0-001", (short)0);
         for (int i = 0; i < 7; i++) seat("1-00" + i, (short)1);
-        reservation = new Reservation(); reservation.setUser(owner); reservation.setSeat(occupied);
-        reservation.setDate(date); reservation.setStartTime(LocalTime.of(14, 0)); reservation.setEndTime(LocalTime.of(16, 0)); em.persist(reservation);
-        var rules = new SystemRules(); rules.setLibrary(library); rules.setAdvanceDaysMax((short)3); em.persist(rules);
-        var waitlist = new Waitlist(); waitlist.setUser(owner); waitlist.setSeat(occupied); waitlist.setDate(date);
+        reservation = new ReservationRow(); reservation.setUserId(owner.getId()); reservation.setSeatId(occupied.getId());
+        reservation.setDate(date); reservation.setStartTime(LocalTime.of(14, 0)); reservation.setEndTime(LocalTime.of(16, 0)); fixtures.insert(reservation);
+        var rules = new SystemRulesRow(); rules.setLibraryId(library.getId()); rules.setAdvanceDaysMax((short)3); fixtures.insert(rules);
+        var waitlist = new WaitlistRow(); waitlist.setUserId(owner.getId()); waitlist.setSeatId(occupied.getId()); waitlist.setDate(date);
         waitlist.setStartTime(LocalTime.of(14, 0)); waitlist.setEndTime(LocalTime.of(16, 0));
-        waitlist.setExpiresAt(date.atTime(15, 30).atZone(clock.getZone()).toOffsetDateTime()); em.persist(waitlist);
-        em.flush();
+        waitlist.setExpiresAt(date.atTime(15, 30).atZone(clock.getZone()).toOffsetDateTime()); fixtures.insert(waitlist);
+
         // Compare database-backed projections, rather than JPA creation-time offsets in memory.
-        em.clear();
+
     }
 
     @Test void paginatedSeatResultsMatchExistingServiceAndExcludeConflicts() {
@@ -90,7 +94,7 @@ class AiQueryIntegrationTest {
         assertThat(specific.source()).isEqualTo("LIBRARY");
         assertThat(specific.rules().advanceDaysMax()).isEqualTo((short)3);
         assertThat(specific.rules().libraryId()).isEqualTo(library.getId());
-        var second = new Library(); second.setName("AI1-fallback-" + UUID.randomUUID()); em.persist(second); em.flush();
+        var second = new LibraryRow(); second.setName("AI1-fallback-" + UUID.randomUUID()); fixtures.insert(second);
         var global = tools.getEffectiveRules(new AiQueryTools.RulesQuery(null));
         var fallback = tools.getEffectiveRules(new AiQueryTools.RulesQuery(second.getId()));
         assertThat(fallback.source()).isEqualTo("GLOBAL");
@@ -99,13 +103,13 @@ class AiQueryIntegrationTest {
         assertThat(json.writeValueAsString(fallback)).doesNotContain("updatedBy", "password");
     }
 
-    User user() {
-        var user = new User(); String suffix = UUID.randomUUID().toString().substring(0, 12);
+    UserRow user() {
+        var user = new UserRow(); String suffix = UUID.randomUUID().toString().substring(0, 12);
         user.setUserNo("AI1" + suffix); user.setRealName("测试读者"); user.setEmail(suffix + "@example.test");
-        user.setPasswordHash("fixture-hash"); user.setRole(UserRole.STUDENT); user.setStatus(UserStatus.ACTIVE); em.persist(user); return user;
+        user.setPasswordHash("fixture-hash"); user.setRole(UserRole.STUDENT); user.setStatus(UserStatus.ACTIVE); fixtures.insert(user); return user;
     }
-    Seat seat(String number, short floor) {
-        var seat = new Seat(); seat.setLibrary(library); seat.setSeatNo(number); seat.setFloor(floor);
-        seat.setArea(SeatArea.QUIET); seat.setHasPower(true); seat.setQrToken(UUID.randomUUID().toString()); em.persist(seat); return seat;
+    SeatRow seat(String number, short floor) {
+        var seat = new SeatRow(); seat.setLibraryId(library.getId()); seat.setSeatNo(number); seat.setFloor(floor);
+        seat.setArea(SeatArea.QUIET); seat.setHasPower(true); seat.setQrToken(UUID.randomUUID().toString()); fixtures.insert(seat); return seat;
     }
 }

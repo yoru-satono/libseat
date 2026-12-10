@@ -1,5 +1,8 @@
 package com.libseat.repository;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.auth.*;
 import com.libseat.dto.reservation.*;
@@ -28,6 +31,7 @@ import static org.assertj.core.api.Assertions.*;
 @Import(BookingWorkflowIntegrationTest.TimeConfiguration.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BookingWorkflowIntegrationTest extends RepositoryTestBase {
+    @Autowired FixtureRows fixtures;
     static class MutableClock extends Clock {
         final AtomicReference<Instant> current = new AtomicReference<>();
         void at(String time) { current.set(LocalDate.of(2026, 11, 19).atTime(LocalTime.parse(time)).atZone(getZone()).toInstant()); }
@@ -44,16 +48,16 @@ class BookingWorkflowIntegrationTest extends RepositoryTestBase {
     @Autowired AuthService auth;
     @Autowired UserService profiles;
     @Autowired SeatService seatService;
-    @Autowired UserRepository users;
-    @Autowired LibraryRepository libraries;
-    @Autowired SystemRulesRepository rules;
-    @Autowired ReservationRepository reservations;
-    @Autowired WaitlistRepository waitlists;
-    @Autowired EmailTokenRepository tokens;
-    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyJpaTransactionManager") PlatformTransactionManager manager;
+    @Autowired UserMapper users;
+    @Autowired LibraryMapper libraries;
+    @Autowired SystemRulesMapper rules;
+    @Autowired ReservationMapper reservations;
+    @Autowired WaitlistMapper waitlists;
+    @Autowired EmailTokenMapper tokens;
+    @Autowired PlatformTransactionManager manager;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean EmailService email;
-    User owner, guest;
+    UserRow owner, guest;
     UUID libraryId, seatId;
     String qr;
     final LocalDate date = LocalDate.of(2026, 11, 19);
@@ -61,17 +65,17 @@ class BookingWorkflowIntegrationTest extends RepositoryTestBase {
     @BeforeEach void seed() {
         time.at("10:00");
         new TransactionTemplate(manager).executeWithoutResult(tx -> {
-            var lib = new Library(); lib.setName("integration-" + UUID.randomUUID()); libraries.saveAndFlush(lib); libraryId = lib.getId();
+            var lib = new LibraryRow(); lib.setName("integration-" + UUID.randomUUID()); fixtures.insert(lib); libraryId = lib.getId();
             owner = user(); guest = user();
-            var rule = new SystemRules(); rule.setLibrary(lib); rules.save(rule);
+            var rule = new SystemRulesRow(); rule.setLibraryId(lib.getId()); fixtures.insert(rule);
             var req = new CreateSeatRequest(); req.setLibraryId(libraryId); req.setSeatNo("01"); req.setFloor((short)1); req.setArea(SeatArea.QUIET);
             seatId = seatService.createSeat(req).id(); qr = seatService.qrToken(seatId);
         });
     }
-    User user() {
-        var u = new User(); u.setUserNo(UUID.randomUUID().toString().substring(0, 18)); u.setRealName("测试");
+    UserRow user() {
+        var u = new UserRow(); u.setUserNo(UUID.randomUUID().toString().substring(0, 18)); u.setRealName("测试");
         u.setEmail(UUID.randomUUID()+"@example.test"); u.setPasswordHash(new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("Password123"));
-        u.setStatus(UserStatus.ACTIVE); u.setRole(UserRole.STUDENT); return users.saveAndFlush(u);
+        u.setStatus(UserStatus.ACTIVE); u.setRole(UserRole.STUDENT); return fixtures.insert(u);
     }
     @AfterEach void cleanup() {
         if (owner == null) return;
@@ -85,14 +89,14 @@ class BookingWorkflowIntegrationTest extends RepositoryTestBase {
             jdbc.update("DELETE FROM users WHERE user_id IN (?,?)", owner.getId(), guest.getId());
         });
     }
-    ReservationResponse reserve(User u, String start, String end) {
+    ReservationResponse reserve(UserRow u, String start, String end) {
         var req = new CreateReservationRequest(); req.setSeatId(seatId); req.setDate(date); req.setStartTime(LocalTime.parse(start)); req.setEndTime(LocalTime.parse(end));
         return booking.createReservation(u.getId(), req);
     }
-    void checkin(User u, UUID id) { var req = new CheckInRequest(); req.setQrToken(qr); booking.checkIn(u.getId(), id, req); }
+    void checkin(UserRow u, UUID id) { var req = new CheckInRequest(); req.setQrToken(qr); booking.checkIn(u.getId(), id, req); }
     void error(Runnable call, ErrorCode code) { assertThatThrownBy(call::run).isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", code); }
-    void changeRules(java.util.function.Consumer<SystemRules> change) {
-        new TransactionTemplate(manager).executeWithoutResult(tx -> change.accept(rules.findByLibraryId(libraryId).orElseThrow()));
+    void changeRules(java.util.function.Consumer<SystemRulesRow> change) {
+        new TransactionTemplate(manager).executeWithoutResult(tx -> {var row=rules.findByLibraryId(libraryId).orElseThrow();change.accept(row);fixtures.update(row);});
     }
 
     @Test void newSeatHasUsablePrivateQrToken() {
@@ -157,10 +161,10 @@ class BookingWorkflowIntegrationTest extends RepositoryTestBase {
     }
     @Test void oldEmailTokenCannotConfirmAnotherTarget() {
         var req = new UpdateProfileRequest(); req.setEmail("first-"+UUID.randomUUID()+"@example.test"); profiles.updateProfile(owner.getId(), req);
-        var old = tokens.findFirstByUserIdAndTypeAndUsedAtIsNullOrderByCreatedAtDesc(owner.getId(), TokenType.EMAIL_CHANGE).orElseThrow();
+        var old = java.util.Optional.ofNullable(tokens.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers.<EmailTokenRow>lambdaQuery().eq(EmailTokenRow::getUserId,owner.getId()).eq(EmailTokenRow::getType,TokenType.EMAIL_CHANGE).isNull(EmailTokenRow::getUsedAt).orderByDesc(EmailTokenRow::getCreatedAt).last("LIMIT 1"))).orElseThrow();
         req.setEmail("second-"+UUID.randomUUID()+"@example.test"); profiles.updateProfile(owner.getId(), req);
         error(() -> auth.confirmEmailChange(old.getToken()), ErrorCode.TOKEN_INVALID);
-        var current = tokens.findFirstByUserIdAndTypeAndUsedAtIsNullOrderByCreatedAtDesc(owner.getId(), TokenType.EMAIL_CHANGE).orElseThrow();
+        var current = java.util.Optional.ofNullable(tokens.selectOne(com.baomidou.mybatisplus.core.toolkit.Wrappers.<EmailTokenRow>lambdaQuery().eq(EmailTokenRow::getUserId,owner.getId()).eq(EmailTokenRow::getType,TokenType.EMAIL_CHANGE).isNull(EmailTokenRow::getUsedAt).orderByDesc(EmailTokenRow::getCreatedAt).last("LIMIT 1"))).orElseThrow();
         auth.confirmEmailChange(current.getToken()); assertThat(users.findById(owner.getId()).orElseThrow().getEmail()).isEqualTo(req.getEmail());
     }
     @Test void concurrentBookingHasExactlyOneWinner() throws Exception {
@@ -206,7 +210,7 @@ class BookingWorkflowIntegrationTest extends RepositoryTestBase {
     @Test void lockedAccountCannotRefreshPreviouslyIssuedToken() {
         var login = new LoginRequest(); login.setUserNo(owner.getUserNo()); login.setPassword("Password123");
         var token = auth.login(login).refreshToken();
-        new TransactionTemplate(manager).executeWithoutResult(tx -> users.findById(owner.getId()).orElseThrow().setStatus(UserStatus.LOCKED));
+        new TransactionTemplate(manager).executeWithoutResult(tx -> fixtures.change(UserRow.class,owner.getId(),row -> row.setStatus(UserStatus.LOCKED)));
         var req = new RefreshTokenRequest(); req.setRefreshToken(token);
         error(() -> auth.refresh(req), ErrorCode.ACCOUNT_LOCKED);
     }

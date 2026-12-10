@@ -1,20 +1,23 @@
 package com.libseat.ai;
 
-import com.libseat.entity.User;
+
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.entity.UserRole;
 import com.libseat.entity.UserStatus;
 import com.libseat.ai.knowledge.*;
 import com.libseat.common.ErrorCode;
 import com.libseat.exception.BusinessException;
 import com.libseat.ai.action.*;
-import com.libseat.entity.Library;
-import com.libseat.entity.Seat;
+
+
 import com.libseat.entity.SeatArea;
-import jakarta.persistence.EntityManager;
+
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.libseat.repository.TestcontainersConfig;
-import com.libseat.repository.UserRepository;
+
 import com.libseat.service.JwtService;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -49,24 +52,25 @@ import static org.mockito.Mockito.when;
 @ActiveProfiles("test")
 @Import(TestcontainersConfig.class)
 class AiHttpIntegrationTest {
+    @Autowired FixtureRows fixtures;
     @LocalServerPort int port;
-    @Autowired UserRepository users;
+    @Autowired UserMapper users;
     @Autowired JwtService jwt;
     @Autowired ObjectMapper json;
     @Autowired AiConversations conversations;
     @Autowired AiQueryTools queries;
-    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyFixtureTransaction") TransactionTemplate tx;
-    @Autowired EntityManager em;
+    @Autowired TransactionTemplate tx;
+
     @Autowired JdbcTemplate jdbc;
     final List<UUID> actionLibraries=new ArrayList<>();
     @MockitoBean AiGateway gateway;
     @MockitoBean KnowledgeService knowledge;
     final HttpClient client = HttpClient.newHttpClient();
-    final List<User> createdUsers = new ArrayList<>();
+    final List<UserRow> createdUsers = new ArrayList<>();
     final List<UUID> createdConversations = new ArrayList<>();
     final AtomicBoolean cancelled = new AtomicBoolean();
     final java.util.concurrent.CountDownLatch providerCancelled = new java.util.concurrent.CountDownLatch(1);
-    User owner;
+    UserRow owner;
     String token;
 
     @BeforeEach void setup() {
@@ -98,13 +102,13 @@ class AiHttpIntegrationTest {
             try { conversations.delete(owner.getId(), id); } catch (RuntimeException ignored) {}
         }
         tx.executeWithoutResult(status -> {
-            for(User user:createdUsers) {
+            for(UserRow user:createdUsers) {
                 for(String table:List.of("ai_actions","waitlists","notifications","reservations"))
                     jdbc.update("delete from "+table+" where "+(table.equals("ai_actions")?"owner_id":"user_id")+"=?",user.getId());
             }
             for(UUID library:actionLibraries){jdbc.update("delete from seats where library_id=?",library);jdbc.update("delete from libraries where library_id=?",library);}
         });
-        users.deleteAll(createdUsers);
+        createdUsers.forEach(fixtures::delete);
     }
 
     @Test void authenticationAndOwnershipAreEnforcedBeforeStreaming() throws Exception {
@@ -122,8 +126,8 @@ class AiHttpIntegrationTest {
 
     @Test void cardPreparationConfirmationTamperRejectionAndRecoveryUseRealBusinessDatabase() throws Exception {
         UUID conversation=create(); UUID seat=tx.execute(status -> {
-            var library=new Library();library.setName("AI3-http-"+UUID.randomUUID());em.persist(library);actionLibraries.add(library.getId());
-            var item=new Seat();item.setLibrary(library);item.setSeatNo("A01");item.setFloor((short)1);item.setArea(SeatArea.QUIET);item.setQrToken(UUID.randomUUID().toString());em.persist(item);em.flush();return item.getId();
+            var library=new LibraryRow();library.setName("AI3-http-"+UUID.randomUUID());fixtures.insert(library);actionLibraries.add(library.getId());
+            var item=new SeatRow();item.setLibraryId(library.getId());item.setSeatNo("A01");item.setFloor((short)1);item.setArea(SeatArea.QUIET);item.setQrToken(UUID.randomUUID().toString());fixtures.insert(item);return item.getId();
         });
         var date=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).plusDays(1);
         var query=new AiQueryTools.SeatQuery(null,date,java.time.LocalTime.of(14,0),java.time.LocalTime.of(16,0),null,null,null,null,null,1);
@@ -227,14 +231,14 @@ class AiHttpIntegrationTest {
                 new KnowledgeStore.SectionView("admin-guide", "manage-users", "管理员说明", "恢复账号", "v1", "专用管理说明"));
         assertEquals("A0100", body(send("GET", path, null, null)).path("code").asString());
         assertEquals("A0410", body(send("GET", path, null, token)).path("code").asString());
-        owner.setRole(UserRole.ADMIN); users.saveAndFlush(owner);
+        owner.setRole(UserRole.ADMIN); fixtures.update(owner);
         assertEquals("专用管理说明", body(send("GET", path, null, token)).path("data").path("body").asString());
     }
 
     @Test void demotionInvalidatesExistingAdministratorConversation() throws Exception {
-        owner.setRole(UserRole.ADMIN); users.saveAndFlush(owner);
+        owner.setRole(UserRole.ADMIN); fixtures.update(owner);
         UUID id = create();
-        owner.setRole(UserRole.STUDENT); users.saveAndFlush(owner);
+        owner.setRole(UserRole.STUDENT); fixtures.update(owner);
         assertEquals("A0410", body(send("GET", "/conversations/" + id, null, token)).path("code").asString());
         assertEquals("A0410", body(send("POST", "/conversations/" + id + "/messages", "{\"message\":\"旧资料\"}", token)).path("code").asString());
     }
@@ -290,11 +294,11 @@ class AiHttpIntegrationTest {
         assertEquals(0, body(send("GET", "/conversations/" + id, null, token)).path("data").path("messages").size());
     }
 
-    private User user() {
-        var user = new User(); String suffix = UUID.randomUUID().toString().substring(0, 12);
+    private UserRow user() {
+        var user = new UserRow(); String suffix = UUID.randomUUID().toString().substring(0, 12);
         user.setUserNo("AI" + suffix); user.setRealName("AI fixture"); user.setEmail(suffix + "@example.test");
         user.setPasswordHash("fixture-only"); user.setRole(UserRole.STUDENT); user.setStatus(UserStatus.ACTIVE);
-        user = users.saveAndFlush(user); createdUsers.add(user); return user;
+        user = fixtures.insert(user); createdUsers.add(user); return user;
     }
     private UUID create() throws Exception {
         UUID id = UUID.fromString(body(send("POST", "/conversations", "{}", token)).path("data").path("id").asString());

@@ -42,7 +42,7 @@ test('预约审计可在页面单独筛选', async ({ page, request }) => {
   await call(request, 'DELETE', '/admin/reservations/' + reservation.id, admin)
   await loginAs(page, 'A000001')
   await page.goto('/admin/audit-logs')
-  await page.locator('select').selectOption('reservation')
+  await page.getByRole('main').locator('select').selectOption('reservation')
   const pending = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/admin/audit-logs'
     && new URL(r.url()).searchParams.get('targetType') === 'reservation')
   await page.getByRole('button', { name: '查询', exact: true }).click()
@@ -52,7 +52,8 @@ test('预约审计可在页面单独筛选', async ({ page, request }) => {
   expect(payload.data.items.length).toBeGreaterThan(0)
   expect(payload.data.items.every((item: { targetType: string }) => item.targetType === 'reservation')).toBe(true)
   expect(payload.data.items.some((item: { targetId: string }) => item.targetId === reservation.id)).toBe(true)
-  await expect(page.locator('tbody')).toContainText('CANCEL_RESERVATION')
+  expect(payload.data.items.some((item: { targetId: string; actionType: string }) => item.targetId === reservation.id && item.actionType === 'CANCEL_RESERVATION')).toBe(true)
+  await expect(page.locator('tbody')).toContainText('取消预约')
 })
 
 test('空院系旧值保持 null，候补响应包含楼层与区域', async ({ page, request }) => {

@@ -39,7 +39,6 @@ class BusinessQueriesIntegrationTest {
     @Autowired AccountQueries accounts;
     @Autowired ReservationService booking;
     @Autowired LibraryService libraryService;
-    @Autowired ReservationRepository oldReservations;
     @Autowired @Qualifier("businessSqlSessionFactory") SqlSessionFactory factory;
     Counter counter;
     UUID owner,library,seat,root;

@@ -1,7 +1,10 @@
 package com.libseat.repository;
 
-import com.libseat.entity.Library;
-import com.libseat.entity.SystemRules;
+
+
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -10,9 +13,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SystemRulesRepositoryTest extends RepositoryTestBase {
+    @Autowired FixtureRows fixtures;
 
-    @Autowired SystemRulesRepository systemRulesRepository;
-    @Autowired LibraryRepository     libraryRepository;
+    @Autowired SystemRulesMapper systemRulesRepository;
+    @Autowired LibraryMapper     libraryRepository;
 
     @Test
     void findByLibraryIsNull_returnsGlobalRule() {
@@ -22,11 +26,11 @@ class SystemRulesRepositoryTest extends RepositoryTestBase {
 
     @Test
     void findByLibraryId_libraryRuleExists_returnsRule() {
-        Library lib = libraryRepository.save(library());
-        SystemRules rule = new SystemRules();
-        rule.setLibrary(lib);
+        LibraryRow lib = fixtures.insert(library());
+        SystemRulesRow rule = new SystemRulesRow();
+        rule.setLibraryId(lib.getId());
         rule.setAdvanceDaysMax((short) 3);
-        systemRulesRepository.save(rule);
+        fixtures.insert(rule);
 
         assertThat(systemRulesRepository.findByLibraryId(lib.getId()))
                 .isPresent()
@@ -38,8 +42,8 @@ class SystemRulesRepositoryTest extends RepositoryTestBase {
         assertThat(systemRulesRepository.findByLibraryId(UUID.randomUUID())).isEmpty();
     }
 
-    private Library library() {
-        Library l = new Library();
+    private LibraryRow library() {
+        LibraryRow l = new LibraryRow();
         l.setName("分馆");
         l.setAddress("测试路");
         return l;

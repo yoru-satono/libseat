@@ -5,7 +5,7 @@ import { call, createSeat } from './helpers/fixtures'
 test('后台新增、停用座位并查看签到码', async ({ page, request }) => {
   const { admin, library } = await createSeat(request)
   await loginAs(page, 'A000001'); await page.goto('/admin/seats')
-  await page.locator('select').first().selectOption(library.id)
+  await page.getByRole('main').locator('select').first().selectOption(library.id)
   await page.getByRole('button', { name: '新增座位', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '新增座位' })
   await dialog.getByLabel('图书馆').selectOption(library.id)
@@ -27,7 +27,7 @@ test('后台新增、停用座位并查看签到码', async ({ page, request }) 
 test('图书馆规则保存后可恢复全局默认', async ({ page, request }) => {
   const { admin, library } = await createSeat(request)
   await loginAs(page, 'A000001'); await page.goto('/admin/system-rules')
-  await page.locator('select').selectOption(library.id)
+  await page.getByLabel('规则范围').selectOption(library.id)
   await expect(page.getByText(/当前继承全局规则/)).toBeVisible()
   await page.getByLabel('最大提前预约天数').fill('4')
   await page.getByRole('button', { name: '保存规则' }).click()

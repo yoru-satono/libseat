@@ -7,7 +7,6 @@ import com.libseat.ai.*;
 import com.libseat.ai.analytics.*;
 import com.libseat.ai.report.*;
 import com.libseat.entity.*;
-import com.libseat.repository.UserRepository;
 import com.libseat.service.JwtService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.*;

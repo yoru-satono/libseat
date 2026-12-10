@@ -1,5 +1,8 @@
 package com.libseat.ai;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.entity.*;
 import com.libseat.repository.*;
 import com.libseat.service.JwtService;
@@ -26,14 +29,15 @@ import static org.mockito.Mockito.*;
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={"spring.docker.compose.enabled=false","app.scheduling.enabled=false","ai.enabled=true","ai.api-key=fixture-key","ai.knowledge.enabled=false","ai.timeout=5s"})
 @ActiveProfiles("test") @Import(TestcontainersConfig.class)
 class AiAnalyticsHttpIntegrationTest {
-    @LocalServerPort int port;@Autowired UserRepository users;@Autowired JwtService jwt;@Autowired JdbcTemplate jdbc;@Autowired ObjectMapper json;@Autowired AiConversations conversations;
+    @Autowired FixtureRows fixtures;
+    @LocalServerPort int port;@Autowired UserMapper users;@Autowired JwtService jwt;@Autowired JdbcTemplate jdbc;@Autowired ObjectMapper json;@Autowired AiConversations conversations;
     @MockitoBean AiGateway gateway;
-    final HttpClient client=HttpClient.newHttpClient();final List<User> created=new ArrayList<>();User admin;String token;
+    final HttpClient client=HttpClient.newHttpClient();final List<UserRow> created=new ArrayList<>();UserRow admin;String token;
     @BeforeEach void setup(){admin=user(UserRole.ADMIN);token=jwt.generateAccessToken(admin);when(gateway.stream(any(AiGateway.Request.class))).thenAnswer(call -> {
         AiGateway.Request request=call.getArgument(0);assertThat(request.purpose()).isEqualTo(AiConversations.Purpose.ANALYTICS);assertThat(request.actions()).isEmpty();
         return Flux.just(new AiGateway.Chunk("这是运营结果",10,3));});}
-    @AfterEach void cleanup(){for(var user:created)conversations.invalidateAnalytics(user.getId());users.deleteAll(created);}
-    User user(UserRole role){var u=new User();String id=UUID.randomUUID().toString().substring(0,12);u.setUserNo("A4"+id);u.setRealName("合成管理员");u.setEmail(id+"@example.test");u.setPasswordHash("fixture");u.setRole(role);u.setStatus(UserStatus.ACTIVE);u=users.save(u);created.add(u);return u;}
+    @AfterEach void cleanup(){for(var user:created)conversations.invalidateAnalytics(user.getId());created.forEach(fixtures::delete);}
+    UserRow user(UserRole role){var u=new UserRow();String id=UUID.randomUUID().toString().substring(0,12);u.setUserNo("A4"+id);u.setRealName("合成管理员");u.setEmail(id+"@example.test");u.setPasswordHash("fixture");u.setRole(role);u.setStatus(UserStatus.ACTIVE);u=fixtures.insert(u);created.add(u);return u;}
     @Test void adminOwnershipPurposeAndStreamingAreEnforced()throws Exception{
         assertThat(body(send("GET","/admin/ai/status",null,null)).path("code").asString()).isEqualTo("A0100");
         var student=jwt.generateAccessToken(user(UserRole.STUDENT));assertThat(body(send("GET","/admin/ai/status",null,student)).path("code").asString()).isEqualTo("A0301");

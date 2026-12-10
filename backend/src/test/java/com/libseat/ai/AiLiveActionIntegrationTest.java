@@ -1,8 +1,11 @@
 package com.libseat.ai;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.entity.*;
 import com.libseat.repository.TestcontainersConfig;
-import jakarta.persistence.EntityManager;
+
 import java.io.*;
 import java.net.URI;
 import java.net.http.*;
@@ -29,10 +32,11 @@ import static org.assertj.core.api.Assertions.*;
         "spring.docker.compose.enabled=false","app.scheduling.enabled=false","ai.provider=deepseek","ai.max-output-tokens=512","logging.level.com.libseat=INFO"})
 @ActiveProfiles("test") @Import(TestcontainersConfig.class)
 class AiLiveActionIntegrationTest {
+    @Autowired FixtureRows fixtures;
     @LocalServerPort int port;
-    @Autowired EntityManager em;
+
     @Autowired JdbcTemplate jdbc;
-    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyFixtureTransaction") TransactionTemplate tx;
+    @Autowired TransactionTemplate tx;
     @Autowired PasswordEncoder passwords;
     @Autowired Clock clock;
     @Autowired AiService chat;
@@ -92,12 +96,12 @@ class AiLiveActionIntegrationTest {
     }
     long count(UUID owner,String table){return jdbc.queryForObject("select count(*) from "+table+" where user_id=?",Long.class,owner);}
     Fixture fixture(){
-        var user=new User();String suffix=UUID.randomUUID().toString().substring(0,8);user.setUserNo("AI3"+suffix);user.setRealName("验收读者");
-        user.setEmail(suffix+"@example.test");user.setPasswordHash(passwords.encode("AI3-live-pass1!"));user.setRole(UserRole.STUDENT);user.setStatus(UserStatus.ACTIVE);em.persist(user);
-        var library=new Library();library.setName("AI3验收馆"+suffix);em.persist(library);
-        for(String number:List.of("A01","A02")){var seat=new Seat();seat.setLibrary(library);seat.setSeatNo(number);seat.setFloor((short)0);
-            seat.setArea(SeatArea.QUIET);seat.setHasPower(true);seat.setQrToken(UUID.randomUUID().toString());em.persist(seat);}
-        em.flush();return new Fixture(user.getId(),user.getUserNo(),library.getId(),library.getName());
+        var user=new UserRow();String suffix=UUID.randomUUID().toString().substring(0,8);user.setUserNo("AI3"+suffix);user.setRealName("验收读者");
+        user.setEmail(suffix+"@example.test");user.setPasswordHash(passwords.encode("AI3-live-pass1!"));user.setRole(UserRole.STUDENT);user.setStatus(UserStatus.ACTIVE);fixtures.insert(user);
+        var library=new LibraryRow();library.setName("AI3验收馆"+suffix);fixtures.insert(library);
+        for(String number:List.of("A01","A02")){var seat=new SeatRow();seat.setLibraryId(library.getId());seat.setSeatNo(number);seat.setFloor((short)0);
+            seat.setArea(SeatArea.QUIET);seat.setHasPower(true);seat.setQrToken(UUID.randomUUID().toString());fixtures.insert(seat);}
+        return new Fixture(user.getId(),user.getUserNo(),library.getId(),library.getName());
     }
     Reply stream(UUID conversation,String message,String token)throws Exception{
         long started=System.nanoTime();var response=client.send(request("POST","/ai/conversations/"+conversation+"/messages",Map.of("message",message),token),HttpResponse.BodyHandlers.ofInputStream());

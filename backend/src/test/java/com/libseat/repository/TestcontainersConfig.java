@@ -5,9 +5,9 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.testcontainers.containers.PostgreSQLContainer;
 
-@org.springframework.context.annotation.Import(LegacyJpaTestConfiguration.class)
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfig {
+    @Bean FixtureRows fixtureRows(org.springframework.context.ApplicationContext context) {return new FixtureRows(context); }
 
     @Bean
     @ServiceConnection

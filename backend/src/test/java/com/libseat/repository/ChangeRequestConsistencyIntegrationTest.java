@@ -1,5 +1,8 @@
 package com.libseat.repository;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.dto.admin.HandleChangeRequestRequest;
 import com.libseat.dto.user.ChangeFieldRequest;
 import com.libseat.entity.*;
@@ -26,11 +29,12 @@ import static org.assertj.core.api.Assertions.*;
 
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ChangeRequestConsistencyIntegrationTest extends RepositoryTestBase {
+    @Autowired FixtureRows fixtures;
     @Autowired UserService profiles;
     @Autowired AdminService admin;
-    @Autowired UserRepository users;
+    @Autowired UserMapper users;
     @Autowired JdbcTemplate jdbc;
-    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyJpaTransactionManager") PlatformTransactionManager manager;
+    @Autowired PlatformTransactionManager manager;
     @MockitoBean EmailService email;
     TransactionTemplate tx;
     UUID userId, reviewerId;
@@ -44,13 +48,13 @@ class ChangeRequestConsistencyIntegrationTest extends RepositoryTestBase {
     }
 
     UUID createUser(UserRole role) {
-        var user = new User();
+        var user = new UserRow();
         user.setUserNo(UUID.randomUUID().toString().substring(0, 18));
         user.setRealName("Before");
         user.setEmail(UUID.randomUUID() + "@example.test");
         user.setPasswordHash("unused-in-service-test");
         user.setRole(role); user.setStatus(UserStatus.ACTIVE);
-        return users.saveAndFlush(user).getId();
+        return fixtures.insert(user).getId();
     }
 
     @AfterEach void cleanup() {

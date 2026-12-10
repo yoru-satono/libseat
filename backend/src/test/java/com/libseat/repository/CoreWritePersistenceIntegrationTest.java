@@ -1,5 +1,8 @@
 package com.libseat.repository;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.dto.user.UpdateProfileRequest;
 import com.libseat.dto.admin.UpdateUserRequest;
 import com.libseat.dto.reservation.CreateReservationRequest;
@@ -16,7 +19,7 @@ import org.springframework.transaction.annotation.*;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.*;
 
-/** Verify committed database state, including writes made while an old JPA principal is managed. */
+/** Verify committed database state, including writes made after an earlier Row snapshot was read. */
 @Transactional(propagation=Propagation.NOT_SUPPORTED)
 class CoreWritePersistenceIntegrationTest extends RepositoryTestBase {
  @Autowired JdbcTemplate jdbc;
@@ -24,8 +27,8 @@ class CoreWritePersistenceIntegrationTest extends RepositoryTestBase {
  @Autowired AdminService admin;
  @Autowired AuthService auth;
  @Autowired ReservationService booking;
- @Autowired UserRepository legacyUsers;
- @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyJpaTransactionManager") PlatformTransactionManager manager;
+ @Autowired UserMapper userRows;
+ @Autowired PlatformTransactionManager manager;
  @Autowired Clock clock;
  @MockitoBean EmailService email;
  UUID user,reviewer,library,seat;
@@ -43,20 +46,20 @@ class CoreWritePersistenceIntegrationTest extends RepositoryTestBase {
   jdbc.update("delete from seats where seat_id=?",seat);jdbc.update("delete from libraries where library_id=?",library);
   for(var id:List.of(user,reviewer))jdbc.update("delete from users where user_id=?",id);
  }
- @Test void roleAndNullClearsPersistWithoutFlushingTheOldPrincipalBack() {
+ @Test void roleAndNullClearsPersistWithoutChangingTheEarlierSnapshot() {
   new TransactionTemplate(manager).executeWithoutResult(s->{
-   var old=legacyUsers.findById(user).orElseThrow();assertThat(old.getRole()).isEqualTo(UserRole.ADMIN);
+   var old=userRows.findById(user).orElseThrow();assertThat(old.getRole()).isEqualTo(UserRole.ADMIN);
    var change=new UpdateUserRequest();change.setRole(UserRole.STUDENT);change.setStatus(UserStatus.ACTIVE);admin.updateUser(reviewer,user,change);
    assertThat(old.getRole()).isEqualTo(UserRole.ADMIN);
   });
-  var stored=legacyUsers.findById(user).orElseThrow();assertThat(stored.getRole()).isEqualTo(UserRole.STUDENT);assertThat(stored.getLockedUntil()).isNull();assertThat(stored.getSuspendedUntil()).isNull();assertThat(stored.getFailedLoginCount()).isZero();
+  var stored=userRows.findById(user).orElseThrow();assertThat(stored.getRole()).isEqualTo(UserRole.STUDENT);assertThat(stored.getLockedUntil()).isNull();assertThat(stored.getSuspendedUntil()).isNull();assertThat(stored.getFailedLoginCount()).isZero();
  }
  @Test void emailConfirmationAndProfileFieldsCommitAndClearPendingTarget() {
   jdbc.update("update users set locked_until=null,suspended_until=null where user_id=?",user);
   var request=new UpdateProfileRequest();request.setPhone("123");request.setPreferredLocale("en-US");request.setEmail(user+"@changed.invalid");profiles.updateProfile(user,request);
   String token=jdbc.queryForObject("select token from email_tokens where user_id=? and type='EMAIL_CHANGE'",String.class,user);
   auth.confirmEmailChange(token);
-  var stored=legacyUsers.findById(user).orElseThrow();assertThat(stored.getEmail()).isEqualTo(user+"@changed.invalid");assertThat(stored.getPendingEmail()).isNull();assertThat(stored.getPhone()).isEqualTo("123");assertThat(stored.getPreferredLocale()).isEqualTo("en-US");
+  var stored=userRows.findById(user).orElseThrow();assertThat(stored.getEmail()).isEqualTo(user+"@changed.invalid");assertThat(stored.getPendingEmail()).isNull();assertThat(stored.getPhone()).isEqualTo("123");assertThat(stored.getPreferredLocale()).isEqualTo("en-US");
   assertThat(jdbc.queryForObject("select used_at is not null from email_tokens where token=?",Boolean.class,token)).isTrue();
  }
  void failure(String table) {
@@ -67,7 +70,7 @@ class CoreWritePersistenceIntegrationTest extends RepositoryTestBase {
  @Test void auditFailureRollsBackAdminUserChange() {
   failure("audit_logs");var request=new UpdateUserRequest();request.setRole(UserRole.STUDENT);
   assertThatThrownBy(()->admin.updateUser(reviewer,user,request)).isInstanceOf(org.springframework.dao.DataAccessException.class);
-  assertThat(legacyUsers.findById(user).orElseThrow().getRole()).isEqualTo(UserRole.ADMIN);
+  assertThat(userRows.findById(user).orElseThrow().getRole()).isEqualTo(UserRole.ADMIN);
  }
  @Test void notificationFailureRollsBackReservationInsert() {
   jdbc.update("update users set locked_until=null,suspended_until=null where user_id=?",user);failure("notifications");

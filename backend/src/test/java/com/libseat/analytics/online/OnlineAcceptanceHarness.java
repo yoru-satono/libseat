@@ -7,7 +7,7 @@ import com.libseat.ai.*;
 import com.libseat.ai.analytics.*;
 import com.libseat.ai.report.*;
 import com.libseat.entity.*;
-import com.libseat.repository.UserRepository;
+import com.libseat.persistence.mapper.UserMapper;
 import com.libseat.service.JwtService;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.net.*;
@@ -44,7 +44,7 @@ abstract class OnlineAcceptanceHarness {
     }
     @TestConfiguration static class DiagnosticConfiguration {@Bean DiagnosticCapture diagnosticCapture(){return new DiagnosticCapture();}}
     @Autowired DiagnosticCapture diagnostics;
-    @Autowired JwtService jwt;@Autowired UserRepository users;@Autowired AiAnalyticsTools tools;@Autowired MeterRegistry meters;
+    @Autowired JwtService jwt;@Autowired UserMapper users;@Autowired AiAnalyticsTools tools;@Autowired MeterRegistry meters;
     @MockitoBean AiReportWriter writer;@MockitoBean AiGateway gateway;
     @LocalServerPort int port;
     final ObjectMapper json=new ObjectMapper();final HttpClient http=HttpClient.newHttpClient();

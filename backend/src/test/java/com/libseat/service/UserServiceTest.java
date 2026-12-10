@@ -30,7 +30,6 @@ class UserServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock com.libseat.persistence.mapper.EmailTokenMapper emailTokenRepository;
     @Mock EmailService emailService;
-    @Mock jakarta.persistence.EntityManager entityManager;
     @InjectMocks UserService userService;
 
     private UserRow user;

@@ -1,5 +1,8 @@
 package com.libseat.ai.action;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.ai.*;
 import com.libseat.dto.reservation.*;
 import com.libseat.dto.waitlist.JoinWaitlistRequest;
@@ -7,7 +10,7 @@ import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
 import com.libseat.repository.TestcontainersConfig;
 import com.libseat.service.*;
-import jakarta.persistence.EntityManager;
+
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -26,18 +29,19 @@ import static org.mockito.Mockito.*;
 @SpringBootTest(properties={"spring.docker.compose.enabled=false","app.scheduling.enabled=false","ai.enabled=true","ai.api-key=fixture-key","ai.knowledge.enabled=false"})
 @ActiveProfiles("test") @Import(TestcontainersConfig.class)
 class AiActionIntegrationTest {
+    @Autowired FixtureRows fixtures;
     @Autowired AiActionService actions;
     @Autowired AiQueryTools queries;
     @Autowired ReservationService reservations;
     @Autowired WaitlistService waitlists;
-    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyFixtureTransaction") TransactionTemplate tx;
-    @Autowired EntityManager em;
+    @Autowired TransactionTemplate tx;
+
     @Autowired JdbcTemplate jdbc;
     @MockitoBean Clock clock;
     final AtomicReference<Instant> now = new AtomicReference<>();
-    User owner, other;
-    Library library;
-    Seat seat;
+    UserRow owner, other;
+    LibraryRow library;
+    SeatRow seat;
     UUID conversation;
     final LocalDate date=LocalDate.of(2026,11,27);
 
@@ -46,10 +50,10 @@ class AiActionIntegrationTest {
         when(clock.instant()).thenAnswer(ignored -> now.get()); when(clock.getZone()).thenReturn(ZoneId.of("Asia/Shanghai"));
         conversation=UUID.randomUUID();
         tx.executeWithoutResult(status -> {
-            owner=user(); other=user(); library=new Library(); library.setName("AI3-"+UUID.randomUUID()); em.persist(library);
-            seat=new Seat(); seat.setLibrary(library); seat.setSeatNo("0-Q-001"); seat.setFloor((short)0); seat.setArea(SeatArea.QUIET);
-            seat.setHasPower(true); seat.setQrToken(UUID.randomUUID().toString()); em.persist(seat);
-            var rules=new SystemRules(); rules.setLibrary(library); em.persist(rules); em.flush();
+            owner=user(); other=user(); library=new LibraryRow(); library.setName("AI3-"+UUID.randomUUID()); fixtures.insert(library);
+            seat=new SeatRow(); seat.setLibraryId(library.getId()); seat.setSeatNo("0-Q-001"); seat.setFloor((short)0); seat.setArea(SeatArea.QUIET);
+            seat.setHasPower(true); seat.setQrToken(UUID.randomUUID().toString()); fixtures.insert(seat);
+            var rules=new SystemRulesRow(); rules.setLibraryId(library.getId()); fixtures.insert(rules);
         });
     }
     @AfterEach void cleanup() {
@@ -62,10 +66,10 @@ class AiActionIntegrationTest {
             jdbc.update("delete from users where user_id in (?,?)",owner.getId(),other.getId());
         });
     }
-    User user() {
-        var user=new User(); String suffix=UUID.randomUUID().toString().substring(0,12);
+    UserRow user() {
+        var user=new UserRow(); String suffix=UUID.randomUUID().toString().substring(0,12);
         user.setUserNo("AI3"+suffix); user.setRealName("测试读者"); user.setEmail(suffix+"@example.test");
-        user.setPasswordHash("fixture-hash"); user.setRole(UserRole.STUDENT); user.setStatus(UserStatus.ACTIVE); em.persist(user); return user;
+        user.setPasswordHash("fixture-hash"); user.setRole(UserRole.STUDENT); user.setStatus(UserStatus.ACTIVE); fixtures.insert(user); return user;
     }
     CreateReservationRequest request() {
         var request=new CreateReservationRequest(); request.setSeatId(seat.getId()); request.setDate(date);
@@ -123,7 +127,7 @@ class AiActionIntegrationTest {
         assertThat(actions.confirm(owner.getId(),action.id())).isEqualTo(result); assertThat(reservationsCount()).isEqualTo(1);
     }
     @Test void changedSeatDetailsRequireNewConfirmation() {
-        var action=prepare(); tx.executeWithoutResult(status -> em.find(Seat.class,seat.getId()).setHasPower(false));
+        var action=prepare(); tx.executeWithoutResult(status -> fixtures.change(SeatRow.class,seat.getId(),row -> row.setHasPower(false)));
         var result=actions.confirm(owner.getId(),action.id());
         assertThat(result.status()).isEqualTo("FAILED"); assertThat(result.error().message()).contains("信息已变化"); assertThat(reservationsCount()).isZero();
     }
@@ -135,11 +139,11 @@ class AiActionIntegrationTest {
         assertThat(reservationsCount()).isZero();
     }
     @Test void suspendedAccountCannotCreateButCanCancelExistingBooking() {
-        var action=prepare(); tx.executeWithoutResult(status -> em.find(User.class,owner.getId()).setStatus(UserStatus.SUSPENDED));
+        var action=prepare(); tx.executeWithoutResult(status -> fixtures.change(UserRow.class,owner.getId(),row -> row.setStatus(UserStatus.SUSPENDED)));
         assertThat(actions.confirm(owner.getId(),action.id()).error().code()).isEqualTo("A0602");
-        tx.executeWithoutResult(status -> em.find(User.class,owner.getId()).setStatus(UserStatus.ACTIVE));
+        tx.executeWithoutResult(status -> fixtures.change(UserRow.class,owner.getId(),row -> row.setStatus(UserStatus.ACTIVE)));
         var reservation=reservations.createReservation(owner.getId(),request()); var cancel=prepareCancel(reservation.id());
-        tx.executeWithoutResult(status -> em.find(User.class,owner.getId()).setStatus(UserStatus.SUSPENDED));
+        tx.executeWithoutResult(status -> fixtures.change(UserRow.class,owner.getId(),row -> row.setStatus(UserStatus.SUSPENDED)));
         assertThat(actions.confirm(owner.getId(),cancel.id()).result().status()).isEqualTo(ReservationStatus.CANCELLED);
     }
     @Test void cancellationAndWaitlistNotificationHappenOnce() {
@@ -174,9 +178,9 @@ class AiActionIntegrationTest {
         assertThat(actions.confirm(owner.getId(),action.id()).status()).isEqualTo("SUCCEEDED"); assertThat(reservationsCount()).isEqualTo(1);
     }
     @Test void audienceChangeClosesPendingActionPermanently() {
-        var action=prepare();tx.executeWithoutResult(status -> em.find(User.class,owner.getId()).setRole(UserRole.ADMIN));
+        var action=prepare();tx.executeWithoutResult(status -> fixtures.change(UserRow.class,owner.getId(),row -> row.setRole(UserRole.ADMIN)));
         assertThat(actions.get(owner.getId(),action.id()).status()).isEqualTo("CANCELLED");
-        tx.executeWithoutResult(status -> em.find(User.class,owner.getId()).setRole(UserRole.STUDENT));
+        tx.executeWithoutResult(status -> fixtures.change(UserRow.class,owner.getId(),row -> row.setRole(UserRole.STUDENT)));
         assertThat(actions.confirm(owner.getId(),action.id()).status()).isEqualTo("CANCELLED");assertThat(reservationsCount()).isZero();
     }
     @Test void lostGenerationAndInventedTargetsCannotPrepareWrites() {

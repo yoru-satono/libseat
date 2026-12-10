@@ -1,8 +1,11 @@
 package com.libseat.ai;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.entity.*;
 import com.libseat.repository.TestcontainersConfig;
-import jakarta.persistence.EntityManager;
+
 import java.io.*;
 import java.net.URI;
 import java.net.http.*;
@@ -30,9 +33,10 @@ import static org.assertj.core.api.Assertions.*;
         "ai.base-url=https://api.deepseek.com", "logging.level.com.libseat=INFO"})
 @ActiveProfiles("test") @Import(TestcontainersConfig.class)
 class AiLiveBusinessIntegrationTest {
+    @Autowired FixtureRows fixtures;
     @LocalServerPort int port;
-    @Autowired EntityManager em;
-    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyFixtureTransaction") TransactionTemplate transactions;
+
+    @Autowired TransactionTemplate transactions;
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder passwords;
     @Autowired Clock clock;
@@ -92,22 +96,22 @@ class AiLiveBusinessIntegrationTest {
     }
     Fixture fixtures() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        var user = new User(); user.setUserNo("AI1" + suffix); user.setRealName("验收读者"); user.setEmail(suffix + "@example.test");
-        user.setPasswordHash(passwords.encode("AI1-fixture-pass1!")); user.setRole(UserRole.STUDENT); user.setStatus(UserStatus.ACTIVE); em.persist(user);
-        var library = new Library(); library.setName("AI1验收馆" + suffix); library.setAddress("测试地址"); em.persist(library);
+        var user = new UserRow(); user.setUserNo("AI1" + suffix); user.setRealName("验收读者"); user.setEmail(suffix + "@example.test");
+        user.setPasswordHash(passwords.encode("AI1-fixture-pass1!")); user.setRole(UserRole.STUDENT); user.setStatus(UserStatus.ACTIVE); fixtures.insert(user);
+        var library = new LibraryRow(); library.setName("AI1验收馆" + suffix); library.setAddress("测试地址"); fixtures.insert(library);
         var free = seat(library, "B1-Q-001"); var occupied = seat(library, "0-Q-001");
         LocalDate date = LocalDate.now(clock).plusDays(1);
-        var reservation = new Reservation(); reservation.setUser(user); reservation.setSeat(occupied); reservation.setDate(date);
-        reservation.setStartTime(LocalTime.of(14, 0)); reservation.setEndTime(LocalTime.of(16, 0)); em.persist(reservation);
-        var rules = new SystemRules(); rules.setLibrary(library); em.persist(rules);
-        var waitlist = new Waitlist(); waitlist.setUser(user); waitlist.setSeat(occupied); waitlist.setDate(date);
+        var reservation = new ReservationRow(); reservation.setUserId(user.getId()); reservation.setSeatId(occupied.getId()); reservation.setDate(date);
+        reservation.setStartTime(LocalTime.of(14, 0)); reservation.setEndTime(LocalTime.of(16, 0)); fixtures.insert(reservation);
+        var rules = new SystemRulesRow(); rules.setLibraryId(library.getId()); fixtures.insert(rules);
+        var waitlist = new WaitlistRow(); waitlist.setUserId(user.getId()); waitlist.setSeatId(occupied.getId()); waitlist.setDate(date);
         waitlist.setStartTime(LocalTime.of(14, 0)); waitlist.setEndTime(LocalTime.of(16, 0));
-        waitlist.setExpiresAt(date.atTime(15, 30).atZone(clock.getZone()).toOffsetDateTime()); em.persist(waitlist); em.flush();
+        waitlist.setExpiresAt(date.atTime(15, 30).atZone(clock.getZone()).toOffsetDateTime()); fixtures.insert(waitlist);
         return new Fixture(user.getId(), user.getUserNo(), library.getId(), library.getName(), free.getId(), reservation.getId(), date);
     }
-    Seat seat(Library library, String number) {
-        var seat = new Seat(); seat.setLibrary(library); seat.setSeatNo(number); seat.setFloor(number.startsWith("B") ? (short)-1 : (short)0);
-        seat.setArea(SeatArea.QUIET); seat.setHasPower(true); seat.setQrToken(UUID.randomUUID().toString()); em.persist(seat); return seat;
+    SeatRow seat(LibraryRow library, String number) {
+        var seat = new SeatRow(); seat.setLibraryId(library.getId()); seat.setSeatNo(number); seat.setFloor(number.startsWith("B") ? (short)-1 : (short)0);
+        seat.setArea(SeatArea.QUIET); seat.setHasPower(true); seat.setQrToken(UUID.randomUUID().toString()); fixtures.insert(seat); return seat;
     }
     Reply stream(UUID conversation, String message, String token) throws Exception {
         long started = System.nanoTime();

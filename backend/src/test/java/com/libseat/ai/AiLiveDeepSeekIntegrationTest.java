@@ -1,10 +1,13 @@
 package com.libseat.ai;
 
-import com.libseat.entity.User;
+
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.entity.UserRole;
 import com.libseat.entity.UserStatus;
 import com.libseat.repository.TestcontainersConfig;
-import com.libseat.repository.UserRepository;
+
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.URI;
@@ -42,8 +45,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @ActiveProfiles("test")
 @Import(TestcontainersConfig.class)
 class AiLiveDeepSeekIntegrationTest {
+    @Autowired FixtureRows rows;
     @LocalServerPort int port;
-    @Autowired UserRepository users;
+    @Autowired UserMapper users;
     @Autowired PasswordEncoder passwords;
     @Autowired AiService service;
     @Autowired AiProperties properties;
@@ -55,14 +59,14 @@ class AiLiveDeepSeekIntegrationTest {
 
     @Test void realLoginAndTwoTurnStreamPreserveContextAndOwnership() throws Exception {
         assertTrue(service.enabled(), "Provide DEEPSEEK_API_KEY for the opt-in live test");
-        var fixtures = new ArrayList<User>();
+        var fixtures = new ArrayList<UserRow>();
         UUID conversation = null;
-        User owner = null;
+        UserRow owner = null;
         String ownerToken = null;
         var evidence = new LinkedHashMap<String, Object>();
         try {
             owner = createUser(fixtures);
-            User other = createUser(fixtures);
+            UserRow other = createUser(fixtures);
             ownerToken = login(owner);
             String otherToken = login(other);
             assertEquals("A0100", send("GET", "/ai/status", null, null).path("code").asString());
@@ -98,22 +102,22 @@ class AiLiveDeepSeekIntegrationTest {
                 service.delete(owner.getId(), conversation);
                 if (ownerToken != null) assertEquals("A0410", send("GET", "/ai/conversations/" + conversation, null, ownerToken).path("code").asString());
             }
-            users.deleteAll(fixtures);
+            fixtures.forEach(rows::delete);
         }
         evidence.put("cleanupCompleted", true);
         evidence.put("completedAt", java.time.Instant.now().toString());
         Files.writeString(Path.of("target", "ai0-live-evidence.json"), json.writerWithDefaultPrettyPrinter().writeValueAsString(evidence));
     }
 
-    private User createUser(List<User> fixtures) {
+    private UserRow createUser(List<UserRow> accounts) {
         String suffix = UUID.randomUUID().toString().substring(0, 12);
-        var user = new User(); user.setUserNo("AI" + suffix); user.setRealName("AI live fixture");
+        var user = new UserRow(); user.setUserNo("AI" + suffix); user.setRealName("AI live fixture");
         user.setEmail(suffix + "@example.test"); user.setPasswordHash(passwords.encode("Live-fixture-pass1!"));
         user.setRole(UserRole.STUDENT); user.setStatus(UserStatus.ACTIVE);
-        user = users.saveAndFlush(user); fixtures.add(user); return user;
+        user = rows.insert(user); accounts.add(user); return user;
     }
 
-    private String login(User user) throws Exception {
+    private String login(UserRow user) throws Exception {
         var login = send("POST", "/auth/login", Map.of("userNo", user.getUserNo(), "password", "Live-fixture-pass1!"), null);
         assertEquals("00000", login.path("code").asString());
         return login.path("data").path("accessToken").asString();

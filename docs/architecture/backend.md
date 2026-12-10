@@ -8,7 +8,7 @@
 
 ## 请求与分层
 
-后端使用 Java 25、Spring Boot 4.0.6、Spring Security、MyBatis-Plus 3.5.18、PostgreSQL 17；JPA 依赖及旧映射暂留供历史测试使用。入口为 `com.libseat.LibseatServerApplication`。应用 context 为 `/api`，控制器映射从 `/v1` 开始。
+后端使用 Java 25、Spring Boot 4.0.6、Spring Security、MyBatis-Plus 3.5.18、PostgreSQL 17；JPA 依赖及旧映射待最后阶段退役，业务与测试均使用 Mapper/JDBC。入口为 `com.libseat.LibseatServerApplication`。应用 context 为 `/api`，控制器映射从 `/v1` 开始。
 
 ```mermaid
 flowchart LR
@@ -31,7 +31,7 @@ flowchart LR
 | --- | --- |
 | `controller` / `dto` | 业务与在线分析控制器、参数校验和响应投影；在线分析结构由 OnlineAnalytics 定义 |
 | `service` | 预约、候补、账号、审核、座位、图书馆、通知、JWT、邮件、Excel，以及独立在线分析读取 |
-| `repository` | 待退役的旧 JPA 仓储，仅供历史测试使用 |
+| `repository` | 待最后阶段删除的旧 JPA 仓储，业务与测试已停止引用 |
 | `persistence` | Row、业务 Mapper、显式更新与独立查询组件 |
 | `entity` | 业务实体和状态枚举；当前业务库共 14 张表，AI 操作、报告和候补采集配置部分使用 JDBC 管理 |
 | `common` | Result、ErrorCode、Pages、AccountPolicy、BusinessTime、BookingLocks |

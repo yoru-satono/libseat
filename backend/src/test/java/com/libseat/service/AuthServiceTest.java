@@ -32,7 +32,6 @@ class AuthServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtService;
     @Mock EmailService emailService;
-    @Mock jakarta.persistence.EntityManager em;
     @InjectMocks AuthService authService;
 
     @BeforeEach

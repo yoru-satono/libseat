@@ -57,7 +57,7 @@ mvn -B -ntp test '-Dtest=BusinessMybatisIntegrationTest,BusinessMybatisAnalytics
 mvn -B -ntp test '-Dtest=BusinessQueriesIntegrationTest,*ServiceTest'
 ```
 
-BusinessQueriesIntegrationTest 使用独立 PostgreSQL、固定上海业务时钟，覆盖 11 个生产模型的列映射、座位筛选与相邻时段、旧 JPA 详情与新预约投影对比、续约和暂停状态、馆级规则、双语及历史文本、候补与 JSONB 审计，以及 5000/5001 条导出边界。
+BusinessQueriesIntegrationTest 使用独立 PostgreSQL、固定上海业务时钟，覆盖 11 个生产模型的列映射、座位筛选与相邻时段、预约详情与批量投影对比、续约和暂停状态、馆级规则、双语及历史文本、候补与 JSONB 审计，以及 5000/5001 条导出边界。
 
 测试通过 StatementHandler.prepare 拦截器计数实际 SQL；比较少量记录与 100 条记录时的查询次数，验证座位分页不超过两次、预约不超过七次、候补和审计不超过四次。Service 单元测试验证新查询委托与原响应，不再模拟已迁走的 JPA 列表实现。数据库查询正确性由集成断言负责，不用 mock 代替真实数据验证。
 
@@ -73,7 +73,7 @@ mvn -B -ntp test '-Dtest=CoreWritePersistenceIntegrationTest,BookingWorkflowInte
 
 核心服务测试改用 Row/Mapper，插入、选定字段更新和锁后重读均显式验证；测试用插入捕获仅服务于单元测试的写后回读，不模拟生产脏检查。并发审核与令牌消费的同步代理拦截实际 Mapper 初次读取，保留原屏障、独立连接、一次成功及一次拒绝断言；不再把 JPA Repository 代理注入 Mapper 字段。
 
-CoreWritePersistenceIntegrationTest 使用独立 Testcontainers 数据库并在提交后回读：验证旧 JPA 用户快照不覆盖 Row 修改、账号限制清空、资料及换邮箱持久化；通过测试专属 PostgreSQL 触发器使审计或通知写入失败，确认用户编辑或预约插入整体回滚。触发器仅在测试数据库创建并在每项结束后删除。
+CoreWritePersistenceIntegrationTest 使用独立 Testcontainers 数据库并在提交后回读：验证提前读取的 Row 快照不覆盖后续修改、账号限制清空、资料及换邮箱持久化；通过测试专属 PostgreSQL 触发器使审计或通知写入失败，确认用户编辑或预约插入整体回滚。触发器仅在测试数据库创建并在每项结束后删除。
 
 BookingWorkflowIntegrationTest、ChangeRequestConsistencyIntegrationTest 和 AiActionIntegrationTest 继续验证额度、续约、签退、候补事件、并发审批、操作幂等及回执失败回滚。GlobalExceptionHandlerTest 使用 PostgreSQL 约束元数据验证错误映射。完整后端回归仍为阶段完成关口；真实模型和负载开关保持关闭。
 
@@ -81,7 +81,7 @@ BookingWorkflowIntegrationTest、ChangeRequestConsistencyIntegrationTest 和 AiA
 
 第五阶段业务 transactionManager 为 JdbcTransactionManager。BusinessMybatisIntegrationTest 及分析启用的子类验证其绑定业务数据源、Mapper/JdbcTemplate 同连接共同回滚、锁竞争与缓存可见性，并覆盖调度 ID 条件及令牌严格过期边界。ReservationSchedulerTest 验证单项失败后的继续处理；JwtAuthenticationFilterTest 验证当前数据库角色、锁定账号、删除账号及 refresh token 拒绝。
 
-历史 JPA 夹具显式使用测试专属 legacyJpaTransactionManager / legacyFixtureTransaction，旧 Repository 的事务也明确指向该管理器；生产不注册这些 Bean。现有业务流程和 AI 操作测试调用生产 JDBC 事务服务；保留的旧 JPA 对照测试不作为生产事务管理器的替代。后续退役 JPA 时继续移除这些历史夹具及测试配置。
+第六阶段测试夹具统一使用 Row/Mapper 或 JDBC；FixtureRows 仅提供显式插入、更新、删除和写后回读，不跟踪对象变化。旧仓储测试保留原场景与断言，改为验证 Mapper/Wrapper。业务和 AI 并发测试使用真实提交及独立连接，不再注册测试专属 JPA 事务管理器。
 
 定向入口：
 
@@ -133,6 +133,10 @@ pnpm exec playwright test e2e/business-errors.spec.ts --retries=0
 默认项目为 Desktop Chrome，超时 30 秒，`fullyParallel=false`，配置默认重试 1 次。正式记录使用 `--retries=0`，防止将重试成功误写为首次成功。部分用例单独切换为移动端视口。浏览器用例注册用户时仍会触发后端 SMTP，但当前不读取 MAILPIT_BASE_URL；该变量供 Python 邮件测试使用。
 
 失败截图和结果在 `frontend/test-results`；当前默认没有 HTML reporter，只有显式选择 HTML 报告时才生成 `frontend/playwright-report`。这些产物不提交。业务 E2E helper 创建用户时使用种子管理员将其激活，所以业务测试库必须包含管理员账号。
+
+重置独立业务库时必须恢复 schema 中的全局规则默认行；仅 TRUNCATE 后执行 seed 会丢失这行，导致新建测试图书馆的预约返回“系统规则未配置”。浏览器用例共享种子账号时使用 `--workers=1 --retries=0`。
+
+2026-12-11 迁移验收确认 AI4、AI5 旧 E2E 模拟数据仍沿用离线分析/旧周报契约，三种视口共六项断言失败；迁移前检出的同一批用例复现完全相同错误，相关前端源码未变。这六项未计为通过。当前在线契约的浏览器覆盖另外包含 online-analytics、analytics-exploration 和 trend-reports，不能将这些通过结果表述为完整浏览器套件全绿。
 
 ## 在线分析验证
 
@@ -197,3 +201,5 @@ model.embed("如何取消图书馆的座位预约？");
 ## 文档维护检查
 
 2026-12-10 本轮仅修改说明文档，执行本地 Markdown 文件链接与标题锚点检查、现行文档旧入口检索、源码版本及测试入口核对和 `git diff --check`，均通过。归档完整性检查确认 40 个历史章节标题及其中全部代码块保留。未执行应用构建、业务回归、数据库迁移、服务启停或模型调用；历史运行数量不计为本轮验证。
+
+Node 启用实验性 Web Storage 导致测试环境 localStorage 不可用时，可在本次进程使用 `NODE_OPTIONS=--no-experimental-webstorage pnpm run test --run`；不需要改动应用的存储实现。

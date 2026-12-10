@@ -1,5 +1,8 @@
 package com.libseat.repository;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.admin.HandleChangeRequestRequest;
 import com.libseat.dto.auth.ResetPasswordRequest;
@@ -33,27 +36,28 @@ import static org.assertj.core.api.Assertions.*;
 @Import(BookingWorkflowIntegrationTest.TimeConfiguration.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class BusinessErrorRegressionIntegrationTest extends RepositoryTestBase {
+    @Autowired FixtureRows fixtures;
     @Autowired BookingWorkflowIntegrationTest.MutableClock clock;
     @Autowired AuthService auth;
     @Autowired AdminService admin;
     @Autowired ReservationService booking;
     @Autowired WaitlistService queue;
     @Autowired SeatService seats;
-    @Autowired UserRepository users;
-    @Autowired EmailTokenRepository tokens;
+    @Autowired UserMapper users;
+    @Autowired EmailTokenMapper tokens;
     @Autowired com.libseat.persistence.mapper.EmailTokenMapper tokenWrites;
     @Autowired com.libseat.persistence.mapper.UserChangeRequestMapper requestWrites;
-    @Autowired UserChangeRequestRepository requests;
-    @Autowired ReservationRepository reservations;
-    @Autowired WaitlistRepository waitlists;
-    @Autowired LibraryRepository libraries;
-    @Autowired SystemRulesRepository rules;
+    @Autowired UserChangeRequestMapper requests;
+    @Autowired ReservationMapper reservations;
+    @Autowired WaitlistMapper waitlists;
+    @Autowired LibraryMapper libraries;
+    @Autowired SystemRulesMapper rules;
     @Autowired PasswordEncoder passwords;
-    @Autowired @org.springframework.beans.factory.annotation.Qualifier("legacyJpaTransactionManager") PlatformTransactionManager manager;
+    @Autowired PlatformTransactionManager manager;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean EmailService email;
     TransactionTemplate tx;
-    User owner, guest, reviewer;
+    UserRow owner, guest, reviewer;
     UUID libraryId, seatId;
     String qr;
     final LocalDate date = LocalDate.of(2026,11,19);
@@ -63,16 +67,16 @@ class BusinessErrorRegressionIntegrationTest extends RepositoryTestBase {
         tx = new TransactionTemplate(manager); clock.at("09:50");
         tx.executeWithoutResult(s -> {
             owner = user(UserRole.STUDENT); guest = user(UserRole.STUDENT); reviewer = user(UserRole.ADMIN);
-            var library = new Library(); library.setName("regression-"+UUID.randomUUID()); libraries.saveAndFlush(library); libraryId=library.getId();
-            var rule = new SystemRules(); rule.setLibrary(library); rule.setSingleMinMinutes((short)15); rule.setCheckinLateMinutes((short)30); rules.saveAndFlush(rule);
+            var library = new LibraryRow(); library.setName("regression-"+UUID.randomUUID()); fixtures.insert(library); libraryId=library.getId();
+            var rule = new SystemRulesRow(); rule.setLibraryId(library.getId()); rule.setSingleMinMinutes((short)15); rule.setCheckinLateMinutes((short)30); fixtures.insert(rule);
             var req = new CreateSeatRequest(); req.setLibraryId(libraryId); req.setSeatNo("01"); req.setFloor((short)1); req.setArea(SeatArea.QUIET);
             seatId=seats.createSeat(req).id(); qr=seats.qrToken(seatId);
         });
     }
-    User user(UserRole role) {
-        var u=new User(); u.setUserNo(UUID.randomUUID().toString().substring(0,18)); u.setEmail(UUID.randomUUID()+"@example.test");
+    UserRow user(UserRole role) {
+        var u=new UserRow(); u.setUserNo(UUID.randomUUID().toString().substring(0,18)); u.setEmail(UUID.randomUUID()+"@example.test");
         u.setRealName("Before"); u.setStatus(UserStatus.ACTIVE); u.setRole(role); u.setPasswordHash(passwords.encode("Original123"));
-        users.saveAndFlush(u); userIds.add(u.getId()); return u;
+        fixtures.insert(u); userIds.add(u.getId()); return u;
     }
     @AfterEach void cleanup() {
         tx.executeWithoutResult(s -> {
@@ -90,10 +94,10 @@ class BusinessErrorRegressionIntegrationTest extends RepositoryTestBase {
             for(UUID id:userIds) jdbc.update("DELETE FROM users WHERE user_id=?",id);
         });
     }
-    EmailToken token(TokenType type) {
+    EmailTokenRow token(TokenType type) {
         return tx.execute(s -> {
-            var t=new EmailToken(); t.setUser(users.findById(owner.getId()).orElseThrow()); t.setType(type);
-            t.setToken(UUID.randomUUID().toString()); t.setExpiresAt(booking.timestamp().plusDays(1)); return tokens.saveAndFlush(t);
+            var t=new EmailTokenRow(); t.setUserId(users.findById(owner.getId()).orElseThrow().getId()); t.setType(type);
+            t.setToken(UUID.randomUUID().toString()); t.setExpiresAt(booking.timestamp().plusDays(1)); return fixtures.insert(t);
         });
     }
     void error(Runnable action, ErrorCode code) {
@@ -101,7 +105,7 @@ class BusinessErrorRegressionIntegrationTest extends RepositoryTestBase {
     }
     @Test void lockedAccountCannotActivateOrConsumeToken() {
         var t=token(TokenType.ACTIVATION);
-        tx.executeWithoutResult(s -> users.findById(owner.getId()).orElseThrow().setStatus(UserStatus.LOCKED));
+        tx.executeWithoutResult(s -> fixtures.change(UserRow.class,owner.getId(),row -> row.setStatus(UserStatus.LOCKED)));
         error(() -> auth.activate(t.getToken()),ErrorCode.ACCOUNT_LOCKED);
         var stored=users.findById(owner.getId()).orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(UserStatus.LOCKED); assertThat(stored.getEmailVerifiedAt()).isNull();
@@ -109,14 +113,14 @@ class BusinessErrorRegressionIntegrationTest extends RepositoryTestBase {
     }
     @Test void timedLoginLockAlsoPreventsActivation() {
         var t=token(TokenType.ACTIVATION);
-        tx.executeWithoutResult(s -> users.findById(owner.getId()).orElseThrow().setLockedUntil(booking.timestamp().plusMinutes(30)));
+        tx.executeWithoutResult(s -> fixtures.change(UserRow.class,owner.getId(),row -> row.setLockedUntil(booking.timestamp().plusMinutes(30))));
         error(() -> auth.activate(t.getToken()),ErrorCode.ACCOUNT_LOCKED);
         assertThat(tokens.findById(t.getId()).orElseThrow().getUsedAt()).isNull();
     }
     @ParameterizedTest @EnumSource(value=UserStatus.class,names={"INACTIVE","ACTIVE","SUSPENDED"})
     void activationPreservesExistingRestrictions(UserStatus status) {
         var until=booking.timestamp().plusDays(1);
-        tx.executeWithoutResult(s -> { var u=users.findById(owner.getId()).orElseThrow(); u.setStatus(status); u.setSuspendedUntil(until); });
+        tx.executeWithoutResult(s -> { var u=users.findById(owner.getId()).orElseThrow(); u.setStatus(status); u.setSuspendedUntil(until); com.libseat.persistence.WriteSupport.update(users,"user_id",u.getId(),"status",status,"suspended_until",until); });
         var t=token(TokenType.ACTIVATION); auth.activate(t.getToken());
         var stored=users.findById(owner.getId()).orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(status==UserStatus.INACTIVE ? UserStatus.ACTIVE : status);
@@ -184,8 +188,8 @@ class BusinessErrorRegressionIntegrationTest extends RepositoryTestBase {
     @ParameterizedTest @EnumSource(value=ChangeRequestStatus.class,names={"APPROVED","REJECTED"})
     void concurrentReviewCommitsOnlyFirstDecision(ChangeRequestStatus firstAction) throws Exception {
         UUID id=tx.execute(s -> {
-            var cr=new UserChangeRequest(); cr.setUser(users.findById(owner.getId()).orElseThrow()); cr.setFieldName("realName");
-            cr.setOldValue("Before"); cr.setNewValue("After"); return requests.saveAndFlush(cr).getId();
+            var cr=new UserChangeRequestRow(); cr.setUserId(users.findById(owner.getId()).orElseThrow().getId()); cr.setFieldName("realName");
+            cr.setOldValue("Before"); cr.setNewValue("After"); return fixtures.insert(cr).getId();
         });
         var first=new HandleChangeRequestRequest(); first.setAction(firstAction);
         var second=new HandleChangeRequestRequest(); second.setAction(firstAction==ChangeRequestStatus.APPROVED ? ChangeRequestStatus.REJECTED : ChangeRequestStatus.APPROVED);

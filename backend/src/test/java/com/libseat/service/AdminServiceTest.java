@@ -36,7 +36,6 @@ class AdminServiceTest {
     @Mock SystemRulesMapper systemRulesRepository;
     @Mock AuditLogMapper auditLogRepository;
     @Mock PasswordEncoder passwordEncoder;
-    @Mock jakarta.persistence.EntityManager em;
     @InjectMocks AdminService adminService;
 
     private UserRow user;

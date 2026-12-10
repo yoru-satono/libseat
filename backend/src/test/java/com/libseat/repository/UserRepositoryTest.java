@@ -1,29 +1,31 @@
 package com.libseat.repository;
 
-import com.libseat.entity.User;
+
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.entity.UserRole;
 import com.libseat.entity.UserStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class UserRepositoryTest extends RepositoryTestBase {
+    @Autowired FixtureRows fixtures;
 
     @Autowired
-    private UserRepository userRepository;
+    private UserMapper userRepository;
 
-    private User student;
-    private User admin;
+    private UserRow student;
+    private UserRow admin;
 
     @BeforeEach
     void setUp() {
-        student = userRepository.save(user("S001", "wang@test.com", UserRole.STUDENT, UserStatus.ACTIVE));
-        admin   = userRepository.save(user("A001", "admin@test.com", UserRole.ADMIN, UserStatus.ACTIVE));
-        userRepository.save(user("S002", "li@test.com", UserRole.STUDENT, UserStatus.INACTIVE));
+        student = fixtures.insert(user("S001", "wang@test.com", UserRole.STUDENT, UserStatus.ACTIVE));
+        admin   = fixtures.insert(user("A001", "admin@test.com", UserRole.ADMIN, UserStatus.ACTIVE));
+        fixtures.insert(user("S002", "li@test.com", UserRole.STUDENT, UserStatus.INACTIVE));
     }
 
     @Test
@@ -62,23 +64,22 @@ class UserRepositoryTest extends RepositoryTestBase {
 
     @Test
     void findByRoleAndStatus_returnsMatchingUsers() {
-        Page<User> result = userRepository.findByRoleAndStatus(
-                UserRole.STUDENT, UserStatus.ACTIVE, PageRequest.of(0, 10));
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserRow> result = userRepository.selectPage(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserRow>(1,10),com.baomidou.mybatisplus.core.toolkit.Wrappers.<UserRow>lambdaQuery().eq(UserRow::getRole,UserRole.STUDENT).eq(UserRow::getStatus,UserStatus.ACTIVE));
 
-        assertThat(result.getTotalElements()).isEqualTo(1);
-        assertThat(result.getContent().get(0).getUserNo()).isEqualTo("S001");
+        assertThat(result.getTotal()).isEqualTo(1);
+        assertThat(result.getRecords().get(0).getUserNo()).isEqualTo("S001");
     }
 
     @Test
     void findByRole_returnsAllMatchingRole() {
-        Page<User> result = userRepository.findByRole(UserRole.STUDENT, PageRequest.of(0, 10));
-        assertThat(result.getTotalElements()).isEqualTo(2);
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserRow> result = userRepository.selectPage(new com.baomidou.mybatisplus.extension.plugins.pagination.Page<UserRow>(1,10),com.baomidou.mybatisplus.core.toolkit.Wrappers.<UserRow>lambdaQuery().eq(UserRow::getRole,UserRole.STUDENT));
+        assertThat(result.getTotal()).isEqualTo(2);
     }
 
     // ---- helper ----
 
-    private User user(String userNo, String email, UserRole role, UserStatus status) {
-        User u = new User();
+    private UserRow user(String userNo, String email, UserRole role, UserStatus status) {
+        UserRow u = new UserRow();
         u.setUserNo(userNo);
         u.setRealName("测试用户");
         u.setPasswordHash("$2a$10$hash");

@@ -1,8 +1,11 @@
 package com.libseat.ai;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.exception.BusinessException;
 import com.libseat.repository.TestcontainersConfig;
-import com.libseat.repository.UserRepository;
+
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -18,13 +21,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class AiDisabledIsolationTest {
     @Autowired AiService ai;
     @Autowired ObjectProvider<AiGateway> gateway;
-    @Autowired UserRepository users;
+    @Autowired UserMapper users;
 
     @Test void disabledAiNeedsNoCredentialsAndBusinessJpaStillWorks() {
         assertFalse(ai.enabled());
         assertNull(gateway.getIfAvailable());
-        assertEquals(0, users.count());
+        assertEquals(0, users.selectCount(null));
         assertEquals("C0002", assertThrows(BusinessException.class, () -> ai.create(UUID.randomUUID())).getErrorCode().getCode());
-        assertEquals(0, users.count());
+        assertEquals(0, users.selectCount(null));
     }
 }

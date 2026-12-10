@@ -1,5 +1,8 @@
 package com.libseat.repository;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.entity.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,34 +15,35 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ReservationRepositoryTest extends RepositoryTestBase {
+    @Autowired FixtureRows fixtures;
 
-    @Autowired ReservationRepository reservationRepository;
-    @Autowired UserRepository        userRepository;
-    @Autowired SeatRepository        seatRepository;
-    @Autowired LibraryRepository     libraryRepository;
+    @Autowired ReservationMapper reservationRepository;
+    @Autowired UserMapper        userRepository;
+    @Autowired SeatMapper        seatRepository;
+    @Autowired LibraryMapper     libraryRepository;
 
     private static final List<ReservationStatus> EXCLUDED =
             List.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.COMPLETED);
 
-    private User    user;
-    private Seat    seat;
+    private UserRow    user;
+    private SeatRow    seat;
     private LocalDate today = LocalDate.of(2026, 5, 8);
 
     @BeforeEach
     void setUp() {
-        Library lib = libraryRepository.save(library());
-        seat = seatRepository.save(seat(lib));
-        user = userRepository.save(user());
+        LibraryRow lib = fixtures.insert(library());
+        seat = fixtures.insert(seat(lib));
+        user = fixtures.insert(user());
 
         // 已有预约：09:00 – 11:00，ACTIVE
-        reservationRepository.save(reservation(user, seat, today, "09:00", "11:00", ReservationStatus.ACTIVE));
+        fixtures.insert(reservation(user, seat, today, "09:00", "11:00", ReservationStatus.ACTIVE));
     }
 
     // ---- 冲突检测 ----
 
     @Test
     void findConflicting_exactOverlap_returnsConflict() {
-        List<Reservation> result = findConflicting("09:00", "11:00");
+        List<ReservationRow> result = findConflicting("09:00", "11:00");
         assertThat(result).hasSize(1);
     }
 
@@ -70,11 +74,11 @@ class ReservationRepositoryTest extends RepositoryTestBase {
     @Test
     void findConflicting_cancelledReservation_returnsEmpty() {
         // 把已有预约取消后，同时段不再冲突
-        Reservation cancelled = reservation(user, seat, today, "09:00", "11:00", ReservationStatus.CANCELLED);
-        reservationRepository.save(cancelled);
+        ReservationRow cancelled = reservation(user, seat, today, "09:00", "11:00", ReservationStatus.CANCELLED);
+        fixtures.insert(cancelled);
 
         // 只有 CANCELLED，没有 ACTIVE 冲突
-        List<Reservation> result = reservationRepository.findConflicting(
+        List<ReservationRow> result = reservationRepository.findConflicting(
                 seat.getId(), today,
                 LocalTime.of(9, 0), LocalTime.of(11, 0),
                 EXCLUDED);
@@ -85,10 +89,10 @@ class ReservationRepositoryTest extends RepositoryTestBase {
 
     @Test
     void findConflicting_differentSeat_returnsEmpty() {
-        Library lib2 = libraryRepository.save(library());
-        Seat otherSeat = seatRepository.save(seat(lib2));
+        LibraryRow lib2 = fixtures.insert(library());
+        SeatRow otherSeat = fixtures.insert(seat(lib2));
         // 对另一个座位查询，不会冲突
-        List<Reservation> result = reservationRepository.findConflicting(
+        List<ReservationRow> result = reservationRepository.findConflicting(
                 otherSeat.getId(), today,
                 LocalTime.of(9, 0), LocalTime.of(11, 0),
                 EXCLUDED);
@@ -99,36 +103,36 @@ class ReservationRepositoryTest extends RepositoryTestBase {
 
     @Test
     void findByUserIdAndDate_returnsUsersReservations() {
-        List<Reservation> result = reservationRepository.findByUserIdAndDate(user.getId(), today);
+        List<ReservationRow> result = reservationRepository.findByUserIdAndDate(user.getId(), today);
         assertThat(result).hasSize(1);
     }
 
     @Test
     void findByStatusAndDate_returnsCorrectReservations() {
-        reservationRepository.save(reservation(user, seat, today, "14:00", "16:00", ReservationStatus.CANCELLED));
-        List<Reservation> active = reservationRepository.findByStatusAndDate(ReservationStatus.ACTIVE, today);
+        fixtures.insert(reservation(user, seat, today, "14:00", "16:00", ReservationStatus.CANCELLED));
+        List<ReservationRow> active = reservationRepository.selectList(com.baomidou.mybatisplus.core.toolkit.Wrappers.<ReservationRow>lambdaQuery().eq(ReservationRow::getStatus,ReservationStatus.ACTIVE).eq(ReservationRow::getDate,today));
         assertThat(active).hasSize(1);
     }
 
     // ---- helpers ----
 
-    private List<Reservation> findConflicting(String start, String end) {
+    private List<ReservationRow> findConflicting(String start, String end) {
         return reservationRepository.findConflicting(
                 seat.getId(), today,
                 LocalTime.parse(start), LocalTime.parse(end),
                 EXCLUDED);
     }
 
-    private Library library() {
-        Library l = new Library();
+    private LibraryRow library() {
+        LibraryRow l = new LibraryRow();
         l.setName("测试馆");
         l.setAddress("测试地址");
         return l;
     }
 
-    private Seat seat(Library lib) {
-        Seat s = new Seat();
-        s.setLibrary(lib);
+    private SeatRow seat(LibraryRow lib) {
+        SeatRow s = new SeatRow();
+        s.setLibraryId(lib.getId());
         s.setSeatNo("2F-Q-001");
         s.setFloor((short) 2);
         s.setArea(SeatArea.QUIET);
@@ -136,8 +140,8 @@ class ReservationRepositoryTest extends RepositoryTestBase {
         return s;
     }
 
-    private User user() {
-        User u = new User();
+    private UserRow user() {
+        UserRow u = new UserRow();
         u.setUserNo("T" + System.nanoTime());
         u.setRealName("测试用户");
         u.setPasswordHash("hash");
@@ -145,11 +149,11 @@ class ReservationRepositoryTest extends RepositoryTestBase {
         return u;
     }
 
-    private Reservation reservation(User u, Seat s, LocalDate date,
+    private ReservationRow reservation(UserRow u, SeatRow s, LocalDate date,
                                     String start, String end, ReservationStatus status) {
-        Reservation r = new Reservation();
-        r.setUser(u);
-        r.setSeat(s);
+        ReservationRow r = new ReservationRow();
+        r.setUserId(u.getId());
+        r.setSeatId(s.getId());
         r.setDate(date);
         r.setStartTime(LocalTime.parse(start));
         r.setEndTime(LocalTime.parse(end));

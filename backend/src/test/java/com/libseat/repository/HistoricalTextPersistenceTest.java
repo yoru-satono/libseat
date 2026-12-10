@@ -1,8 +1,11 @@
 package com.libseat.repository;
 
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.repository.FixtureRows;
 import com.libseat.common.*;
 import com.libseat.entity.*;
-import jakarta.persistence.EntityManager;
+
 import java.util.Locale;
 import java.util.UUID;
 import javax.sql.DataSource;
@@ -13,20 +16,21 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class HistoricalTextPersistenceTest extends RepositoryTestBase {
+    @Autowired FixtureRows fixtures;
     @Autowired DataSource dataSource;
-    @Autowired EntityManager em;
-    @Autowired UserRepository users;
-    @Autowired NotificationRepository notifications;
+
+    @Autowired UserMapper users;
+    @Autowired NotificationMapper notifications;
 
     @Test void templatesRoundTripThroughPostgresAndReadInAnotherLanguage() {
-        var user = new User(); String id = UUID.randomUUID().toString();
+        var user = new UserRow(); String id = UUID.randomUUID().toString();
         user.setUserNo(id.substring(0,20)); user.setEmail(id+"@example.com"); user.setRealName("Reader"); user.setPasswordHash("hash");
-        user = users.saveAndFlush(user);
-        var n = new Notification(); n.setUser(user); n.setType(NotificationType.ACCOUNT_LOCKED);
-        NotificationText.prepare(n, 5, 30); notifications.saveAndFlush(n); var key=n.getId(); em.clear();
+        user = fixtures.insert(user);
+        var n = new NotificationRow(); n.setUserId(user.getId()); n.setType(NotificationType.ACCOUNT_LOCKED);
+        NotificationText.prepare(n, user, 5, 30); fixtures.insert(n); var key=n.getId();
         var loaded=notifications.findById(key).orElseThrow();
         assertThat(loaded.getTemplateArgs()).containsEntry("minutes", "30");
-        Messages.withLocale(Locale.US, () -> assertThat(NotificationText.render(loaded)[1]).contains("30").isNotEqualTo(loaded.getContent()));
+        Messages.withLocale(Locale.US, () -> assertThat(NotificationText.render(loaded.getTemplateId(),loaded.getTemplateArgs(),loaded.getTitle(),loaded.getContent())[1]).contains("30").isNotEqualTo(loaded.getContent()));
     }
     @Test void migrationPreservesLegacyRowsAndCanRunTwice() throws Exception {
         try(var conn=dataSource.getConnection();var statement=conn.createStatement()) {
