@@ -103,6 +103,17 @@ pnpm run build
 
 浏览器检查可选择 `e2e/online-analytics.spec.ts`、`e2e/analytics-exploration.spec.ts` 和 `e2e/trend-reports.spec.ts`，先按各文件的接口替身与运行条件准备前端。真实数据库、SSE 与 PDF 由后端集成测试核对；浏览器接口替身不代表真实模型验收。负载测试需要显式启用，按[整体验收指南](online-analytics-acceptance.md)执行，不在普通文档检查中启动。
 
+## 知识库嵌入服务回归
+
+```powershell
+# 仓库根目录；HTTP 模拟 Gemini，不调用真实模型；数据库集成需要 Docker
+mvn -f backend/pom.xml test '-Dtest=GeminiEmbeddingModelTest,KnowledgeStoreIntegrationTest,KnowledgeCatalogTest,KnowledgeRagGatewayTest,GeminiConfigTest' '-Dspring.profiles.active=prod'
+# 命令替身检查，不启动 Docker、不编译应用、不下载模型
+pwsh -NoProfile -File scripts/test-ai-knowledge.ps1
+```
+
+2026-12-10 在 Linux、Java 25、Maven 3.10.2、Docker 29.10.1、PowerShell 7.4.6 下验证以上入口。Maven 使用临时 settings 匹配现有 Central 缓存，未修改项目依赖或用户 Maven 配置。数据库检查使用独立 pgvector Testcontainers 容器；Gemini 仅调用本地 HTTP 替身，真实 Gemini 召回及付费调用未执行。Compose 默认只列出 vectors，启用 ollama profile 后才包含本地模型服务。
+
 ## 数据隔离与清理
 
 最稳妥的方式是在临时仓库副本中，使用独立 Compose 项目、容器名、宿主机端口和数据卷。原 Compose 的固定 container_name 会跨项目冲突，只加 `-p` 不够。

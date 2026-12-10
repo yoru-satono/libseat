@@ -125,3 +125,9 @@ docker compose --profile prod down
 部署前备份并执行 `backend/sql/migrations/20261202_i18n_read_time.sql`；该迁移可重复执行，新库初始化已同步。notifications 新增可空 template_id（VARCHAR(80)）和 template_args（JSONB），reservations 新增可空 cancel_reason_type（VARCHAR(32)，USER / ADMIN / CHECKOUT_UNUSED_RENEWAL）。不回填旧文本，在线只读授权按实际列范围维护。
 
 通知接口沿用 title/content，按请求语言渲染可识别的新模板。用户和管理员预约响应增加可空 cancelReasonType，系统 cancelReason 按请求语言生成，用户输入保持原文。Excel 使用相同投影。AI 回执 error JSON 增量保存内部模板和参数，公开错误仍为 code/message/reason/details，读取不重写原始错误证据；旧记录、未知模板和缺参回退原文。接口业务分支不得解析 message。
+
+## 知识库嵌入服务选择
+
+通过 `AI_EMBEDDING_PROVIDER=ollama|gemini` 启动选择；默认 Ollama。Gemini 模式使用 `GEMINI_API_KEY`，无需 Ollama 或本地模型，仍需独立 pgvector。首次准备和已有索引重建见[知识库指南](ai-knowledge.md#本地启动)。生产 Compose 透传嵌入、知识库连接及阈值配置，不自动连接独立知识库 Compose 网络。
+
+容器后端不能沿用知识库连接的宿主机 localhost：在受控网络部署时，将两个 Compose 的后端与 vectors 加入同一预先创建的 Docker 网络，并配置 `AI_KNOWLEDGE_URL=jdbc:postgresql://libseat-pgvector:5432/libseat_knowledge`；Ollama 模式另将 ollama 加入该网络并设置 `OLLAMA_BASE_URL=http://libseat-ollama:11434`。通过部署专用 Compose override 声明外部网络，不公开知识库端口。Gemini 模式不需要 Ollama 网络。同步工具在宿主机运行时继续使用宿主机映射地址；工具与后端的服务商、模型和密钥配置应一致。

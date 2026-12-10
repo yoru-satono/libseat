@@ -3,16 +3,26 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path $PSScriptRoot -Parent
 $ComposeFile = Join-Path $RepoRoot 'docker-compose.ai.yml'
 if ($Action -eq 'stop') {
-    & docker compose -f $ComposeFile stop
+    & docker compose -f $ComposeFile --profile ollama stop
     if ($LASTEXITCODE -ne 0) { throw 'Could not stop knowledge services' }
     exit
 }
+$EmbeddingProvider = if (-not [string]::IsNullOrWhiteSpace($env:AI_EMBEDDING_PROVIDER)) { $env:AI_EMBEDDING_PROVIDER.Trim().ToLowerInvariant() } else { 'ollama' }
+if ($EmbeddingProvider -notin @('ollama','gemini')) { throw 'AI_EMBEDDING_PROVIDER must be ollama or gemini' }
+if ($EmbeddingProvider -eq 'gemini' -and [string]::IsNullOrWhiteSpace($env:GEMINI_API_KEY)) {
+    throw 'Gemini embeddings require GEMINI_API_KEY'
+}
 if ($Action -eq 'up') {
-    & docker compose -f $ComposeFile up -d --wait
-    if ($LASTEXITCODE -ne 0) { throw 'Could not start knowledge services' }
-    $EmbeddingModel = if ($env:AI_EMBEDDING_MODEL) { $env:AI_EMBEDDING_MODEL } else { 'bge-m3:567m' }
-    & docker compose -f $ComposeFile exec -T ollama ollama pull $EmbeddingModel
-    if ($LASTEXITCODE -ne 0) { throw 'Could not prepare embedding model' }
+    if ($EmbeddingProvider -eq 'ollama') {
+        & docker compose -f $ComposeFile --profile ollama up -d --wait vectors ollama
+        if ($LASTEXITCODE -ne 0) { throw 'Could not start knowledge services' }
+        $EmbeddingModel = if (-not [string]::IsNullOrWhiteSpace($env:AI_EMBEDDING_MODEL)) { $env:AI_EMBEDDING_MODEL.Trim() } else { 'bge-m3:567m' }
+        & docker compose -f $ComposeFile exec -T ollama ollama pull $EmbeddingModel
+        if ($LASTEXITCODE -ne 0) { throw 'Could not prepare embedding model' }
+    } else {
+        & docker compose -f $ComposeFile up -d --wait vectors
+        if ($LASTEXITCODE -ne 0) { throw 'Could not start knowledge database' }
+    }
     $Action = 'sync'
 }
 Push-Location (Join-Path $RepoRoot 'backend')

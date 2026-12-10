@@ -12,7 +12,7 @@
 - [在线分析与本机试用](docs/guides/online-analytics.md)：现有功能、专用环境启动、演示、验证入口与运行限制。
 - [AI 业务查询助手](docs/guides/ai-assistant.md)：Spring AI / DeepSeek / Gemini 扩展，支持空位、规则、本人预约与候补查询；配置所选服务商 Key，登录后使用 `/ai`。
 - [AI 模型选择](docs/guides/ai-models.md)：保留 DeepSeek 单密钥启动，增加 Gemini 3.5 Flash-Lite 和启动时切换。
-- [AI2 规则知识库](docs/guides/ai-knowledge.md)：本地 Ollama 与 pgvector、带来源的操作说明、管理员知识隔离及中英文资料同步。
+- [AI2 规则知识库](docs/guides/ai-knowledge.md)：启动时选择 Ollama/Gemini 嵌入与 pgvector、带来源的操作说明、管理员知识隔离及中英文资料同步。
 - [AI3 确认预约与取消](docs/guides/ai-actions.md)：自然语言或查询卡片生成方案，用户点击后执行；包含已有业务库的一次迁移步骤。
 - [AI4 管理员运营助手](docs/guides/ai-analytics.md)：独立管理员问答、八项指标、趋势、候补过程、周期比较及各馆排名。
 - [AI5 运营周报](docs/guides/ai-reports.md)：手动生成、持久化历史、受控事实摘要和中英文 PDF 下载，含已有业务库升级步骤。

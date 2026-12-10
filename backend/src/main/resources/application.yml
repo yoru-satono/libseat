@@ -68,7 +68,11 @@ ai:
     user: ${AI_KNOWLEDGE_USER:knowledge_reader}
     password: ${AI_KNOWLEDGE_DB_PASSWORD:libseat-ai-local}
     ollama-url: ${OLLAMA_BASE_URL:http://localhost:11434}
-    model: ${AI_EMBEDDING_MODEL:bge-m3:567m}
+    provider: ${AI_EMBEDDING_PROVIDER:ollama}
+    model: ${AI_EMBEDDING_MODEL:}
+    gemini-api-key: ${GEMINI_API_KEY:}
+    gemini-base-url: ${GEMINI_BASE_URL:}
+    threshold: ${AI_KNOWLEDGE_THRESHOLD:0.45}
   enabled: ${AI_ENABLED:}
   provider: ${AI_PROVIDER:}
   gemini:

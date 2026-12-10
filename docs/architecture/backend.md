@@ -108,7 +108,7 @@ SSE 支持总超时、客户端断连及显式取消。停止携带 requestId，
 
 ## AI2 权限知识检索
 
-AI2 在工具循环外增加 KnowledgeAdvisor，每条用户消息只检索一次；使用 Spring AI OllamaEmbeddingModel 与 PgVectorStore，保持2.0.3版本。KnowledgeInfrastructure 自持独立只读连接池，不注册为业务主数据源，不改变 JPA 或分析数据源选择。资料目录明确列出发布范围，检索先按活动 generation、本轮语言、角色和全局作用域做 SQL 过滤，再选最多 5 章。中文和英文在同一代发布，各自使用独立来源 ID，章节编号一一对应。索引模型指纹包含标签、摘要、维度及切分版本。
+AI2 在工具循环外增加 KnowledgeAdvisor，每条用户消息只检索一次；通过 AI_EMBEDDING_PROVIDER 在启动时选择 Spring AI OllamaEmbeddingModel 或基于已有 Google GenAI SDK 的 Gemini EmbeddingModel 适配器，与 PgVectorStore 配合，保持2.0.3版本。Gemini 默认 gemini-embedding-001、固定1024维，区分入库/检索任务并归一化，验证返回数量、维度及有限非零向量，不自动重试；读超时8秒、入库120秒，客户端随基础设施关闭。KnowledgeInfrastructure 自持独立只读连接池，不注册为业务主数据源，不改变 JPA 或分析数据源选择。资料目录明确列出发布范围，检索先按活动 generation、本轮语言、角色和全局作用域做 SQL 过滤，再选最多 5 章。中文和英文在同一代发布，各自使用独立来源 ID，章节编号一一对应。Ollama 索引指纹保持标签、摘要、维度及切分版本；Gemini 指纹包含服务商、模型、维度、任务类型、归一化与切分版本。跨服务商必须重建，失败不发布。
 
 独立 KnowledgeCli 在业务应用之外使用写账号准备新 generation，内容哈希支持增量复用，成功后原子发布。模型变化要求 rebuild，失败保留旧版，退役版本在后续同步时按一天保留期清理。来源接口只读取活动版本并再次验证角色；用户权限变化时旧会话失效。历史知识正文不传给后续模型，防止复用旧证据。服务不可用只影响知识检索，AI1 工具仍可工作。启动、维护与边界见 [AI2 使用说明](../guides/ai-knowledge.md)。
 

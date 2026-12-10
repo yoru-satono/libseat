@@ -1,6 +1,6 @@
 # 配置参考
 
-AI2 的独立数据库、Ollama 地址、模型及检索配置见 [规则知识库配置](../guides/ai-knowledge.md#配置)。默认面向本机 Maven 后端；仅增加本地服务，不增加云端 API Key。AI_KNOWLEDGE_ENABLED=false 可单独关闭，业务库与分析库配置不变。
+AI2 的独立数据库、Ollama/Gemini 嵌入选择、模型及检索配置见 [规则知识库配置](../guides/ai-knowledge.md#配置)。默认面向本机 Maven 后端；默认使用本地 Ollama；选择 Gemini 使用 GEMINI_API_KEY，启动时生效，不自动回退。Gemini 不启动或下载本地模型，仍需 pgvector。AI_KNOWLEDGE_ENABLED=false 可单独关闭，业务库与分析库配置不变。
 
 核对日期：2026-11-25；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。依据 [application.yml](../../backend/src/main/resources/application.yml)、[dev 配置](../../backend/src/main/resources/application-dev.yml)、[业务 Compose](../../docker-compose.yml)、[Vite 配置](../../frontend/vite.config.ts)及在线分析连接配置；不将一种环境的默认值推广到全部环境。
 

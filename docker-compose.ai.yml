@@ -19,6 +19,7 @@ services:
       timeout: 3s
       retries: 30
   ollama:
+    profiles: ["ollama"]
     image: ollama/ollama:0.13.0
     container_name: libseat-ollama
     restart: "no"
