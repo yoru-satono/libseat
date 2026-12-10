@@ -12,8 +12,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -26,6 +24,8 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class NotificationServiceTest {
+    @Mock com.libseat.persistence.query.ActivityQueries reads;
+
 
     @Mock NotificationRepository notificationRepository;
     @InjectMocks NotificationService notificationService;
@@ -46,30 +46,20 @@ class NotificationServiceTest {
 
     @Test
     void listNotifications_allNotifications_returnsPage() {
-        Notification n = notification(userId, false);
-        when(notificationRepository.findByUserIdOrderByCreatedAtDesc(eq(userId), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(n)));
-
-        PageResult<NotificationResponse> result =
-                notificationService.listNotifications(userId, null, 1, 20);
-
-        assertThat(result.items()).hasSize(1);
-        assertThat(result.items().get(0).isRead()).isFalse();
-        verify(notificationRepository).findByUserIdOrderByCreatedAtDesc(eq(userId), any());
+        var n=notification(userId,false);
+        var expected=PageResult.of(List.of(new NotificationResponse(n.getId(),n.getType(),n.getTitle(),n.getContent(),n.getRelatedId(),false,null,n.getCreatedAt())),1,1,20);
+        when(reads.notifications(userId,null,1,20)).thenReturn(expected);
+        var result=notificationService.listNotifications(userId,null,1,20);assertThat(result.items()).hasSize(1);assertThat(result.items().getFirst().isRead()).isFalse();
+        verify(reads).notifications(userId,null,1,20);verifyNoInteractions(notificationRepository);
     }
 
     @Test
     void listNotifications_unreadOnly_usesFilteredQuery() {
-        Notification n = notification(userId, false);
-        when(notificationRepository.findByUserIdAndIsReadOrderByCreatedAtDesc(eq(userId), eq(false), any()))
-                .thenReturn(new PageImpl<>(List.of(n)));
-
-        PageResult<NotificationResponse> result =
-                notificationService.listNotifications(userId, false, 1, 20);
-
-        assertThat(result.items()).hasSize(1);
-        verify(notificationRepository).findByUserIdAndIsReadOrderByCreatedAtDesc(eq(userId), eq(false), any());
-        verify(notificationRepository, never()).findByUserIdOrderByCreatedAtDesc(any(), any());
+        var n=notification(userId,false);
+        var expected=PageResult.of(List.of(new NotificationResponse(n.getId(),n.getType(),n.getTitle(),n.getContent(),n.getRelatedId(),false,null,n.getCreatedAt())),1,1,20);
+        when(reads.notifications(userId,false,1,20)).thenReturn(expected);
+        var result=notificationService.listNotifications(userId,false,1,20);assertThat(result.items()).hasSize(1);assertThat(result.items().getFirst().isRead()).isFalse();
+        verify(reads).notifications(userId,false,1,20);verifyNoInteractions(notificationRepository);
     }
 
     // ── markRead ──────────────────────────────────────────────────────────

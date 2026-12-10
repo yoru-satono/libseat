@@ -12,9 +12,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 
 import java.util.*;
 
@@ -24,6 +21,8 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class SeatServiceTest {
+    @Mock com.libseat.persistence.query.CatalogQueries reads;
+
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"", " ", "\t\r\n", "\u2003"})
@@ -73,13 +72,11 @@ class SeatServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void listSeats_noFilter_returnsPage() {
-        when(seatRepository.findAll(any(Specification.class), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(seat)));
-
-        var result = seatService.listSeats(null, null, null, null, null, null, null, 1, 20);
-
-        assertThat(result.items()).hasSize(1);
-        assertThat(result.items().getFirst().seatNo()).isEqualTo("3F-001");
+        var expected=com.libseat.dto.PageResult.of(List.of(SeatService.toResponse(seat)),1,1,20);
+        when(reads.seats(null,null,null,null,null,null,null,null,null,true,false,null,1,20)).thenReturn(expected);
+        var result=seatService.listSeats(null,null,null,null,null,null,null,1,20);
+        assertThat(result).isSameAs(expected);assertThat(result.items().getFirst().seatNo()).isEqualTo("3F-001");
+        verifyNoInteractions(seatRepository);
     }
 
     @Test

@@ -10,23 +10,21 @@ import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
 import com.libseat.repository.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.OffsetDateTime;
 import java.util.EnumSet;
-import java.util.List;
 import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class WaitlistService extends com.libseat.common.BusinessTime {
+    private final com.libseat.persistence.query.ActivityQueries reads;
+
 
     private final WaitlistRepository waitlistRepository;
     private final SeatRepository seatRepository;
@@ -76,13 +74,7 @@ public class WaitlistService extends com.libseat.common.BusinessTime {
 
     public PageResult<WaitlistResponse> listMyWaitlist(
             UUID userId, WaitlistStatus status, int page, int pageSize) {
-        PageRequest pageable = com.libseat.common.Pages.of(page, pageSize);
-        Page<Waitlist> pg = status != null
-                ? waitlistRepository.findByUserIdAndStatusOrderByCreatedAtDesc(userId, status, pageable)
-                : waitlistRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
-        return PageResult.of(
-                pg.getContent().stream().map(WaitlistService::toResponse).toList(),
-                pg.getTotalElements(), page, pageSize);
+        return reads.waitlists(userId,status,page,pageSize);
     }
 
     @Transactional

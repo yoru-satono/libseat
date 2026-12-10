@@ -15,7 +15,9 @@ flowchart LR
     Client[浏览器 / API 客户端] --> Filter[JWT Filter 与 Security]
     Filter --> Controller[业务 Controller]
     Controller --> Service[事务 Service]
-    Service --> Repository[JPA Repository / Specification]
+    Service --> Repository[JPA 写入与事务内读取]
+    Service --> Query[独立查询 / MyBatis-Plus]
+    Query --> DB
     Repository --> DB[(PostgreSQL)]
     Service --> Mail[同步 SMTP 邮件]
     Scheduler[定时任务] --> Service
@@ -69,15 +71,25 @@ AnalyticsFacade统一连接看板、AI工具和当前周报，仅调用在线业
 
 ## MyBatis-Plus 迁移基础设施
 
-2026-12-10 第二阶段接入 MyBatis-Plus 3.5.18，使用 Boot 4 专用 Starter 和同版本分页模块。现有业务仍由 JPA Repository 执行，未切换预约、账号、候补或 AI 操作路径。
+2026-12-10 第二阶段接入 MyBatis-Plus 3.5.18，使用 Boot 4 专用 Starter 和同版本分页模块。第三阶段已将独立列表、筛选和预约导出接入 Mapper；业务写入及写事务内的实体读取继续由 JPA 执行。
 
-`com.libseat.persistence.BusinessMybatisConfiguration` 显式建立 businessSqlSessionFactory 与 businessSqlSessionTemplate，绑定现有 dataSource；沿用业务 transactionManager（JpaTransactionManager），不新增同库事务管理器。后续 Mapper 扫描必须指定 businessSqlSessionTemplate。分析的数据源和事务管理器继续独立，不参与业务 Mapper 装配。
+`com.libseat.persistence.BusinessMybatisConfiguration` 显式建立 businessSqlSessionFactory 与 businessSqlSessionTemplate，绑定现有 dataSource；沿用业务 transactionManager（JpaTransactionManager），不新增同库事务管理器。生产 Mapper 扫描已指定 businessSqlSessionTemplate。分析的数据源和事务管理器继续独立，不参与业务 Mapper 装配。
 
 MyBatis 使用 STATEMENT 本地缓存、关闭二级缓存、SIMPLE 执行器和驼峰映射；PostgreSQL 分页插件限制每页 100 条，越界页不自动回到首页。接口层仍由 Pages 校验非法页码和大小，不将插件截断行为替代接口参数校验；导出不得复用该分页限制。
 
 UUID 处理器保留 Java UUID 与 PostgreSQL UUID，目标模型插入前分配 UUID；identity 主键回填。九种业务枚举按名字以 JDBC OTHER 绑定，兼容原生 ENUM 和文本列。JSONB 的两种 Map 处理器使用 Jackson 3、PostgreSQL PGobject，按字段显式指定并启用结果映射，不全局注册 Map；Wrapper 写 JSONB 时也应显式指定对应处理器。PostgreSQL 驱动因此作为编译依赖。
 
-生成时间保留数据库默认值和更新时间触发器，原型模型不写这些字段，插入或更新后回读取得数据库值。测试专属模型和 Mapper 位于测试源码的 persistence.probe 包，不进入生产映射或暴露新接口。真实 PostgreSQL 原型验证类型、分页、同事务 JPA/Mapper/JDBC 回滚、锁竞争及 JDBC 写后重新查询；运行入口见[测试指南](../guides/testing.md#mybatis-plus-接入验证)。
+生成时间保留数据库默认值和更新时间触发器，原型模型不写这些字段，插入或更新后回读取得数据库值。生产的 11 个标量模型和 BaseMapper 位于 persistence.model / persistence.mapper，过渡测试模型仍位于测试源码的 persistence.probe，不暴露新接口。真实 PostgreSQL 原型验证类型、分页、同事务 JPA/Mapper/JDBC 回滚、锁竞争及 JDBC 写后重新查询；运行入口见[测试指南](../guides/testing.md#mybatis-plus-接入验证)。
+
+## 独立查询与过渡期写入
+
+2026-12-10 第三阶段将查询集中到 persistence.query：CatalogQueries 负责座位、图书馆和规则，AccountQueries 负责管理员用户与申请，ActivityQueries 负责候补、通知和审计，ReservationQueries 负责预约列表与导出。普通条件使用 Lambda Wrapper；关联在分页后按外键批量加载，不依赖 JPA 懒加载。
+
+座位查询采用固定参数化 XML 联表与 NOT EXISTS，在数据库中过滤占用后分页。空闲标记中的参数参与 COUNT，因此关闭该查询的 COUNT SQL 优化，避免 SELECT 投影被移除后参数映射失配；分页仍只需 COUNT 和数据两次 SQL。预约分页含操作按钮时最多七次 SQL，候补最多四次，不随页内记录数增长。导出不使用分页对象，独立 LIMIT 5001 检测超出 5000 条。
+
+ReservationCapabilities 供旧实体装配和新批量查询共用时间、状态与子段判定，AccountPolicy 共用账号资格判断；NotificationText 的标量入口与旧实体入口共用模板翻译及历史回退。DTO、业务错误和 Pages 校验保持兼容。
+
+写事务仍只修改 JPA 实体，Mapper 查询入口不自动 flush。预约 / 座位 / 用户 / 图书馆详情、原 rulesFor、冲突检查、额度计算、锁及 AI 确认后的回读继续使用 JPA；不能在第四、五阶段之前把这些调用直接换成 Mapper，也不能将未 flush 的 JPA 对象当作新查询能读取的数据库状态。测试夹具按既有流程显式提交或 flush 后再比较读取。
 
 ## 时间和调度
 

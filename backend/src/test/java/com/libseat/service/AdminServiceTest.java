@@ -2,7 +2,6 @@ package com.libseat.service;
 
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.admin.*;
-import com.libseat.dto.user.ChangeRequestResponse;
 import com.libseat.entity.*;
 import com.libseat.entity.AuditLog;
 import com.libseat.exception.BusinessException;
@@ -13,9 +12,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalTime;
@@ -28,6 +24,10 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class AdminServiceTest {
+    @Mock com.libseat.persistence.query.AccountQueries accounts;
+    @Mock com.libseat.persistence.query.ActivityQueries activity;
+    @Mock com.libseat.persistence.query.CatalogQueries catalog;
+
 
     @Mock UserRepository userRepository;
     @Mock ReservationRepository reservationRepository;
@@ -54,11 +54,8 @@ class AdminServiceTest {
 
     @Test
     void listUsers_noFilter_returnsPage() {
-        when(userRepository.findAll(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(user)));
-
-        var result = adminService.listUsers(null, null, 1, 20);
-        assertThat(result.items()).hasSize(1);
-        assertThat(result.items().getFirst().userNo()).isEqualTo("S001");
+        when(accounts.users(null,null,null,1,20)).thenReturn(com.libseat.dto.PageResult.of(List.of(AdminService.toAdminUser(user)),1,1,20));
+        var result=adminService.listUsers(null,null,1,20);assertThat(result.items()).hasSize(1);assertThat(result.items().getFirst().userNo()).isEqualTo("S001");verify(accounts).users(null,null,null,1,20);
     }
 
     @Test
@@ -155,50 +152,24 @@ class AdminServiceTest {
 
     @Test
     void getSystemRules_success() {
-        SystemRules rules = new SystemRules();
-        rules.setOpenTimeStart(LocalTime.of(7, 0));
-        rules.setOpenTimeEnd(LocalTime.of(22, 0));
-        rules.setAdvanceDaysMax((short) 7);
-        rules.setSingleMinMinutes((short) 30);
-        rules.setSingleMaxHours((short) 4);
-        rules.setDailyMaxHours((short) 8);
-        rules.setCheckinEarlyMinutes((short) 10);
-        rules.setCheckinLateMinutes((short) 15);
-        rules.setNoShowThreshold((short) 3);
-        rules.setSuspendDays((short) 7);
-        when(systemRulesRepository.findByLibraryIsNull()).thenReturn(Optional.of(rules));
-
-        SystemRulesResponse resp = adminService.getSystemRules();
-        assertThat(resp.openTimeStart()).isEqualTo(LocalTime.of(7, 0));
+        var expected=AdminService.toRulesResponse(new SystemRules());when(catalog.rules(null)).thenReturn(expected);
+        assertThat(adminService.getSystemRules().openTimeStart()).isEqualTo(LocalTime.of(7,0));verify(catalog).rules(null);
     }
 
     // ── listAuditLogs ─────────────────────────────────────────────────────
 
     @Test
     void listAuditLogs_noFilter_returnsPage() {
-        AuditLog log = buildAuditLog();
-        when(auditLogRepository.findAll(any(Specification.class), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(log)));
-
-        var result = adminService.listAuditLogs(null, null, null, null, null, 1, 20);
-
-        assertThat(result.items()).hasSize(1);
-        assertThat(result.items().getFirst().actionType()).isEqualTo("UPDATE_USER");
-        assertThat(result.items().getFirst().adminName()).isEqualTo("张三");
+        var expected=com.libseat.dto.PageResult.of(List.of(AdminService.toAuditLogResponse(buildAuditLog())),1,1,20);
+        when(activity.audit(null,null,null,null,null,1,20)).thenReturn(expected);
+        var result=adminService.listAuditLogs(null,null,null,null,null,1,20);assertThat(result.items()).hasSize(1);assertThat(result.items().getFirst().actionType()).isEqualTo("UPDATE_USER");assertThat(result.items().getFirst().adminName()).isEqualTo("张三");
     }
 
     @Test
-    void listAuditLogs_withFilters_delegatesToRepository() {
-        when(auditLogRepository.findAll(any(Specification.class), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of()));
-
-        var result = adminService.listAuditLogs(
-                adminId, "user", userId.toString(),
-                OffsetDateTime.now().minusDays(7), OffsetDateTime.now(),
-                1, 20);
-
-        assertThat(result.total()).isZero();
-        verify(auditLogRepository).findAll(any(Specification.class), any(Pageable.class));
+    void listAuditLogs_withFilters_delegatesToQueries() {
+        var from=OffsetDateTime.now().minusDays(7);var to=OffsetDateTime.now();
+        when(activity.audit(adminId,"user",userId.toString(),from,to,1,20)).thenReturn(com.libseat.dto.PageResult.of(List.of(),0,1,20));
+        assertThat(adminService.listAuditLogs(adminId,"user",userId.toString(),from,to,1,20).total()).isZero();verify(activity).audit(adminId,"user",userId.toString(),from,to,1,20);
     }
 
     private AuditLog buildAuditLog() {

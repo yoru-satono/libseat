@@ -9,10 +9,6 @@ import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
 import com.libseat.repository.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,8 +25,10 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class ReservationService extends com.libseat.common.BusinessTime {
-    public static final int CANCEL_BEFORE_MINUTES = 30;
-    public static final int RENEW_BEFORE_MINUTES = 15;
+    private final com.libseat.persistence.query.ReservationQueries reads;
+
+    public static final int CANCEL_BEFORE_MINUTES = com.libseat.common.ReservationCapabilities.CANCEL_BEFORE_MINUTES;
+    public static final int RENEW_BEFORE_MINUTES = com.libseat.common.ReservationCapabilities.RENEW_BEFORE_MINUTES;
 
     private final ReservationRepository reservationRepository;
     private final SeatRepository seatRepository;
@@ -43,31 +41,12 @@ public class ReservationService extends com.libseat.common.BusinessTime {
     public PageResult<ReservationResponse> listMyReservations(
             UUID userId, ReservationStatus status,
             LocalDate dateFrom, LocalDate dateTo, int page, int pageSize) {
-        Specification<Reservation> spec = Specification
-                .where(ReservationSpecifications.forUser(userId))
-                .and(ReservationSpecifications.withStatus(status))
-                .and(ReservationSpecifications.fromDate(dateFrom))
-                .and(ReservationSpecifications.toDate(dateTo));
-        Page<Reservation> pg = reservationRepository.findAll(
-                spec, com.libseat.common.Pages.of(page, pageSize, Sort.by(Sort.Direction.DESC, "createdAt")));
-        return PageResult.of(
-                pg.getContent().stream().map(this::toResponse).toList(),
-                pg.getTotalElements(), page, pageSize);
+        return reads.personal(userId,status,dateFrom,dateTo,page,pageSize);
     }
 
     public List<ReservationResponse> listMyReservationsForExport(
             UUID userId, ReservationStatus status, LocalDate dateFrom, LocalDate dateTo) {
-        Specification<Reservation> spec = Specification
-                .where(ReservationSpecifications.forUser(userId))
-                .and(ReservationSpecifications.withStatus(status))
-                .and(ReservationSpecifications.fromDate(dateFrom))
-                .and(ReservationSpecifications.toDate(dateTo));
-        List<Reservation> rows = reservationRepository.findAll(
-                spec, PageRequest.of(0, 5001, Sort.by(Sort.Direction.DESC, "createdAt"))).getContent();
-        if (rows.size() > 5000) {
-            throw new BusinessException(ErrorCode.EXPORT_LIMIT_EXCEEDED);
-        }
-        return rows.stream().map(this::toResponse).toList();
+        return reads.personalExport(userId,status,dateFrom,dateTo);
     }
 
     public ReservationResponse getReservation(UUID userId, UUID reservationId) {
@@ -282,18 +261,16 @@ public class ReservationService extends com.libseat.common.BusinessTime {
         if (locks != null) locks.refresh(r);
         return r;
     }
-    private boolean checked(Reservation r) { return r.getStatus() == ReservationStatus.CHECKED_IN || r.getStatus() == ReservationStatus.IN_USE; }
+    private boolean checked(Reservation r) { return com.libseat.common.ReservationCapabilities.checked(r.getStatus()); }
     private boolean canCheckout(Reservation r) {
         if (!checked(r) || r.getParent() != null && now().isBefore(LocalDateTime.of(r.getDate(), r.getStartTime()))) return false;
-        return reservationRepository.findByParentId(r.getId()).stream().noneMatch(child ->
-            OCCUPYING.contains(child.getStatus()) && !now().isBefore(LocalDateTime.of(child.getDate(), child.getStartTime())));
+        return com.libseat.common.ReservationCapabilities.checkout(r.getStatus(),r.getParent()!=null,LocalDateTime.of(r.getDate(),r.getStartTime()),reservationRepository.findByParentId(r.getId()).stream().anyMatch(child -> OCCUPYING.contains(child.getStatus()) && !now().isBefore(LocalDateTime.of(child.getDate(),child.getStartTime()))),now());
     }
     private boolean canRenew(Reservation r) {
         if (r.getSeat().getStatus() != SeatStatus.AVAILABLE) return false;
         try { checkUserCanReserve(r.getUser()); } catch (BusinessException e) { return false; }
         var end = LocalDateTime.of(r.getDate(), r.getEndTime());
-        return checked(r) && !now().isBefore(end.minusMinutes(RENEW_BEFORE_MINUTES)) && now().isBefore(end)
-            && !reservationRepository.existsByParentIdAndStatusIn(r.getId(), OCCUPYING);
+        return com.libseat.common.ReservationCapabilities.renew(r.getStatus(),r.getSeat().getStatus(),true,end,reservationRepository.existsByParentIdAndStatusIn(r.getId(), OCCUPYING),now());
     }
     private boolean canCheckin(Reservation r) {
         if (r.getStatus() != ReservationStatus.ACTIVE) return false;
@@ -302,9 +279,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
     }
     private boolean inCheckinWindow(Reservation r, SystemRules rules, LocalDateTime at) {
         var start = LocalDateTime.of(r.getDate(), r.getStartTime());
-        return !at.isBefore(start.minusMinutes(rules.getCheckinEarlyMinutes()))
-                && !at.isAfter(start.plusMinutes(rules.getCheckinLateMinutes()))
-                && at.isBefore(LocalDateTime.of(r.getDate(), r.getEndTime()));
+        return com.libseat.common.ReservationCapabilities.checkin(r.getStatus(),start,LocalDateTime.of(r.getDate(),r.getEndTime()),rules.getCheckinEarlyMinutes(),rules.getCheckinLateMinutes(),at);
     }
     public SystemRules rulesFor(UUID libraryId) { return loadRules(libraryId); }
     public void validateSlot(User user, Seat seat, LocalDate date, LocalTime start, LocalTime end, boolean requireFuture) {
@@ -468,7 +443,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
                 r.getCancelledAt(),
                 r.localizedCancelReason(),
                 r.getCreatedAt(), r.getCompletedAt(), r.getParent() == null ? null : r.getParent().getId(),
-                r.getStatus() == ReservationStatus.ACTIVE && !now().isAfter(LocalDateTime.of(r.getDate(), r.getStartTime()).minusMinutes(CANCEL_BEFORE_MINUTES)),
+                com.libseat.common.ReservationCapabilities.cancel(r.getStatus(),LocalDateTime.of(r.getDate(),r.getStartTime()),now()),
                 canCheckin(r), canRenew(r), canCheckout(r), r.getCancelReasonType());
     }
 }

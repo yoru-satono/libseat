@@ -12,15 +12,11 @@ import com.libseat.repository.UserChangeRequestRepository;
 import com.libseat.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
-import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.UUID;
 
@@ -28,6 +24,8 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class UserService extends com.libseat.common.BusinessTime {
+    private final com.libseat.persistence.query.AccountQueries reads;
+
 
     private final UserRepository userRepository;
     private final UserChangeRequestRepository changeRequestRepository;
@@ -119,11 +117,7 @@ public class UserService extends com.libseat.common.BusinessTime {
     }
 
     public PageResult<ChangeRequestResponse> listMyChangeRequests(UUID userId, int page, int pageSize) {
-        Page<UserChangeRequest> pg = changeRequestRepository.findByUserIdOrderByCreatedAtDesc(
-                userId, com.libseat.common.Pages.of(page, pageSize));
-        return PageResult.of(
-                pg.getContent().stream().map(UserService::toChangeRequest).toList(),
-                pg.getTotalElements(), page, pageSize);
+        return reads.requests(userId,page,pageSize);
     }
 
     static void validateFieldValue(String field, String value) {

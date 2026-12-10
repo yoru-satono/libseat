@@ -4,14 +4,19 @@ import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
 public final class AccountPolicy {
     private AccountPolicy() {}
-    public static ErrorCode loginError(User user, OffsetDateTime now) {
-        if (user.getStatus() == UserStatus.INACTIVE) return ErrorCode.ACCOUNT_INACTIVE;
-        if (user.getStatus() == UserStatus.LOCKED || user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)) return ErrorCode.ACCOUNT_LOCKED;
+    private static ErrorCode loginError(UserStatus status,OffsetDateTime locked,OffsetDateTime now) {
+        if(status==UserStatus.INACTIVE)return ErrorCode.ACCOUNT_INACTIVE;
+        if(status==UserStatus.LOCKED || locked!=null && locked.isAfter(now))return ErrorCode.ACCOUNT_LOCKED;
         return null;
     }
-    public static void reserve(User user, OffsetDateTime now) {
-        var error = loginError(user, now);
-        if (error != null) throw new BusinessException(error);
-        if (user.getStatus() == UserStatus.SUSPENDED || user.getSuspendedUntil() != null && user.getSuspendedUntil().isAfter(now)) throw new BusinessException(ErrorCode.ACCOUNT_SUSPENDED);
+    public static ErrorCode loginError(User user,OffsetDateTime now) {return loginError(user.getStatus(),user.getLockedUntil(),now);}
+    private static ErrorCode reserveError(UserStatus status,OffsetDateTime locked,OffsetDateTime suspended,OffsetDateTime now) {
+        var error=loginError(status,locked,now);if(error!=null)return error;
+        return status==UserStatus.SUSPENDED || suspended!=null && suspended.isAfter(now)?ErrorCode.ACCOUNT_SUSPENDED:null;
+    }
+    public static boolean canReserve(UserStatus status,OffsetDateTime locked,OffsetDateTime suspended,OffsetDateTime now) {return reserveError(status,locked,suspended,now)==null;}
+    public static void reserve(User user,OffsetDateTime now) {
+        var error=reserveError(user.getStatus(),user.getLockedUntil(),user.getSuspendedUntil(),now);
+        if(error!=null)throw new BusinessException(error);
     }
 }

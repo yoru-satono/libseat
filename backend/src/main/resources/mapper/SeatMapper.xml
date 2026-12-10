@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.libseat.persistence.mapper.SeatMapper">
+<resultMap id="seatView" type="com.libseat.dto.seat.SeatResponse"><constructor>
+<arg column="id" javaType="java.util.UUID"/>
+<arg column="libraryId" javaType="java.util.UUID"/>
+<arg column="libraryName" javaType="java.lang.String"/>
+<arg column="seatNo" javaType="java.lang.String"/>
+<arg column="floor" javaType="_short"/>
+<arg column="area" javaType="com.libseat.entity.SeatArea"/>
+<arg column="hasComputer" javaType="_boolean"/>
+<arg column="hasPower" javaType="_boolean"/>
+<arg column="hasWindow" javaType="_boolean"/>
+<arg column="status" javaType="com.libseat.entity.SeatStatus"/>
+<arg column="posX" javaType="java.math.BigDecimal"/>
+<arg column="posY" javaType="java.math.BigDecimal"/>
+<arg column="availableForPeriod" javaType="java.lang.Boolean"/>
+</constructor></resultMap>
+<sql id="free">NOT EXISTS (SELECT 1 FROM reservations r WHERE r.seat_id=s.seat_id AND r.date=#{date} AND r.start_time &lt; #{end} AND r.end_time &gt; #{start} AND r.status IN ('ACTIVE','CHECKED_IN','IN_USE'))</sql>
+<select id="browse" resultMap="seatView">
+ SELECT s.seat_id AS id,s.library_id AS "libraryId",l.name AS "libraryName",s.seat_no AS "seatNo",s.floor,s.area,s.has_computer AS "hasComputer",s.has_power AS "hasPower",s.has_window AS "hasWindow",s.status,s.pos_x AS "posX",s.pos_y AS "posY",
+ <choose><when test="date != null"><include refid="free"/></when><otherwise>NULL::boolean</otherwise></choose> AS "availableForPeriod"
+ FROM seats s JOIN libraries l ON l.library_id=s.library_id
+ <where>
+ <if test="library != null"> AND s.library_id=#{library} </if>
+<if test="floor != null"> AND s.floor=#{floor} </if>
+
+ <if test="area != null"> AND s.area=#{area,typeHandler=com.libseat.persistence.PostgresEnumTypeHandler} </if>
+
+ <if test="status != null"> AND s.status=#{status,typeHandler=com.libseat.persistence.PostgresEnumTypeHandler} </if>
+
+ <if test="computer != null"> AND s.has_computer=#{computer} </if>
+<if test="power != null"> AND s.has_power=#{power} </if>
+<if test="window != null"> AND s.has_window=#{window} </if>
+
+ <if test="availableOnly and date != null"> AND <include refid="free"/> </if>
+
+ </where> ORDER BY s.floor,s.seat_no
+</select></mapper>

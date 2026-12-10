@@ -9,12 +9,7 @@ import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
 import com.libseat.repository.LibraryRepository;
 import com.libseat.repository.SeatRepository;
-import com.libseat.repository.SeatSpecifications;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +21,8 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class SeatService {
+    private final com.libseat.persistence.query.CatalogQueries reads;
+
 
     private final SeatRepository seatRepository;
     private final LibraryRepository libraryRepository;
@@ -41,21 +38,7 @@ public class SeatService {
     }
     public PageResult<SeatResponse> listSeats(UUID libraryId, Short floor, SeatArea area, Boolean computer, Boolean power, Boolean window,
         LocalDate date, LocalTime start, LocalTime end, boolean availableOnly, boolean admin, SeatStatus status, int page, int size) {
-        int count = (date == null ? 0 : 1) + (start == null ? 0 : 1) + (end == null ? 0 : 1);
-        if (count != 0 && count != 3 || start != null && !start.isBefore(end)) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("seatService.message"));
-        Specification<Seat> spec = Specification.where(SeatSpecifications.withStatus(admin ? status : SeatStatus.AVAILABLE))
-            .and(SeatSpecifications.withFloor(floor)).and(SeatSpecifications.withArea(area))
-            .and(SeatSpecifications.hasComputer(computer)).and(SeatSpecifications.hasPower(power));
-        if (libraryId != null) spec = spec.and(SeatSpecifications.inLibrary(libraryId));
-        if (window != null) spec = spec.and((r,q,cb) -> cb.equal(r.get("hasWindow"), window));
-        if (availableOnly) spec = spec.and(SeatSpecifications.availableAt(date, start, end));
-        var pg = seatRepository.findAll(spec, com.libseat.common.Pages.of(page, size, Sort.by("floor", "seatNo")));
-        var rows = pg.getContent().stream().map(seat -> {
-            var r = toResponse(seat);
-            Boolean free = date == null ? null : reservations.findConflicting(seat.getId(), date, start, end, java.util.EnumSet.of(ReservationStatus.CANCELLED, ReservationStatus.NO_SHOW, ReservationStatus.COMPLETED)).isEmpty();
-            return new SeatResponse(r.id(), r.libraryId(), r.libraryName(), r.seatNo(), r.floor(), r.area(), r.hasComputer(), r.hasPower(), r.hasWindow(), r.status(), r.posX(), r.posY(), free);
-        }).toList();
-        return PageResult.of(rows, pg.getTotalElements(), page, size);
+        return reads.seats(libraryId,floor,area,computer,power,window,date,start,end,availableOnly,admin,status,page,size);
     }
     public String qrToken(UUID id) { return findSeat(id).getQrToken(); }
 

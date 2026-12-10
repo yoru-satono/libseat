@@ -15,7 +15,8 @@ import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.*;
 
-/** Uses the existing business datasource and transactionManager; no production Mapper routes yet. */
+/** Uses the existing business datasource and transactionManager; production Mappers use the business template. */
+@org.mybatis.spring.annotation.MapperScan(basePackages="com.libseat.persistence.mapper", sqlSessionTemplateRef="businessSqlSessionTemplate")
 @Configuration(proxyBeanMethods = false)
 public class BusinessMybatisConfiguration {
     @Bean
@@ -35,6 +36,7 @@ public class BusinessMybatisConfiguration {
         pagination.setMaxLimit(100L); pagination.setOverflow(false);
         var interceptor = new MybatisPlusInterceptor(); interceptor.addInnerInterceptor(pagination);
         var factory = new MybatisSqlSessionFactoryBean();
+        factory.setMapperLocations(new org.springframework.core.io.support.PathMatchingResourcePatternResolver().getResources("classpath*:mapper/*.xml"));
         factory.setDataSource(source); factory.setConfiguration(configuration); factory.setPlugins(interceptor);
         return factory.getObject();
     }

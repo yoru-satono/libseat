@@ -25,6 +25,8 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class LibraryServiceTest {
+    @Mock com.libseat.persistence.query.CatalogQueries reads;
+
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"", " ", "\t\r\n", "\u2003"})
@@ -68,12 +70,8 @@ class LibraryServiceTest {
 
     @Test
     void listLibraries_returnsAll() {
-        when(libraryRepository.findAll()).thenReturn(List.of(library));
-
-        List<LibraryResponse> result = libraryService.listLibraries();
-
-        assertThat(result).hasSize(1);
-        assertThat(result.get(0).name()).isEqualTo("总馆");
+        when(reads.libraries()).thenReturn(List.of(LibraryService.toResponse(library)));
+        var result=libraryService.listLibraries();assertThat(result).hasSize(1);assertThat(result.getFirst().name()).isEqualTo("总馆");verify(reads).libraries();
     }
 
     // ── getLibrary ────────────────────────────────────────────────────────

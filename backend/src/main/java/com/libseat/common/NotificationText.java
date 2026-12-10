@@ -39,9 +39,12 @@ public final class NotificationText {
         return String.format(locale, text, t.arguments().stream().map(k -> t.body().equals("authService.setContent") ? Integer.valueOf(values.get(k)) : values.get(k)).toArray());
     }
     public static String[] render(Notification n) {
-        var t = template(n.getTemplateId()); var values = n.getTemplateArgs();
-        if (t == null || values == null || t.arguments().stream().anyMatch(k -> values.get(k) == null)) return new String[]{n.getTitle(), n.getContent()};
+        return render(n.getTemplateId(), n.getTemplateArgs(), n.getTitle(), n.getContent());
+    }
+    public static String[] render(String templateId, Map<String,String> values, String title, String content) {
+        var t = template(templateId);
+        if (t == null || values == null || t.arguments().stream().anyMatch(k -> values.get(k) == null)) return new String[]{title, content};
         try { return new String[]{Messages.text(t.title()), body(t, values, Messages.currentLocale())}; }
-        catch (RuntimeException invalid) { return new String[]{n.getTitle(), n.getContent()}; }
+        catch (RuntimeException invalid) { return new String[]{title, content}; }
     }
 }

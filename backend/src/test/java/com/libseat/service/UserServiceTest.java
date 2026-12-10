@@ -12,8 +12,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.*;
@@ -24,6 +22,8 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class UserServiceTest {
+    @Mock com.libseat.persistence.query.AccountQueries reads;
+
 
     @Mock UserRepository userRepository;
     @Mock UserChangeRequestRepository changeRequestRepository;
@@ -133,11 +133,7 @@ class UserServiceTest {
 
     @Test
     void listMyChangeRequests_returnsPage() {
-        when(changeRequestRepository.findByUserIdOrderByCreatedAtDesc(eq(userId), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of()));
-
-        var result = userService.listMyChangeRequests(userId, 1, 20);
-        assertThat(result.items()).isEmpty();
-        assertThat(result.total()).isEqualTo(0);
+        when(reads.requests(userId,1,20)).thenReturn(com.libseat.dto.PageResult.of(List.of(),0,1,20));
+        var result=userService.listMyChangeRequests(userId,1,20);assertThat(result.items()).isEmpty();assertThat(result.total()).isZero();verify(reads).requests(userId,1,20);
     }
 }

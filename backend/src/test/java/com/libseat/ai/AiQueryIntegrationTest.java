@@ -45,6 +45,8 @@ class AiQueryIntegrationTest {
         waitlist.setStartTime(LocalTime.of(14, 0)); waitlist.setEndTime(LocalTime.of(16, 0));
         waitlist.setExpiresAt(date.atTime(15, 30).atZone(clock.getZone()).toOffsetDateTime()); em.persist(waitlist);
         em.flush();
+        // Compare database-backed projections, rather than JPA creation-time offsets in memory.
+        em.clear();
     }
 
     @Test void paginatedSeatResultsMatchExistingServiceAndExcludeConflicts() {

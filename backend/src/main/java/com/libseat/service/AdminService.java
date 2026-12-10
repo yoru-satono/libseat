@@ -5,15 +5,10 @@ import com.libseat.common.Messages;
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.admin.*;
-import com.libseat.dto.user.ChangeRequestResponse;
 import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
 import com.libseat.repository.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +22,14 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class AdminService extends com.libseat.common.BusinessTime {
+    private final com.libseat.persistence.query.CatalogQueries catalog;
+
+    private final com.libseat.persistence.query.ReservationQueries reservationReads;
+
+    private final com.libseat.persistence.query.ActivityQueries activity;
+
+    private final com.libseat.persistence.query.AccountQueries accounts;
+
 
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager em;
 
@@ -43,32 +46,11 @@ public class AdminService extends com.libseat.common.BusinessTime {
     // ── 用户管理 ───────────────────────────────────────────────────────────
 
     public PageResult<AdminUserResponse> listUsers(UserRole role, UserStatus status, int page, int pageSize) {
-        Page<User> pg;
-        PageRequest pageable = com.libseat.common.Pages.of(page, pageSize, Sort.by(Sort.Direction.DESC, "createdAt"));
-        if (role != null && status != null) {
-            pg = userRepository.findByRoleAndStatus(role, status, pageable);
-        } else if (role != null) {
-            pg = userRepository.findByRole(role, pageable);
-        } else if (status != null) {
-            pg = userRepository.findByStatus(status, pageable);
-        } else {
-            pg = userRepository.findAll(pageable);
-        }
-        return PageResult.of(
-                pg.getContent().stream().map(AdminService::toAdminUser).toList(),
-                pg.getTotalElements(), page, pageSize);
+        return accounts.users(role,status,null,page,pageSize);
     }
 
     public PageResult<AdminUserResponse> listUsers(UserRole role, UserStatus status, String keyword, int page, int size) {
-        Specification<User> spec = (r,q,cb) -> cb.conjunction();
-        if (role != null) spec = spec.and((r,q,cb) -> cb.equal(r.get("role"), role));
-        if (status != null) spec = spec.and((r,q,cb) -> cb.equal(r.get("status"), status));
-        if (keyword != null && !keyword.isBlank()) {
-            String pattern = "%" + keyword.trim().toLowerCase(java.util.Locale.ROOT) + "%";
-            spec = spec.and((r,q,cb) -> cb.or(cb.like(cb.lower(r.get("userNo")), pattern), cb.like(cb.lower(r.get("realName")), pattern)));
-        }
-        var pg = userRepository.findAll(spec, com.libseat.common.Pages.of(page,size,Sort.by(Sort.Direction.DESC,"createdAt")));
-        return PageResult.of(pg.getContent().stream().map(AdminService::toAdminUser).toList(), pg.getTotalElements(), page,size);
+        return accounts.users(role,status,keyword,page,size);
     }
 
     public AdminUserResponse getUser(UUID userId) {
@@ -113,32 +95,12 @@ public class AdminService extends com.libseat.common.BusinessTime {
 
     public PageResult<AdminReservationResponse> listAllReservations(
             ReservationStatus status, LocalDate dateFrom, LocalDate dateTo, int page, int pageSize) {
-        Specification<Reservation> spec = Specification
-                .where(ReservationSpecifications.withStatus(status))
-                .and(ReservationSpecifications.fromDate(dateFrom))
-                .and(ReservationSpecifications.toDate(dateTo));
-        Page<Reservation> pg = reservationRepository.findAll(
-                spec, com.libseat.common.Pages.of(page, pageSize, Sort.by(Sort.Direction.DESC, "createdAt")));
-        return PageResult.of(
-                pg.getContent().stream().map(AdminService::toAdminReservation).toList(),
-                pg.getTotalElements(), page, pageSize);
+        return reservationReads.admin(status,dateFrom,dateTo,page,pageSize);
     }
 
     public java.util.List<AdminReservationResponse> listAllReservationsForExport(
             UUID userId, ReservationStatus status, LocalDate dateFrom, LocalDate dateTo) {
-        Specification<Reservation> spec = Specification
-                .where(ReservationSpecifications.withStatus(status))
-                .and(ReservationSpecifications.fromDate(dateFrom))
-                .and(ReservationSpecifications.toDate(dateTo));
-        if (userId != null) {
-            spec = spec.and(ReservationSpecifications.forUser(userId));
-        }
-        java.util.List<Reservation> rows = reservationRepository.findAll(
-                spec, PageRequest.of(0, 5001, Sort.by(Sort.Direction.DESC, "createdAt"))).getContent();
-        if (rows.size() > 5000) {
-            throw new BusinessException(ErrorCode.EXPORT_LIMIT_EXCEEDED);
-        }
-        return rows.stream().map(AdminService::toAdminReservation).toList();
+        return reservationReads.adminExport(userId,status,dateFrom,dateTo);
     }
 
     public AdminReservationResponse getAdminReservation(UUID reservationId) {
@@ -158,12 +120,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
     // ── 信息修改申请 ───────────────────────────────────────────────────────
 
     public PageResult<AdminChangeRequestResponse> listPendingChangeRequests(int page, int pageSize) {
-        Page<UserChangeRequest> pg = changeRequestRepository.findByStatusOrderByCreatedAtDesc(
-                ChangeRequestStatus.PENDING,
-                com.libseat.common.Pages.of(page, pageSize));
-        return PageResult.of(
-                pg.getContent().stream().map(AdminService::toAdminChangeRequest).toList(),
-                pg.getTotalElements(), page, pageSize);
+        return accounts.pending(page,pageSize);
     }
 
     @Transactional
@@ -216,9 +173,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
     // ── 系统规则 ───────────────────────────────────────────────────────────
 
     public SystemRulesResponse getSystemRules() {
-        SystemRules rules = systemRulesRepository.findByLibraryIsNull()
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("adminService.message6")));
-        return toRulesResponse(rules);
+        return catalog.rules(null);
     }
 
     @Transactional
@@ -226,8 +181,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
         return updateRules(adminId, null, req);
     }
     public SystemRulesResponse getLibraryRules(UUID libraryId) {
-        if (!libraries.existsById(libraryId)) throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND);
-        return toRulesResponse(booking.rulesFor(libraryId));
+        return catalog.rules(libraryId);
     }
     @Transactional
     public void deleteLibraryRules(UUID adminId, UUID libraryId) {
@@ -270,27 +224,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
             UUID adminId, String targetType, String targetId,
             OffsetDateTime dateFrom, OffsetDateTime dateTo,
             int page, int pageSize) {
-        Specification<AuditLog> spec = (r, q, cb) -> cb.conjunction();
-        if (adminId != null) {
-            spec = spec.and((r, q, cb) -> cb.equal(r.get("admin").get("id"), adminId));
-        }
-        if (targetType != null) {
-            spec = spec.and((r, q, cb) -> cb.equal(r.get("targetType"), targetType));
-        }
-        if (targetId != null) {
-            spec = spec.and((r, q, cb) -> cb.equal(r.get("targetId"), targetId));
-        }
-        if (dateFrom != null) {
-            spec = spec.and((r, q, cb) -> cb.greaterThanOrEqualTo(r.get("createdAt"), dateFrom));
-        }
-        if (dateTo != null) {
-            spec = spec.and((r, q, cb) -> cb.lessThanOrEqualTo(r.get("createdAt"), dateTo));
-        }
-        Page<AuditLog> pg = auditLogRepository.findAll(
-                spec, com.libseat.common.Pages.of(page, pageSize, Sort.by(Sort.Direction.DESC, "createdAt")));
-        return PageResult.of(
-                pg.getContent().stream().map(AdminService::toAuditLogResponse).toList(),
-                pg.getTotalElements(), page, pageSize);
+        return activity.audit(adminId,targetType,targetId,dateFrom,dateTo,page,pageSize);
     }
 
     // ── 私有工具 ───────────────────────────────────────────────────────────

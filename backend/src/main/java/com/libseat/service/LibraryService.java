@@ -20,15 +20,15 @@ import java.util.UUID;
 @Service
 @RequiredArgsConstructor
 public class LibraryService {
+    private final com.libseat.persistence.query.CatalogQueries reads;
+
 
     private final LibraryRepository libraryRepository;
     private final SeatRepository seatRepository;
     @org.springframework.beans.factory.annotation.Autowired private com.libseat.repository.SystemRulesRepository rules;
 
     public List<LibraryResponse> listLibraries() {
-        return libraryRepository.findAll().stream()
-                .map(LibraryService::toResponse)
-                .toList();
+        return reads.libraries();
     }
 
     public LibraryResponse getLibrary(UUID id) {

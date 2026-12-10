@@ -49,6 +49,20 @@ mvn -B -ntp test '-Dtest=BusinessMybatisIntegrationTest,BusinessMybatisAnalytics
 
 本组没有替代既有预约、候补、审核和 AI 确认回归；迁移每个阶段仍需运行完整后端普通测试。真实模型与负载测试须继续保持各自显式开关关闭。源代码、完整命令和测试数量以当前运行记录为准，不累计历史报告。
 
+## MyBatis-Plus 查询迁移验证
+
+2026-12-10 第三阶段在 backend 目录运行：
+
+```sh
+mvn -B -ntp test '-Dtest=BusinessQueriesIntegrationTest,*ServiceTest'
+```
+
+BusinessQueriesIntegrationTest 使用独立 PostgreSQL、固定上海业务时钟，覆盖 11 个生产模型的列映射、座位筛选与相邻时段、旧 JPA 详情与新预约投影对比、续约和暂停状态、馆级规则、双语及历史文本、候补与 JSONB 审计，以及 5000/5001 条导出边界。
+
+测试通过 StatementHandler.prepare 拦截器计数实际 SQL；比较少量记录与 100 条记录时的查询次数，验证座位分页不超过两次、预约不超过七次、候补和审计不超过四次。Service 单元测试验证新查询委托与原响应，不再模拟已迁走的 JPA 列表实现。数据库查询正确性由集成断言负责，不用 mock 代替真实数据验证。
+
+现有写流程测试仍需完整执行，尤其是 AI 取消后的同事务回读。迁移没有为查询增加隐式 JPA flush；事务内尚未落库的测试夹具必须先显式 flush，不将测试适配扩展成生产自动刷写行为。
+
 ## 前端单元测试和构建
 
 在 `frontend` 目录运行：

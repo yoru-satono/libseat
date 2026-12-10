@@ -13,8 +13,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -27,6 +25,8 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class WaitlistServiceTest {
+    @Mock com.libseat.persistence.query.ActivityQueries reads;
+
 
     @Mock WaitlistRepository waitlistRepository;
     @Mock SeatRepository seatRepository;
@@ -137,29 +137,18 @@ class WaitlistServiceTest {
 
     @Test
     void listMyWaitlist_noFilter_returnsAll() {
-        Waitlist w = waitingEntry();
-        when(waitlistRepository.findByUserIdOrderByCreatedAtDesc(eq(userId), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(w)));
-
-        PageResult<WaitlistResponse> result = waitlistService.listMyWaitlist(userId, null, 1, 20);
-
-        assertThat(result.items()).hasSize(1);
-        verify(waitlistRepository).findByUserIdOrderByCreatedAtDesc(eq(userId), any());
+        var w=waitingEntry();var seat=w.getSeat();
+        var response=new WaitlistResponse(w.getId(),seat.getId(),seat.getSeatNo(),seat.getLibrary().getName(),seat.getFloor(),seat.getArea(),w.getDate(),w.getStartTime(),w.getEndTime(),w.getStatus(),w.getNotifiedAt(),w.getExpiresAt(),w.getCreatedAt());
+        when(reads.waitlists(userId,null,1,20)).thenReturn(PageResult.of(List.of(response),1,1,20));
+        var result=waitlistService.listMyWaitlist(userId,null,1,20);assertThat(result.items()).hasSize(1);verify(reads).waitlists(userId,null,1,20);
     }
 
     @Test
     void listMyWaitlist_withStatusFilter_usesFilteredQuery() {
-        Waitlist w = waitingEntry();
-        when(waitlistRepository.findByUserIdAndStatusOrderByCreatedAtDesc(
-                eq(userId), eq(WaitlistStatus.WAITING), any()))
-                .thenReturn(new PageImpl<>(List.of(w)));
-
-        PageResult<WaitlistResponse> result = waitlistService.listMyWaitlist(userId, WaitlistStatus.WAITING, 1, 20);
-
-        assertThat(result.items()).hasSize(1);
-        verify(waitlistRepository).findByUserIdAndStatusOrderByCreatedAtDesc(
-                eq(userId), eq(WaitlistStatus.WAITING), any());
-        verify(waitlistRepository, never()).findByUserIdOrderByCreatedAtDesc(any(), any());
+        var w=waitingEntry();var seat=w.getSeat();
+        var response=new WaitlistResponse(w.getId(),seat.getId(),seat.getSeatNo(),seat.getLibrary().getName(),seat.getFloor(),seat.getArea(),w.getDate(),w.getStartTime(),w.getEndTime(),w.getStatus(),w.getNotifiedAt(),w.getExpiresAt(),w.getCreatedAt());
+        when(reads.waitlists(userId,WaitlistStatus.WAITING,1,20)).thenReturn(PageResult.of(List.of(response),1,1,20));
+        var result=waitlistService.listMyWaitlist(userId,WaitlistStatus.WAITING,1,20);assertThat(result.items()).hasSize(1);verify(reads).waitlists(userId,WaitlistStatus.WAITING,1,20);
     }
 
     // ── cancelWaitlist ────────────────────────────────────────────────────

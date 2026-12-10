@@ -7,34 +7,27 @@ import com.libseat.entity.Notification;
 import com.libseat.exception.BusinessException;
 import com.libseat.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class NotificationService extends com.libseat.common.BusinessTime {
+    private final com.libseat.persistence.query.ActivityQueries reads;
+
 
     private final NotificationRepository notificationRepository;
 
     public PageResult<NotificationResponse> listNotifications(
             UUID userId, Boolean isRead, int page, int pageSize) {
-        PageRequest pageable = com.libseat.common.Pages.of(page, pageSize);
-        Page<Notification> pg = (isRead != null)
-                ? notificationRepository.findByUserIdAndIsReadOrderByCreatedAtDesc(userId, isRead, pageable)
-                : notificationRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
-        return PageResult.of(
-                pg.getContent().stream().map(NotificationService::toResponse).toList(),
-                pg.getTotalElements(), page, pageSize);
+        return reads.notifications(userId,isRead,page,pageSize);
     }
 
     public long countUnread(UUID userId) {
-        return notificationRepository.countByUserIdAndIsRead(userId, false);
+        return reads.unread(userId);
     }
 
     @Transactional
