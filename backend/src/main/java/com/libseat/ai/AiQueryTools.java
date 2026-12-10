@@ -68,9 +68,9 @@ public class AiQueryTools {
     public EffectiveRules getEffectiveRules(RulesQuery q) {
         String requestedName = q.libraryId() == null ? null : libraries.getLibrary(q.libraryId()).name();
         var rules = reservations.rulesFor(q.libraryId());
-        var library = rules.getLibrary();
-        var dto = new SystemRulesResponse(rules.getId(), library == null ? null : library.getId(),
-                library == null ? null : library.getName(), rules.getOpenTimeStart(), rules.getOpenTimeEnd(),
+        var library = rules.getLibraryId()==null?null:libraries.getLibrary(rules.getLibraryId());
+        var dto = new SystemRulesResponse(rules.getId(), library == null ? null : library.id(),
+                library == null ? null : library.name(), rules.getOpenTimeStart(), rules.getOpenTimeEnd(),
                 rules.getAdvanceDaysMax(), rules.getSingleMinMinutes(), rules.getSingleMaxHours(), rules.getDailyMaxHours(),
                 rules.getCheckinEarlyMinutes(), rules.getCheckinLateMinutes(), rules.getNoShowThreshold(),
                 rules.getSuspendDays(), rules.getUpdatedAt());

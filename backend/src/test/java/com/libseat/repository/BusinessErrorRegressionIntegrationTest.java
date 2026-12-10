@@ -41,6 +41,8 @@ class BusinessErrorRegressionIntegrationTest extends RepositoryTestBase {
     @Autowired SeatService seats;
     @Autowired UserRepository users;
     @Autowired EmailTokenRepository tokens;
+    @Autowired com.libseat.persistence.mapper.EmailTokenMapper tokenWrites;
+    @Autowired com.libseat.persistence.mapper.UserChangeRequestMapper requestWrites;
     @Autowired UserChangeRequestRepository requests;
     @Autowired ReservationRepository reservations;
     @Autowired WaitlistRepository waitlists;
@@ -189,11 +191,11 @@ class BusinessErrorRegressionIntegrationTest extends RepositoryTestBase {
         var second=new HandleChangeRequestRequest(); second.setAction(firstAction==ChangeRequestStatus.APPROVED ? ChangeRequestStatus.REJECTED : ChangeRequestStatus.APPROVED);
         var done=new CountDownLatch(1); var pids=ConcurrentHashMap.<Integer>newKeySet();
         Object target=AopTestUtils.getUltimateTargetObject(admin);
-        var gate=gated(UserChangeRequestRepository.class,requests,"findById",id,new CyclicBarrier(2),done,pids);
+        var gate=gated(com.libseat.persistence.mapper.UserChangeRequestMapper.class,requestWrites,"findById",id,new CyclicBarrier(2),done,pids);
         ReflectionTestUtils.setField(target,"changeRequestRepository",gate);
         List<String> result;
         try { result=race(() -> admin.handleChangeRequest(id,reviewer.getId(),first),() -> admin.handleChangeRequest(id,reviewer.getId(),second),done); }
-        finally { ReflectionTestUtils.setField(target,"changeRequestRepository",requests); }
+        finally { ReflectionTestUtils.setField(target,"changeRequestRepository",requestWrites); }
         assertThat(result).containsExactly("ok",ErrorCode.PARAM_INVALID.getCode()); assertThat(pids).hasSize(2);
         assertThat(requests.findById(id).orElseThrow().getStatus()).isEqualTo(firstAction);
         assertThat(users.findById(owner.getId()).orElseThrow().getRealName()).isEqualTo(firstAction==ChangeRequestStatus.APPROVED ? "After":"Before");
@@ -205,11 +207,11 @@ class BusinessErrorRegressionIntegrationTest extends RepositoryTestBase {
         var second=new ResetPasswordRequest(); second.setToken(t.getToken()); second.setNewPassword("SecondPass123");
         var done=new CountDownLatch(1); var pids=ConcurrentHashMap.<Integer>newKeySet();
         Object target=AopTestUtils.getUltimateTargetObject(auth);
-        var gate=gated(EmailTokenRepository.class,tokens,"findByToken",t.getToken(),new CyclicBarrier(2),done,pids);
+        var gate=gated(com.libseat.persistence.mapper.EmailTokenMapper.class,tokenWrites,"findByToken",t.getToken(),new CyclicBarrier(2),done,pids);
         ReflectionTestUtils.setField(target,"emailTokenRepository",gate);
         List<String> result;
         try { result=race(() -> auth.resetPassword(first),() -> auth.resetPassword(second),done); }
-        finally { ReflectionTestUtils.setField(target,"emailTokenRepository",tokens); }
+        finally { ReflectionTestUtils.setField(target,"emailTokenRepository",tokenWrites); }
         assertThat(result).containsExactly("ok",ErrorCode.TOKEN_INVALID.getCode()); assertThat(pids).hasSize(2);
         assertThat(passwords.matches("FirstPass123",users.findById(owner.getId()).orElseThrow().getPasswordHash())).isTrue();
         assertThat(tokens.findById(t.getId()).orElseThrow().getUsedAt()).isNotNull();

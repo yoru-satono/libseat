@@ -10,7 +10,7 @@ import lombok.*;
 @TableName(value="user_change_requests", autoResultMap=true)
 @Getter @Setter @NoArgsConstructor
 public class UserChangeRequestRow {
-    @TableId(value="request_id", type=IdType.INPUT) private UUID id;
+    @TableId(value="request_id", type=IdType.INPUT) private UUID id = UUID.randomUUID();
     private UUID userId;
     private String fieldName;
     private String oldValue;

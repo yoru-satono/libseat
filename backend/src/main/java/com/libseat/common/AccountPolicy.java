@@ -19,4 +19,9 @@ public final class AccountPolicy {
         var error=reserveError(user.getStatus(),user.getLockedUntil(),user.getSuspendedUntil(),now);
         if(error!=null)throw new BusinessException(error);
     }
+    public static ErrorCode loginError(com.libseat.persistence.model.UserRow user,OffsetDateTime now) {return loginError(user.getStatus(),user.getLockedUntil(),now);}
+    public static void reserve(com.libseat.persistence.model.UserRow user,OffsetDateTime now) {
+        var error=reserveError(user.getStatus(),user.getLockedUntil(),user.getSuspendedUntil(),now);
+        if(error!=null)throw new BusinessException(error);
+    }
 }

@@ -94,8 +94,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
     public Result<?> handleIntegrity(org.springframework.dao.DataIntegrityViolationException e) {
         for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-            if (cause instanceof org.hibernate.exception.ConstraintViolationException violation
-                    && "uq_user_change_requests_pending".equals(violation.getConstraintName())) {
+            if (cause instanceof org.postgresql.util.PSQLException violation
+                    && violation.getServerErrorMessage()!=null
+                    && "23505".equals(violation.getSQLState())
+                    && "uq_user_change_requests_pending".equals(violation.getServerErrorMessage().getConstraint())) {
                 return Result.failure(ErrorCode.PARAM_INVALID, Messages.text("changeRequest.pending"),
                         "CHANGE_REQUEST_ALREADY_PENDING", null);
             }

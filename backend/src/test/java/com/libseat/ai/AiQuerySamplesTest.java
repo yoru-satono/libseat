@@ -3,7 +3,7 @@ package com.libseat.ai;
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.library.LibraryResponse;
-import com.libseat.entity.SystemRules;
+import com.libseat.persistence.model.SystemRulesRow;
 import com.libseat.exception.BusinessException;
 import com.libseat.service.*;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -73,7 +73,7 @@ class AiQuerySamplesTest {
                 new LibraryResponse(UUID.randomUUID(), "中心馆东区", "东区", null, null),
                 new LibraryResponse(UUID.randomUUID(), "中心馆西区", "西区", null, null)));
         when(libraries.getLibrary(any())).thenThrow(new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        when(reservations.rulesFor(null)).thenReturn(new SystemRules());
+        when(reservations.rulesFor(null)).thenReturn(new SystemRulesRow());
         UUID owner = UUID.randomUUID();
         when(reservations.listMyReservations(eq(owner), any(), any(), any(), anyInt(), eq(10))).thenReturn(PageResult.of(List.of(), 0, 1, 10));
         when(reservations.getReservation(eq(owner), any())).thenThrow(new BusinessException(ErrorCode.FORBIDDEN));

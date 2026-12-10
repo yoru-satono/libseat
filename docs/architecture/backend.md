@@ -8,14 +8,16 @@
 
 ## 请求与分层
 
-后端使用 Java 25、Spring Boot 4.0.6、Spring Security、Spring Data JPA、PostgreSQL 17。入口为 `com.libseat.LibseatServerApplication`。应用 context 为 `/api`，控制器映射从 `/v1` 开始。
+后端使用 Java 25、Spring Boot 4.0.6、Spring Security、MyBatis-Plus 3.5.18、PostgreSQL 17；JPA 保留为事务管理和部分读取的过渡依赖。入口为 `com.libseat.LibseatServerApplication`。应用 context 为 `/api`，控制器映射从 `/v1` 开始。
 
 ```mermaid
 flowchart LR
     Client[浏览器 / API 客户端] --> Filter[JWT Filter 与 Security]
     Filter --> Controller[业务 Controller]
     Controller --> Service[事务 Service]
-    Service --> Repository[JPA 写入与事务内读取]
+    Service --> Write[核心写入 / MyBatis-Plus]
+    Write --> DB
+    Filter --> Repository[鉴权等过渡 JPA 读取]
     Service --> Query[独立查询 / MyBatis-Plus]
     Query --> DB
     Repository --> DB[(PostgreSQL)]
@@ -30,7 +32,8 @@ flowchart LR
 | --- | --- |
 | `controller` / `dto` | 业务与在线分析控制器、参数校验和响应投影；在线分析结构由 OnlineAnalytics 定义 |
 | `service` | 预约、候补、账号、审核、座位、图书馆、通知、JWT、邮件、Excel，以及独立在线分析读取 |
-| `repository` | JPA 查询、动态筛选、悲观锁查询 |
+| `repository` | 鉴权、AI 用户锁、调度及仓储测试保留的 JPA 读取 |
+| `persistence` | Row、业务 Mapper、显式更新与独立查询组件 |
 | `entity` | 业务实体和状态枚举；当前业务库共 14 张表，AI 操作、报告和候补采集配置部分使用 JDBC 管理 |
 | `common` | Result、ErrorCode、Pages、AccountPolicy、BusinessTime、BookingLocks |
 | `security` / `config` | JWT、权限、CORS、BCrypt、时钟和调度开关 |
@@ -55,13 +58,13 @@ Result 包含 code、message、data、timestamp，成功码 00000。过滤器鉴
 
 ## 事务和锁
 
-预约写入使用 Spring 事务，BookingLocks 先锁用户再锁座位并刷新实体；同一用户的额度写入与同一座位的冲突检查由此串行化。修改已有预约时再刷新该预约的悲观写锁，签退、续约、取消、调度共享这一入口。
+预约写入使用 Spring 事务，BookingLocks 通过 Mapper FOR UPDATE 先锁用户再锁座位并返回最新 Row；同一用户额度与同座位冲突检查由此串行化。修改已有预约时再锁定并重读该预约，签退、续约、取消、到期共用该入口，不依赖持久化上下文刷新。
 
-候补加入、取消和转换按用户→座位顺序；通知队列主要以座位锁串行，过期处理采用座位→候补记录。释放前 flush 预约或候补状态，随后在相同事务中计算下一位。ReservationService 与 WaitlistService 相互调用，其中到 ReservationService 的注入使用 `@Lazy` 解除依赖环。
+候补加入、取消和转换按用户→座位顺序；通知队列主要以座位锁串行，过期处理采用座位→候补记录。释放前显式执行预约或候补状态更新，再在同一事务中计算下一位。ReservationService 与 WaitlistService 相互调用，其中到 ReservationService 的注入使用 `@Lazy` 解除依赖环。
 
-资料修改申请提交先锁定并刷新用户，再检查同字段待审、读取旧值并保存；数据库 uq_user_change_requests_pending 部分唯一索引兜底，只有该索引冲突被映射为同字段待审 A0400。审批先锁申请人，再以 PESSIMISTIC_WRITE 刷新申请，锁后再次检查 PENDING；两条路径保持用户→申请的锁顺序。邮件令牌消费先锁用户、刷新用户和令牌、再次验证有效性，改邮箱也先锁用户。管理员直接编辑用户等其他入口没有同样的显式锁协议，不能推广这些保障。
+资料修改申请锁定申请人 Row 后读取旧值并检查待审，审批按用户→申请顺序锁定并重新验证 PENDING。用户、申请和审计均显式更新；uq_user_change_requests_pending 部分唯一索引冲突通过 PostgreSQL SQLSTATE 23505 与约束名映射原 reason。邮件令牌消费先锁用户，再重新读取并校验令牌；用户、令牌和邮箱目标在同一事务写入。管理员直接编辑用户不额外增加原来没有的锁保证，更新只包含请求指定的字段。
 
-大多数业务 Service 声明只读事务，写方法单独标注 `@Transactional`；分析服务使用单独 TransactionTemplate，见下节。AuthService.login 使用 `noRollbackFor=BusinessException.class` 保留失败计数和锁定通知，且 UserRepository.findByUserNo 本身带 PESSIMISTIC_WRITE 锁，不能只看 Service 中有无 lockById 判断登录是否加锁。Notification 与审计通常在业务事务内写库。
+大多数业务 Service 声明只读事务，写方法单独标注 `@Transactional`；分析服务使用单独 TransactionTemplate，见下节。AuthService.login 使用 `noRollbackFor=BusinessException.class` 保留失败计数和锁定通知，且 UserMapper.findByUserNo 使用 FOR UPDATE，不能只看 Service 中有无 lockById 判断登录是否加锁。Notification 与审计通常在业务事务内写库。
 
 邮件通过 JavaMailSender 同步发送，不使用消息队列或 outbox；SMTP 外部副作用与数据库提交不能保证原子一致。邮件故障可导致业务事务回滚，邮件已发出后数据库失败仍可能出现不可用链接。
 
@@ -71,7 +74,7 @@ AnalyticsFacade统一连接看板、AI工具和当前周报，仅调用在线业
 
 ## MyBatis-Plus 迁移基础设施
 
-2026-12-10 第二阶段接入 MyBatis-Plus 3.5.18，使用 Boot 4 专用 Starter 和同版本分页模块。第三阶段已将独立列表、筛选和预约导出接入 Mapper；业务写入及写事务内的实体读取继续由 JPA 执行。
+2026-12-10 第二阶段接入 MyBatis-Plus 3.5.18，使用 Boot 4 专用 Starter 和同版本分页模块。第三阶段接入独立查询，第四阶段已将核心业务读写改为 Row/Mapper；业务事务管理器仍为 JpaTransactionManager，鉴权、AI 用户锁和调度的部分 JPA 读取待下一阶段切换。
 
 `com.libseat.persistence.BusinessMybatisConfiguration` 显式建立 businessSqlSessionFactory 与 businessSqlSessionTemplate，绑定现有 dataSource；沿用业务 transactionManager（JpaTransactionManager），不新增同库事务管理器。生产 Mapper 扫描已指定 businessSqlSessionTemplate。分析的数据源和事务管理器继续独立，不参与业务 Mapper 装配。
 
@@ -89,7 +92,9 @@ UUID 处理器保留 Java UUID 与 PostgreSQL UUID，目标模型插入前分配
 
 ReservationCapabilities 供旧实体装配和新批量查询共用时间、状态与子段判定，AccountPolicy 共用账号资格判断；NotificationText 的标量入口与旧实体入口共用模板翻译及历史回退。DTO、业务错误和 Pages 校验保持兼容。
 
-写事务仍只修改 JPA 实体，Mapper 查询入口不自动 flush。预约 / 座位 / 用户 / 图书馆详情、原 rulesFor、冲突检查、额度计算、锁及 AI 确认后的回读继续使用 JPA；不能在第四、五阶段之前把这些调用直接换成 Mapper，也不能将未 flush 的 JPA 对象当作新查询能读取的数据库状态。测试夹具按既有流程显式提交或 flush 后再比较读取。
+第四阶段核心服务直接使用 Row 与 Mapper，创建显式分配 UUID，状态变化通过选定字段的 Wrapper 更新；没有自动脏检查或通用 upsert。WriteSupport 仅组装服务端明确指定的列和值并检查更新行数，不负责追踪对象变化。写后需要生成时间的响应重新读取数据库。候补终结服务同时更新状态并追加事件，保持 MANDATORY；通知失败、事件失败、审计失败或 AI 回执失败会回滚所属业务事务。
+
+过渡期保留 JwtAuthenticationFilter 的 JPA 用户读取、AiActionService 的 JPA 用户锁/refresh 和调度的 JPA ID 查询；核心服务已不注入 EntityManager 或 JPA Repository。AI 规则工具与 JWT 签发增加必要的 Row/标量适配，令牌 claims 和对外 DTO 不变。AI 取消后的详情已读取同事务内执行的 Mapper 写入；其外层仍沿用同一 JpaTransactionManager，不在本阶段替换为第二套业务事务管理器。
 
 ## 时间和调度
 
@@ -102,7 +107,7 @@ ReservationScheduler 每 5 分钟处理预约、每分钟处理候补、每天 0
 
 Hibernate `ddl-auto=none`，没有 Flyway/Liquibase；空库初始化与已有库升级分别由 SQL 和人工操作完成。数据库约束没有时间区间排他约束，API 冲突保证依赖所有写入遵守锁协议；直接 SQL 写入需要自行保持一致性。
 
-Spring 默认 Open EntityManager in View 仍启用，部分 DTO 映射会读取 LAZY 关联；不要在不了解调用路径时关闭它。分页上限 100；导出只取前 5001 条检测是否超过 5000，再用 Apache POI 内存生成 XLSX。
+Spring 的 Open EntityManager in View 配置暂保留，随剩余 JPA 读取退役时一并处理；核心 Row DTO 装配已不依赖 LAZY 关联。分页上限 100；导出只取前 5001 条检测是否超过 5000，再用 Apache POI 内存生成 XLSX。
 
 开发 profile 可自动启动 Compose，但[首次启动指南](../guides/getting-started.md)采用手动基础设施加显式禁用自动管理。镜像采用 Maven/JDK 25 构建、Temurin 25 JRE 运行，运行用户为 libseat。配置与部署限制见[配置参考](../reference/configuration.md)、[部署指南](../guides/deployment.md)。
 

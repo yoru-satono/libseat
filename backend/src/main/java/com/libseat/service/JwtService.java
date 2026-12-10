@@ -29,9 +29,15 @@ public class JwtService {
     }
 
     public String generateAccessToken(User user) {
+        return generateAccessToken(user.getId(),user.getRole());
+    }
+
+    public String generateAccessToken(com.libseat.persistence.model.UserRow user) {return generateAccessToken(user.getId(),user.getRole());}
+
+    public String generateAccessToken(UUID id,com.libseat.entity.UserRole role) {
         return Jwts.builder()
-                .subject(user.getId().toString())
-                .claim("role", user.getRole().name())
+                .subject(id.toString())
+                .claim("role", role.name())
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + accessExpiry * 1000L))
                 .signWith(key())

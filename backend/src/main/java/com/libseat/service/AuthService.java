@@ -1,14 +1,15 @@
 package com.libseat.service;
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.persistence.WriteSupport;
+import com.libseat.common.ErrorCode;
+import com.libseat.exception.BusinessException;
 
 import com.libseat.common.Messages;
+import java.util.UUID;
 
-import com.libseat.common.ErrorCode;
 import com.libseat.dto.auth.*;
 import com.libseat.entity.*;
-import com.libseat.exception.BusinessException;
-import com.libseat.repository.EmailTokenRepository;
-import com.libseat.repository.NotificationRepository;
-import com.libseat.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
@@ -18,23 +19,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
-import java.time.OffsetDateTime;
 import java.util.Base64;
-import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class AuthService extends com.libseat.common.BusinessTime {
 
-    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager em;
-
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final int LOCK_MINUTES = 30;
 
-    private final UserRepository userRepository;
-    private final EmailTokenRepository emailTokenRepository;
-    private final NotificationRepository notificationRepository;
+    private final UserMapper userRepository;
+    private final EmailTokenMapper emailTokenRepository;
+    private final NotificationMapper notificationRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final EmailService emailService;
@@ -51,7 +48,7 @@ public class AuthService extends com.libseat.common.BusinessTime {
             throw new BusinessException(ErrorCode.EMAIL_DUPLICATE);
         }
 
-        User user = new User();
+        UserRow user = new UserRow();
         user.setUserNo(req.getUserNo());
         user.setRealName(req.getRealName());
         user.setPasswordHash(passwordEncoder.encode(req.getPassword()));
@@ -60,23 +57,23 @@ public class AuthService extends com.libseat.common.BusinessTime {
         user.setDepartment(req.getDepartment());
         user.setRole(UserRole.STUDENT);
         user.setStatus(UserStatus.INACTIVE);
-        userRepository.save(user);
+        userRepository.insert(user);
 
         String token = generateSecureToken();
-        EmailToken et = new EmailToken();
-        et.setUser(user);
+        EmailTokenRow et = new EmailTokenRow();
+        et.setUserId(user.getId());
         et.setToken(token);
         et.setType(TokenType.ACTIVATION);
         et.setExpiresAt(timestamp().plusHours(tokenExpiryHours));
-        emailTokenRepository.save(et);
+        emailTokenRepository.insert(et);
 
         emailService.sendActivation(user.getEmail(), user.getRealName(), token);
     }
 
     @Transactional
     public void activate(String token) {
-        EmailToken et = lockedEmailToken(token, TokenType.ACTIVATION);
-        User user = et.getUser();
+        EmailTokenRow et = lockedEmailToken(token, TokenType.ACTIVATION);
+        UserRow user = userRepository.findById(et.getUserId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (user.getStatus() == UserStatus.LOCKED
                 || user.getLockedUntil() != null && user.getLockedUntil().isAfter(timestamp())) {
             throw new BusinessException(ErrorCode.ACCOUNT_LOCKED);
@@ -84,11 +81,13 @@ public class AuthService extends com.libseat.common.BusinessTime {
         et.setUsedAt(timestamp());
         if (user.getStatus() == UserStatus.INACTIVE) user.setStatus(UserStatus.ACTIVE);
         if (user.getEmailVerifiedAt() == null) user.setEmailVerifiedAt(timestamp());
+        WriteSupport.update(emailTokenRepository,"token_id",et.getId(),"used_at",et.getUsedAt());
+        WriteSupport.update(userRepository,"user_id",user.getId(),"status",user.getStatus(),"email_verified_at",user.getEmailVerifiedAt());
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
     public TokenPairResponse login(LoginRequest req) {
-        User user = userRepository.findByUserNo(req.getUserNo())
+        UserRow user = userRepository.findByUserNo(req.getUserNo())
                 .orElseThrow(() -> new BusinessException(ErrorCode.WRONG_CREDENTIALS));
 
         if (user.getStatus() == UserStatus.INACTIVE) {
@@ -107,13 +106,14 @@ public class AuthService extends com.libseat.common.BusinessTime {
             if (failed >= MAX_FAILED_ATTEMPTS) {
                 user.setLockedUntil(timestamp().plusMinutes(LOCK_MINUTES));
                 user.setFailedLoginCount((short) 0);
-                Notification notif = new Notification();
-                notif.setUser(user);
+                NotificationRow notif = new NotificationRow();
+                notif.setUserId(user.getId());
                 notif.setType(NotificationType.ACCOUNT_LOCKED);
                 notif.setTitle(Messages.text(Messages.language(user.getPreferredLocale()), "authService.setTitle"));
-                com.libseat.common.NotificationText.prepare(notif, MAX_FAILED_ATTEMPTS, LOCK_MINUTES);
-                notificationRepository.save(notif);
+                com.libseat.common.NotificationText.prepare(notif, userRepository.findById(notif.getUserId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)), MAX_FAILED_ATTEMPTS, LOCK_MINUTES);
+                notificationRepository.insert(notif);
             }
+            WriteSupport.update(userRepository,"user_id",user.getId(),"failed_login_count",user.getFailedLoginCount(),"locked_until",user.getLockedUntil());
             throw new BusinessException(ErrorCode.WRONG_CREDENTIALS);
         }
 
@@ -121,6 +121,7 @@ public class AuthService extends com.libseat.common.BusinessTime {
         user.setLockedUntil(null);
         user.setLastLoginAt(timestamp());
 
+        WriteSupport.update(userRepository,"user_id",user.getId(),"failed_login_count",user.getFailedLoginCount(),"locked_until",user.getLockedUntil(),"last_login_at",user.getLastLoginAt());
         return buildTokenPair(user);
     }
 
@@ -136,7 +137,7 @@ public class AuthService extends com.libseat.common.BusinessTime {
         }
 
         UUID userId = UUID.fromString(claims.getSubject());
-        User user = userRepository.findById(userId)
+        UserRow user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.TOKEN_INVALID));
 
         var error = com.libseat.common.AccountPolicy.loginError(user, timestamp());
@@ -148,12 +149,12 @@ public class AuthService extends com.libseat.common.BusinessTime {
     public void forgotPassword(ForgotPasswordRequest req) {
         userRepository.findByEmail(req.getEmail()).ifPresent(user -> {
             String token = generateSecureToken();
-            EmailToken et = new EmailToken();
-            et.setUser(user);
+            EmailTokenRow et = new EmailTokenRow();
+            et.setUserId(user.getId());
             et.setToken(token);
             et.setType(TokenType.PASSWORD_RESET);
             et.setExpiresAt(timestamp().plusHours(tokenExpiryHours));
-            emailTokenRepository.save(et);
+            emailTokenRepository.insert(et);
             var locale = user.getPreferredLocale() == null ? Messages.currentLocale() : Messages.language(user.getPreferredLocale());
             Messages.withLocale(locale, () -> emailService.sendPasswordReset(user.getEmail(), user.getRealName(), token));
         });
@@ -161,16 +162,17 @@ public class AuthService extends com.libseat.common.BusinessTime {
 
     @Transactional
     public void resetPassword(ResetPasswordRequest req) {
-        EmailToken et = lockedEmailToken(req.getToken(), TokenType.PASSWORD_RESET);
+        EmailTokenRow et = lockedEmailToken(req.getToken(), TokenType.PASSWORD_RESET);
 
         et.setUsedAt(timestamp());
-        et.getUser().setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
+        WriteSupport.update(emailTokenRepository,"token_id",et.getId(),"used_at",et.getUsedAt());
+        WriteSupport.update(userRepository,"user_id",et.getUserId(),"password_hash",passwordEncoder.encode(req.getNewPassword()));
     }
 
     @Transactional
     public void confirmEmailChange(String token) {
-        EmailToken et = lockedEmailToken(token, TokenType.EMAIL_CHANGE);
-        User user = et.getUser();
+        EmailTokenRow et = lockedEmailToken(token, TokenType.EMAIL_CHANGE);
+        UserRow user = userRepository.findById(et.getUserId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         if (et.getTargetEmail() == null || !et.getTargetEmail().equals(user.getPendingEmail())) {
             throw new BusinessException(ErrorCode.TOKEN_INVALID);
         }
@@ -180,22 +182,23 @@ public class AuthService extends com.libseat.common.BusinessTime {
         user.setEmail(et.getTargetEmail());
         user.setEmailVerifiedAt(timestamp());
         user.setPendingEmail(null);
+        WriteSupport.update(emailTokenRepository,"token_id",et.getId(),"used_at",et.getUsedAt());
+        WriteSupport.update(userRepository,"user_id",user.getId(),"email",user.getEmail(),"email_verified_at",user.getEmailVerifiedAt(),"pending_email",user.getPendingEmail());
     }
 
     /** All consumers lock the user first, matching profile updates and token invalidation. */
-    private EmailToken lockedEmailToken(String token, TokenType type) {
-        EmailToken et = emailTokenRepository.findByToken(token)
+    private EmailTokenRow lockedEmailToken(String token, TokenType type) {
+        EmailTokenRow et = emailTokenRepository.findByToken(token)
                 .orElseThrow(() -> new BusinessException(ErrorCode.TOKEN_INVALID));
         validateEmailToken(et, type);
-        userRepository.lockById(et.getUser().getId());
-        // The initial lookup may predate another transaction's token consumption.
-        em.refresh(et.getUser());
-        em.refresh(et);
+        userRepository.lockById(et.getUserId());
+        et=emailTokenRepository.findById(et.getId()).orElseThrow();
+        // Revalidate after the user lock serializes token consumption.
         validateEmailToken(et, type);
         return et;
     }
 
-    private void validateEmailToken(EmailToken et, TokenType expectedType) {
+    private void validateEmailToken(EmailTokenRow et, TokenType expectedType) {
         if (et.getType() != expectedType || et.getUsedAt() != null) {
             throw new BusinessException(ErrorCode.TOKEN_INVALID);
         }
@@ -204,7 +207,7 @@ public class AuthService extends com.libseat.common.BusinessTime {
         }
     }
 
-    private TokenPairResponse buildTokenPair(User user) {
+    private TokenPairResponse buildTokenPair(UserRow user) {
         return new TokenPairResponse(
                 jwtService.generateAccessToken(user),
                 jwtService.generateRefreshToken(user.getId()),

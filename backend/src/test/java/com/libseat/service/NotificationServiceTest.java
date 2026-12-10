@@ -1,11 +1,12 @@
 package com.libseat.service;
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
 
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.notification.NotificationResponse;
 import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
-import com.libseat.repository.NotificationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,20 +28,25 @@ class NotificationServiceTest {
     @Mock com.libseat.persistence.query.ActivityQueries reads;
 
 
-    @Mock NotificationRepository notificationRepository;
+    @Mock NotificationMapper notificationRepository;
     @InjectMocks NotificationService notificationService;
 
     private UUID userId;
     private UUID notifId;
-    private User user;
+    private UserRow user;
 
     @BeforeEach
     void setUp() {
         userId = UUID.randomUUID();
         notifId = UUID.randomUUID();
-        user = new User();
+        user = new UserRow();
         user.setId(userId);
-    }
+
+        lenient().when(notificationRepository.update(any(),any())).thenReturn(1);
+        java.util.Map<Object,NotificationRow> inserted_notificationRepository=new java.util.HashMap<>();
+        lenient().when(notificationRepository.insert(any(NotificationRow.class))).thenAnswer(inv->{var row=inv.getArgument(0,NotificationRow.class);inserted_notificationRepository.put(row.getId(),row);return 1;});
+        lenient().when(notificationRepository.findById(any())).thenAnswer(inv->Optional.ofNullable(inserted_notificationRepository.get(inv.getArgument(0))).or(()->java.util.Arrays.stream(getClass().getDeclaredFields()).filter(f->f.getType()==NotificationRow.class).map(f->{try{f.setAccessible(true);return (NotificationRow)f.get(this);}catch(Exception e){throw new RuntimeException(e);}}).filter(java.util.Objects::nonNull).filter(row->java.util.Objects.equals(row.getId(),inv.getArgument(0))).findFirst()));
+}
 
     // ── listNotifications ─────────────────────────────────────────────────
 
@@ -66,7 +72,7 @@ class NotificationServiceTest {
 
     @Test
     void markRead_success() {
-        Notification n = notification(userId, false);
+        NotificationRow n = notification(userId, false);
         when(notificationRepository.findById(notifId)).thenReturn(Optional.of(n));
 
         notificationService.markRead(userId, notifId);
@@ -77,7 +83,7 @@ class NotificationServiceTest {
 
     @Test
     void markRead_alreadyRead_noOp() {
-        Notification n = notification(userId, true);
+        NotificationRow n = notification(userId, true);
         n.setReadAt(OffsetDateTime.now().minusMinutes(1));
         OffsetDateTime originalReadAt = n.getReadAt();
         when(notificationRepository.findById(notifId)).thenReturn(Optional.of(n));
@@ -98,7 +104,7 @@ class NotificationServiceTest {
 
     @Test
     void markRead_wrongUser_throws() {
-        Notification n = notification(UUID.randomUUID(), false); // 不同 user
+        NotificationRow n = notification(UUID.randomUUID(), false); // 不同 user
         when(notificationRepository.findById(notifId)).thenReturn(Optional.of(n));
 
         assertThatThrownBy(() -> notificationService.markRead(userId, notifId))
@@ -118,12 +124,12 @@ class NotificationServiceTest {
 
     @Test
     void deleteNotification_success() {
-        Notification n = notification(userId, false);
+        NotificationRow n = notification(userId, false);
         when(notificationRepository.findById(notifId)).thenReturn(Optional.of(n));
 
         notificationService.deleteNotification(userId, notifId);
 
-        verify(notificationRepository).delete(n);
+        verify(notificationRepository).deleteById(n.getId());
     }
 
     @Test
@@ -137,7 +143,7 @@ class NotificationServiceTest {
 
     @Test
     void deleteNotification_wrongUser_throws() {
-        Notification n = notification(UUID.randomUUID(), false);
+        NotificationRow n = notification(UUID.randomUUID(), false);
         when(notificationRepository.findById(notifId)).thenReturn(Optional.of(n));
 
         assertThatThrownBy(() -> notificationService.deleteNotification(userId, notifId))
@@ -147,12 +153,12 @@ class NotificationServiceTest {
 
     // ── helper ────────────────────────────────────────────────────────────
 
-    private Notification notification(UUID ownerId, boolean isRead) {
-        User owner = new User();
+    private NotificationRow notification(UUID ownerId, boolean isRead) {
+        UserRow owner = new UserRow();
         owner.setId(ownerId);
-        Notification n = new Notification();
+        NotificationRow n = new NotificationRow();
         n.setId(notifId);
-        n.setUser(owner);
+        n.setUserId(owner.getId());
         n.setType(NotificationType.RESERVATION_SUCCESS);
         n.setTitle("预约成功");
         n.setContent("内容");

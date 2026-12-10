@@ -1,11 +1,11 @@
 package com.libseat.service;
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
 
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.seat.*;
 import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
-import com.libseat.repository.LibraryRepository;
-import com.libseat.repository.SeatRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,6 +21,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class SeatServiceTest {
+
     @Mock com.libseat.persistence.query.CatalogQueries reads;
 
 
@@ -44,35 +45,45 @@ class SeatServiceTest {
         assertThat(result.floor()).isZero();
     }
 
-    @Mock SeatRepository seatRepository;
-    @Mock com.libseat.repository.ReservationRepository reservations;
-    @Mock com.libseat.repository.WaitlistRepository waitlists;
-    @Mock LibraryRepository libraryRepository;
+    @Mock SeatMapper seatRepository;
+    @Mock com.libseat.persistence.mapper.ReservationMapper reservations;
+    @Mock com.libseat.persistence.mapper.WaitlistMapper waitlists;
+    @Mock LibraryMapper libraryRepository;
     @InjectMocks SeatService seatService;
 
     private UUID seatId;
-    private Seat seat;
-    private Library library;
+    private SeatRow seat;
+    private LibraryRow library;
 
     @BeforeEach
     void setUp() {
         org.springframework.test.util.ReflectionTestUtils.setField(seatService, "reservations", reservations);
         org.springframework.test.util.ReflectionTestUtils.setField(seatService, "waitlists", waitlists);
         seatId = UUID.randomUUID();
-        library = new Library();
+        library = new LibraryRow();
         library.setId(UUID.randomUUID()); library.setName("总馆");
 
-        seat = new Seat();
-        seat.setId(seatId); seat.setLibrary(library);
+        seat = new SeatRow();
+        seat.setId(seatId); seat.setLibraryId(library.getId());
         seat.setSeatNo("3F-001"); seat.setFloor((short) 3);
         seat.setArea(SeatArea.QUIET); seat.setStatus(SeatStatus.AVAILABLE);
         seat.setHasComputer(false); seat.setHasPower(true); seat.setHasWindow(false);
-    }
+
+        lenient().when(seatRepository.update(any(),any())).thenReturn(1);
+        java.util.Map<Object,SeatRow> inserted_seatRepository=new java.util.HashMap<>();
+        lenient().when(seatRepository.insert(any(SeatRow.class))).thenAnswer(inv->{var row=inv.getArgument(0,SeatRow.class);inserted_seatRepository.put(row.getId(),row);return 1;});
+        lenient().when(seatRepository.findById(any())).thenAnswer(inv->Optional.ofNullable(inserted_seatRepository.get(inv.getArgument(0))).or(()->java.util.Arrays.stream(getClass().getDeclaredFields()).filter(f->f.getType()==SeatRow.class).map(f->{try{f.setAccessible(true);return (SeatRow)f.get(this);}catch(Exception e){throw new RuntimeException(e);}}).filter(java.util.Objects::nonNull).filter(row->java.util.Objects.equals(row.getId(),inv.getArgument(0))).findFirst()));
+        lenient().when(seatRepository.lockById(any())).thenAnswer(inv->seatRepository.findById(inv.getArgument(0)));
+        lenient().when(libraryRepository.update(any(),any())).thenReturn(1);
+        java.util.Map<Object,LibraryRow> inserted_libraryRepository=new java.util.HashMap<>();
+        lenient().when(libraryRepository.insert(any(LibraryRow.class))).thenAnswer(inv->{var row=inv.getArgument(0,LibraryRow.class);inserted_libraryRepository.put(row.getId(),row);return 1;});
+        lenient().when(libraryRepository.findById(any())).thenAnswer(inv->Optional.ofNullable(inserted_libraryRepository.get(inv.getArgument(0))).or(()->java.util.Arrays.stream(getClass().getDeclaredFields()).filter(f->f.getType()==LibraryRow.class).map(f->{try{f.setAccessible(true);return (LibraryRow)f.get(this);}catch(Exception e){throw new RuntimeException(e);}}).filter(java.util.Objects::nonNull).filter(row->java.util.Objects.equals(row.getId(),inv.getArgument(0))).findFirst()));
+}
 
     @Test
     @SuppressWarnings("unchecked")
     void listSeats_noFilter_returnsPage() {
-        var expected=com.libseat.dto.PageResult.of(List.of(SeatService.toResponse(seat)),1,1,20);
+        var expected=com.libseat.dto.PageResult.of(List.of(seatService.toResponse(seat)),1,1,20);
         when(reads.seats(null,null,null,null,null,null,null,null,null,true,false,null,1,20)).thenReturn(expected);
         var result=seatService.listSeats(null,null,null,null,null,null,null,1,20);
         assertThat(result).isSameAs(expected);assertThat(result.items().getFirst().seatNo()).isEqualTo("3F-001");
@@ -98,7 +109,8 @@ class SeatServiceTest {
     @Test
     void createSeat_success() {
         when(libraryRepository.findById(library.getId())).thenReturn(Optional.of(library));
-        when(seatRepository.saveAndFlush(any())).thenReturn(seat);
+
+
 
         CreateSeatRequest req = new CreateSeatRequest();
         req.setLibraryId(library.getId()); req.setSeatNo("3F-001");
@@ -106,7 +118,7 @@ class SeatServiceTest {
 
         SeatResponse resp = seatService.createSeat(req);
         assertThat(resp).isNotNull();
-        verify(seatRepository).saveAndFlush(any(Seat.class));
+        verify(seatRepository).insert(any(SeatRow.class));
     }
 
     @Test
@@ -126,6 +138,6 @@ class SeatServiceTest {
     void deleteSeat_success() {
         when(seatRepository.findById(seatId)).thenReturn(Optional.of(seat));
         seatService.deleteSeat(seatId);
-        verify(seatRepository).delete(seat);
+        verify(seatRepository).deleteById(seat.getId());
     }
 }

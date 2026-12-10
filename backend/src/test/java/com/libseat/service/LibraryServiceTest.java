@@ -1,13 +1,12 @@
 package com.libseat.service;
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
 
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.library.CreateLibraryRequest;
 import com.libseat.dto.library.LibraryResponse;
 import com.libseat.dto.library.UpdateLibraryRequest;
-import com.libseat.entity.Library;
 import com.libseat.exception.BusinessException;
-import com.libseat.repository.LibraryRepository;
-import com.libseat.repository.SeatRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,23 +47,33 @@ class LibraryServiceTest {
         assertThat(result.address()).isEqualTo("新地址");
     }
 
-    @Mock LibraryRepository libraryRepository;
-    @Mock SeatRepository seatRepository;
-    @Mock com.libseat.repository.SystemRulesRepository rules;
+    @Mock LibraryMapper libraryRepository;
+    @Mock SeatMapper seatRepository;
+    @Mock com.libseat.persistence.mapper.SystemRulesMapper rules;
     @InjectMocks LibraryService libraryService;
 
     private UUID libraryId;
-    private Library library;
+    private LibraryRow library;
 
     @BeforeEach
     void setUp() {
         org.springframework.test.util.ReflectionTestUtils.setField(libraryService, "rules", rules);
         libraryId = UUID.randomUUID();
-        library = new Library();
+        library = new LibraryRow();
         library.setId(libraryId);
         library.setName("总馆");
         library.setAddress("校园路1号");
-    }
+
+        lenient().when(libraryRepository.update(any(),any())).thenReturn(1);
+        java.util.Map<Object,LibraryRow> inserted_libraryRepository=new java.util.HashMap<>();
+        lenient().when(libraryRepository.insert(any(LibraryRow.class))).thenAnswer(inv->{var row=inv.getArgument(0,LibraryRow.class);inserted_libraryRepository.put(row.getId(),row);return 1;});
+        lenient().when(libraryRepository.findById(any())).thenAnswer(inv->Optional.ofNullable(inserted_libraryRepository.get(inv.getArgument(0))).or(()->java.util.Arrays.stream(getClass().getDeclaredFields()).filter(f->f.getType()==LibraryRow.class).map(f->{try{f.setAccessible(true);return (LibraryRow)f.get(this);}catch(Exception e){throw new RuntimeException(e);}}).filter(java.util.Objects::nonNull).filter(row->java.util.Objects.equals(row.getId(),inv.getArgument(0))).findFirst()));
+        lenient().when(seatRepository.update(any(),any())).thenReturn(1);
+        java.util.Map<Object,SeatRow> inserted_seatRepository=new java.util.HashMap<>();
+        lenient().when(seatRepository.insert(any(SeatRow.class))).thenAnswer(inv->{var row=inv.getArgument(0,SeatRow.class);inserted_seatRepository.put(row.getId(),row);return 1;});
+        lenient().when(seatRepository.findById(any())).thenAnswer(inv->Optional.ofNullable(inserted_seatRepository.get(inv.getArgument(0))).or(()->java.util.Arrays.stream(getClass().getDeclaredFields()).filter(f->f.getType()==SeatRow.class).map(f->{try{f.setAccessible(true);return (SeatRow)f.get(this);}catch(Exception e){throw new RuntimeException(e);}}).filter(java.util.Objects::nonNull).filter(row->java.util.Objects.equals(row.getId(),inv.getArgument(0))).findFirst()));
+        lenient().when(seatRepository.lockById(any())).thenAnswer(inv->seatRepository.findById(inv.getArgument(0)));
+}
 
     // ── listLibraries ─────────────────────────────────────────────────────
 
@@ -99,11 +108,8 @@ class LibraryServiceTest {
     @Test
     void createLibrary_success() {
         when(libraryRepository.existsByName("新馆")).thenReturn(false);
-        when(libraryRepository.save(any())).thenAnswer(i -> {
-            Library lib = i.getArgument(0);
-            lib.setId(UUID.randomUUID());
-            return lib;
-        });
+
+
 
         CreateLibraryRequest req = new CreateLibraryRequest();
         req.setName("新馆"); req.setAddress("东区");
@@ -111,7 +117,7 @@ class LibraryServiceTest {
         LibraryResponse resp = libraryService.createLibrary(req);
 
         assertThat(resp.name()).isEqualTo("新馆");
-        verify(libraryRepository).save(any(Library.class));
+        verify(libraryRepository).insert(any(LibraryRow.class));
     }
 
     @Test
@@ -175,7 +181,7 @@ class LibraryServiceTest {
 
         libraryService.deleteLibrary(libraryId);
 
-        verify(libraryRepository).delete(library);
+        verify(libraryRepository).deleteById(library.getId());
     }
 
     @Test

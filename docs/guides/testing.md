@@ -37,7 +37,7 @@ TestcontainersConfig 使用 `postgres:17-alpine` 和 classpath 中的 `db/init/0
 
 ## MyBatis-Plus 接入验证
 
-2026-12-10 新增持久层原型，现有业务仍走 JPA。在 backend 目录执行：
+2026-12-10 新增持久层原型，核心业务已切换至 Mapper，JPA 事务管理器与部分读取仍保留。在 backend 目录执行：
 
 ```sh
 mvn -B -ntp test '-Dtest=BusinessMybatisIntegrationTest,BusinessMybatisAnalyticsIntegrationTest'
@@ -62,6 +62,20 @@ BusinessQueriesIntegrationTest 使用独立 PostgreSQL、固定上海业务时�
 测试通过 StatementHandler.prepare 拦截器计数实际 SQL；比较少量记录与 100 条记录时的查询次数，验证座位分页不超过两次、预约不超过七次、候补和审计不超过四次。Service 单元测试验证新查询委托与原响应，不再模拟已迁走的 JPA 列表实现。数据库查询正确性由集成断言负责，不用 mock 代替真实数据验证。
 
 现有写流程测试仍需完整执行，尤其是 AI 取消后的同事务回读。迁移没有为查询增加隐式 JPA flush；事务内尚未落库的测试夹具必须先显式 flush，不将测试适配扩展成生产自动刷写行为。
+
+## MyBatis-Plus 核心写入验证
+
+2026-12-10 第四阶段在 backend 目录执行：
+
+```sh
+mvn -B -ntp test '-Dtest=CoreWritePersistenceIntegrationTest,BookingWorkflowIntegrationTest,BusinessErrorRegressionIntegrationTest,ChangeRequestConsistencyIntegrationTest,AiActionIntegrationTest,*ServiceTest,GlobalExceptionHandlerTest'
+```
+
+核心服务测试改用 Row/Mapper，插入、选定字段更新和锁后重读均显式验证；测试用插入捕获仅服务于单元测试的写后回读，不模拟生产脏检查。并发审核与令牌消费的同步代理拦截实际 Mapper 初次读取，保留原屏障、独立连接、一次成功及一次拒绝断言；不再把 JPA Repository 代理注入 Mapper 字段。
+
+CoreWritePersistenceIntegrationTest 使用独立 Testcontainers 数据库并在提交后回读：验证旧 JPA 用户快照不覆盖 Row 修改、账号限制清空、资料及换邮箱持久化；通过测试专属 PostgreSQL 触发器使审计或通知写入失败，确认用户编辑或预约插入整体回滚。触发器仅在测试数据库创建并在每项结束后删除。
+
+BookingWorkflowIntegrationTest、ChangeRequestConsistencyIntegrationTest 和 AiActionIntegrationTest 继续验证额度、续约、签退、候补事件、并发审批、操作幂等及回执失败回滚。GlobalExceptionHandlerTest 使用 PostgreSQL 约束元数据验证错误映射。完整后端回归仍为阶段完成关口；真实模型和负载开关保持关闭。
 
 ## 前端单元测试和构建
 

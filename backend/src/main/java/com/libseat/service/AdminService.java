@@ -1,13 +1,17 @@
 package com.libseat.service;
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.persistence.WriteSupport;
+import com.libseat.common.ErrorCode;
+import com.libseat.exception.BusinessException;
 
 import com.libseat.common.Messages;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.util.UUID;
 
-import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.admin.*;
 import com.libseat.entity.*;
-import com.libseat.exception.BusinessException;
-import com.libseat.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Map;
-import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
@@ -30,17 +33,15 @@ public class AdminService extends com.libseat.common.BusinessTime {
 
     private final com.libseat.persistence.query.AccountQueries accounts;
 
-
-    @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager em;
-
-    private final UserRepository userRepository;
-    private final ReservationRepository reservationRepository;
-    private final UserChangeRequestRepository changeRequestRepository;
-    private final SystemRulesRepository systemRulesRepository;
-    private final AuditLogRepository auditLogRepository;
+    private final UserMapper userRepository;
+    private final SeatMapper seatRepository;
+    private final ReservationMapper reservationRepository;
+    private final UserChangeRequestMapper changeRequestRepository;
+    private final SystemRulesMapper systemRulesRepository;
+    private final AuditLogMapper auditLogRepository;
     private final PasswordEncoder passwordEncoder;
     @org.springframework.beans.factory.annotation.Autowired private ReservationService booking;
-    @org.springframework.beans.factory.annotation.Autowired private LibraryRepository libraries;
+    @org.springframework.beans.factory.annotation.Autowired private LibraryMapper libraries;
 
 
     // ── 用户管理 ───────────────────────────────────────────────────────────
@@ -59,7 +60,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
 
     @Transactional
     public AdminUserResponse updateUser(UUID adminId, UUID userId, UpdateUserRequest req) {
-        User user = findUser(userId);
+        UserRow user = findUser(userId);
 
         Map<String, Object> before = Map.of(
                 "role", user.getRole(), "status", user.getStatus(),
@@ -81,6 +82,10 @@ public class AdminService extends com.libseat.common.BusinessTime {
             user.setNoShowCount((short) 0);
         }
 
+        var patch=Wrappers.<UserRow>lambdaUpdate().eq(UserRow::getId,userId).set(req.getRole()!=null,UserRow::getRole,user.getRole()).set(req.getStatus()!=null,UserRow::getStatus,user.getStatus())
+            .set(req.getStatus()==UserStatus.ACTIVE,UserRow::getLockedUntil,null).set(req.getStatus()==UserStatus.ACTIVE,UserRow::getSuspendedUntil,null).set(req.getStatus()==UserStatus.ACTIVE,UserRow::getFailedLoginCount,(short)0)
+            .set(req.getNewPassword()!=null,UserRow::getPasswordHash,user.getPasswordHash()).set(Boolean.TRUE.equals(req.getResetNoShowCount()),UserRow::getNoShowCount,(short)0);
+        if(patch.getSqlSet()!=null && !patch.getSqlSet().isEmpty())userRepository.update(null,patch);
         Map<String, Object> after = Map.of(
                 "role", user.getRole(), "status", user.getStatus(),
                 "noShowCount", user.getNoShowCount());
@@ -104,7 +109,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
     }
 
     public AdminReservationResponse getAdminReservation(UUID reservationId) {
-        Reservation r = reservationRepository.findById(reservationId)
+        ReservationRow r = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("adminService.message")));
         return toAdminReservation(r);
     }
@@ -127,26 +132,26 @@ public class AdminService extends com.libseat.common.BusinessTime {
     public AdminChangeRequestResponse handleChangeRequest(UUID requestId, UUID adminId,
                                                      HandleChangeRequestRequest req) {
         if (req.getAction() != ChangeRequestStatus.APPROVED && req.getAction() != ChangeRequestStatus.REJECTED) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("adminService.message2"));
-        UserChangeRequest cr = changeRequestRepository.findById(requestId)
+        UserChangeRequestRow cr = changeRequestRepository.findById(requestId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("adminService.message3")));
         // Serialize decisions and other changes to the applicant in user -> request order.
-        userRepository.lockById(cr.getUser().getId());
-        em.refresh(cr.getUser());
-        em.refresh(cr, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        userRepository.lockById(cr.getUserId());
+        cr=changeRequestRepository.lockById(requestId).orElseThrow();
         if (cr.getStatus() != ChangeRequestStatus.PENDING) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("adminService.message4"));
         }
 
-        User admin = findUser(adminId);
+        UserRow admin = findUser(adminId);
         cr.setStatus(req.getAction());
-        cr.setHandledBy(admin);
+        cr.setHandledById(admin.getId());
         cr.setHandleNote(req.getHandleNote());
         cr.setHandledAt(timestamp());
 
         if (req.getAction() == ChangeRequestStatus.APPROVED) {
-            applyFieldChange(cr.getUser(), cr.getFieldName(), cr.getNewValue());
+            applyFieldChange(userRepository.findById(cr.getUserId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)), cr.getFieldName(), cr.getNewValue());
         }
 
+        WriteSupport.update(changeRequestRepository,"request_id",cr.getId(),"status",cr.getStatus(),"handled_by",cr.getHandledById(),"handle_note",cr.getHandleNote(),"handled_at",cr.getHandledAt());
         writeAuditLog(admin, "HANDLE_CHANGE_REQUEST", "change_request", requestId.toString(),
                 Map.of("field", cr.getFieldName(), "action", req.getAction(),
                         "oldValue", cr.getOldValue() != null ? cr.getOldValue() : "",
@@ -155,7 +160,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
         return toAdminChangeRequest(cr);
     }
 
-    private void applyFieldChange(User user, String fieldName, String newValue) {
+    private void applyFieldChange(UserRow user, String fieldName, String newValue) {
         UserService.validateFieldValue(fieldName, newValue);
         switch (fieldName) {
             case "userNo" -> {
@@ -168,6 +173,8 @@ public class AdminService extends com.libseat.common.BusinessTime {
             case "department" -> user.setDepartment(newValue);
             default -> throw new BusinessException(ErrorCode.PARAM_FORMAT_ERROR, Messages.text("adminService.message5") + fieldName);
         }
+        var column=switch(fieldName) {case "userNo" -> "user_no";case "realName" -> "real_name";case "department" -> "department";default -> throw new IllegalArgumentException();};
+        WriteSupport.update(userRepository,"user_id",user.getId(),column,newValue);
     }
 
     // ── 系统规则 ───────────────────────────────────────────────────────────
@@ -186,13 +193,13 @@ public class AdminService extends com.libseat.common.BusinessTime {
     @Transactional
     public void deleteLibraryRules(UUID adminId, UUID libraryId) {
         var r = systemRulesRepository.findByLibraryId(libraryId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        systemRulesRepository.delete(r); writeAuditLog(findUser(adminId), "DELETE_SYSTEM_RULES", "rule", libraryId.toString(), Map.of());
+        systemRulesRepository.deleteById(r.getId()); writeAuditLog(findUser(adminId), "DELETE_SYSTEM_RULES", "rule", libraryId.toString(), Map.of());
     }
     @Transactional
     public SystemRulesResponse updateRules(UUID adminId, UUID libraryId, UpdateSystemRulesRequest req) {
         if (!req.getOpenTimeStart().isBefore(req.getOpenTimeEnd()) || req.getSingleMinMinutes() > req.getSingleMaxHours() * 60 || req.getSingleMaxHours() > req.getDailyMaxHours()) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("adminService.message7"));
-        SystemRules rules = (libraryId == null ? systemRulesRepository.findByLibraryIsNull() : systemRulesRepository.findByLibraryId(libraryId)).orElseGet(SystemRules::new);
-        if (libraryId != null) rules.setLibrary(libraries.findById(libraryId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)));
+        SystemRulesRow rules = (libraryId == null ? systemRulesRepository.findByLibraryIsNull() : systemRulesRepository.findByLibraryId(libraryId)).orElseGet(SystemRulesRow::new);
+        if (libraryId != null) rules.setLibraryId(libraries.findById(libraryId).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)).getId());
 
         rules.setOpenTimeStart(req.getOpenTimeStart());
         rules.setOpenTimeEnd(req.getOpenTimeEnd());
@@ -204,9 +211,10 @@ public class AdminService extends com.libseat.common.BusinessTime {
         rules.setCheckinLateMinutes(req.getCheckinLateMinutes());
         rules.setNoShowThreshold(req.getNoShowThreshold());
         rules.setSuspendDays(req.getSuspendDays());
-        User admin = findUser(adminId);
-        rules.setUpdatedBy(admin);
-        systemRulesRepository.save(rules);
+        UserRow admin = findUser(adminId);
+        rules.setUpdatedById(admin.getId());
+        if(rules.getId()==null)systemRulesRepository.insert(rules);
+        else WriteSupport.update(systemRulesRepository,"rule_id",rules.getId(),"open_time_start",rules.getOpenTimeStart(),"open_time_end",rules.getOpenTimeEnd(),"advance_days_max",rules.getAdvanceDaysMax(),"single_min_minutes",rules.getSingleMinMinutes(),"single_max_hours",rules.getSingleMaxHours(),"daily_max_hours",rules.getDailyMaxHours(),"checkin_early_minutes",rules.getCheckinEarlyMinutes(),"checkin_late_minutes",rules.getCheckinLateMinutes(),"no_show_threshold",rules.getNoShowThreshold(),"suspend_days",rules.getSuspendDays(),"updated_by",rules.getUpdatedById());
 
         writeAuditLog(admin, "UPDATE_SYSTEM_RULES", "rule", String.valueOf(rules.getId()),
                 Map.of("openTimeStart", req.getOpenTimeStart().toString(),
@@ -215,7 +223,7 @@ public class AdminService extends com.libseat.common.BusinessTime {
                         "singleMaxHours", req.getSingleMaxHours(),
                         "dailyMaxHours", req.getDailyMaxHours()));
 
-        return toRulesResponse(rules);
+        return toRulesResponse(systemRulesRepository.findById(rules.getId()).orElseThrow());
     }
 
     // ── 审计日志查询 ───────────────────────────────────────────────────────
@@ -229,25 +237,25 @@ public class AdminService extends com.libseat.common.BusinessTime {
 
     // ── 私有工具 ───────────────────────────────────────────────────────────
 
-    private User findUser(UUID userId) {
+    private UserRow findUser(UUID userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
     }
 
-    private void writeAuditLog(User admin, String actionType, String targetType,
+    private void writeAuditLog(UserRow admin, String actionType, String targetType,
                                String targetId, Map<String, Object> detail) {
-        AuditLog log = new AuditLog();
+        AuditLogRow log = new AuditLogRow();
         var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
         if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes request) log.setIpAddress(request.getRequest().getRemoteAddr());
-        log.setAdmin(admin);
+        log.setAdminId(admin.getId());
         log.setActionType(actionType);
         log.setTargetType(targetType);
         log.setTargetId(targetId);
         log.setDetail(detail);
-        auditLogRepository.save(log);
+        auditLogRepository.insert(log);
     }
 
-    static AdminUserResponse toAdminUser(User u) {
+    static AdminUserResponse toAdminUser(UserRow u) {
         return new AdminUserResponse(
                 u.getId(), u.getUserNo(), u.getRealName(), u.getEmail(),
                 u.getPhone(), u.getDepartment(), u.getRole(), u.getStatus(),
@@ -256,20 +264,20 @@ public class AdminService extends com.libseat.common.BusinessTime {
                 u.getLastLoginAt(), u.getCreatedAt(), u.getEmailVerifiedAt());
     }
 
-    static AdminReservationResponse toAdminReservation(Reservation r) {
-        Seat seat = r.getSeat();
-        User user = r.getUser();
+    AdminReservationResponse toAdminReservation(ReservationRow r) {
+        SeatRow seat = seatRepository.findById(r.getSeatId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+        UserRow user = userRepository.findById(r.getUserId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         return new AdminReservationResponse(
                 r.getId(),
                 user.getId(), user.getUserNo(), user.getRealName(),
-                seat.getId(), seat.getSeatNo(), seat.getLibrary().getName(),
+                seat.getId(), seat.getSeatNo(), libraries.findById(seat.getLibraryId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)).getName(),
                 seat.getFloor(), r.getDate(), r.getStartTime(), r.getEndTime(),
                 seat.getArea(), r.getStatus(),
-                r.getCheckinAt(), r.getCancelledAt(), r.getCreatedAt(), r.localizedCancelReason(), r.getCompletedAt(), r.getParent() == null ? null : r.getParent().getId(), r.getCancelReasonType());
+                r.getCheckinAt(), r.getCancelledAt(), r.getCreatedAt(), com.libseat.common.HistoricalText.cancelReason(r.getCancelReasonType(),r.getCancelReason()), r.getCompletedAt(), r.getParentId() == null ? null : r.getParentId(), r.getCancelReasonType());
     }
 
-    static AdminChangeRequestResponse toAdminChangeRequest(UserChangeRequest cr) {
-        User user = cr.getUser();
+    AdminChangeRequestResponse toAdminChangeRequest(UserChangeRequestRow cr) {
+        UserRow user = userRepository.findById(cr.getUserId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         return new AdminChangeRequestResponse(
                 cr.getId(),
                 user.getId(), user.getUserNo(), user.getRealName(),
@@ -278,17 +286,17 @@ public class AdminService extends com.libseat.common.BusinessTime {
                 cr.getCreatedAt(), cr.getHandledAt());
     }
 
-    static AuditLogResponse toAuditLogResponse(AuditLog l) {
-        User admin = l.getAdmin();
+    AuditLogResponse toAuditLogResponse(AuditLogRow l) {
+        UserRow admin = userRepository.findById(l.getAdminId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         return new AuditLogResponse(
                 l.getId(), admin.getId(), admin.getRealName(),
                 l.getActionType(), l.getTargetType(), l.getTargetId(),
                 l.getDetail(), l.getIpAddress(), l.getCreatedAt());
     }
 
-    static SystemRulesResponse toRulesResponse(SystemRules r) {
-        UUID libraryId = r.getLibrary() != null ? r.getLibrary().getId() : null;
-        String libraryName = r.getLibrary() != null ? r.getLibrary().getName() : null;
+    SystemRulesResponse toRulesResponse(SystemRulesRow r) {
+        UUID libraryId = r.getLibraryId() != null ? r.getLibraryId() : null;
+        String libraryName = r.getLibraryId() != null ? libraries.findById(r.getLibraryId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)).getName() : null;
         return new SystemRulesResponse(
                 r.getId(), libraryId, libraryName,
                 r.getOpenTimeStart(), r.getOpenTimeEnd(),

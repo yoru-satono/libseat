@@ -1,15 +1,16 @@
 package com.libseat.service;
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.common.ErrorCode;
+import com.libseat.exception.BusinessException;
 
 import com.libseat.common.Messages;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.util.UUID;
 
-import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.user.*;
 import com.libseat.entity.*;
-import com.libseat.exception.BusinessException;
-import com.libseat.repository.EmailTokenRepository;
-import com.libseat.repository.UserChangeRequestRepository;
-import com.libseat.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
@@ -27,13 +27,11 @@ public class UserService extends com.libseat.common.BusinessTime {
     private final com.libseat.persistence.query.AccountQueries reads;
 
 
-    private final UserRepository userRepository;
-    private final UserChangeRequestRepository changeRequestRepository;
+    private final UserMapper userRepository;
+    private final UserChangeRequestMapper changeRequestRepository;
     private final PasswordEncoder passwordEncoder;
-    private final EmailTokenRepository emailTokenRepository;
+    private final EmailTokenMapper emailTokenRepository;
     private final EmailService emailService;
-    @jakarta.persistence.PersistenceContext
-    private jakarta.persistence.EntityManager entityManager;
 
     @Value("${app.email.token-expiry-hours:24}")
     private int tokenExpiryHours;
@@ -45,7 +43,7 @@ public class UserService extends com.libseat.common.BusinessTime {
     @Transactional
     public UserProfileResponse updateProfile(UUID userId, UpdateProfileRequest req) {
         userRepository.lockById(userId);
-        User user = findUser(userId);
+        UserRow user = findUser(userId);
 
         if (req.getPreferredLocale() != null) user.setPreferredLocale(req.getPreferredLocale());
 
@@ -57,13 +55,13 @@ public class UserService extends com.libseat.common.BusinessTime {
             user.setPendingEmail(req.getEmail());
 
             String token = generateSecureToken();
-            EmailToken et = new EmailToken();
-            et.setUser(user);
+            EmailTokenRow et = new EmailTokenRow();
+            et.setUserId(user.getId());
             et.setToken(token);
             et.setType(TokenType.EMAIL_CHANGE);
             et.setTargetEmail(req.getEmail());
             et.setExpiresAt(timestamp().plusHours(tokenExpiryHours));
-            emailTokenRepository.save(et);
+            emailTokenRepository.insert(et);
             var locale = user.getPreferredLocale() == null ? Messages.currentLocale() : Messages.language(user.getPreferredLocale());
             Messages.withLocale(locale, () -> emailService.sendEmailChange(req.getEmail(), user.getRealName(), token));
         }
@@ -78,15 +76,20 @@ public class UserService extends com.libseat.common.BusinessTime {
             user.setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
         }
 
+        var patch=Wrappers.<UserRow>lambdaUpdate().eq(UserRow::getId,userId)
+            .set(req.getPreferredLocale()!=null,UserRow::getPreferredLocale,user.getPreferredLocale())
+            .set(req.getEmail()!=null && !req.getEmail().equals(user.getEmail()),UserRow::getPendingEmail,user.getPendingEmail())
+            .set(req.getPhone()!=null,UserRow::getPhone,user.getPhone())
+            .set(req.getNewPassword()!=null,UserRow::getPasswordHash,user.getPasswordHash());
+        if(req.getPreferredLocale()!=null || req.getEmail()!=null && !req.getEmail().equals(user.getEmail()) || req.getPhone()!=null || req.getNewPassword()!=null)userRepository.update(null,patch);
         return toProfile(user);
     }
 
     @Transactional
     public ChangeRequestResponse createChangeRequest(UUID userId, ChangeFieldRequest req) {
         // Share the reviewer lock order, and reload any entity already read by JWT authentication.
-        User user = userRepository.lockById(userId)
+        UserRow user = userRepository.lockById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-        entityManager.refresh(user);
 
         String fieldName = req.getFieldName();
         if (!fieldName.equals("userNo") && !fieldName.equals("realName") && !fieldName.equals("department")) {
@@ -105,15 +108,15 @@ public class UserService extends com.libseat.common.BusinessTime {
             default -> null;
         };
 
-        UserChangeRequest cr = new UserChangeRequest();
-        cr.setUser(user);
+        UserChangeRequestRow cr = new UserChangeRequestRow();
+        cr.setUserId(user.getId());
         cr.setFieldName(fieldName);
         cr.setOldValue(oldValue);
         cr.setNewValue(req.getNewValue());
         cr.setStatus(ChangeRequestStatus.PENDING);
-        changeRequestRepository.save(cr);
+        changeRequestRepository.insert(cr);
 
-        return toChangeRequest(cr);
+        return toChangeRequest(changeRequestRepository.findById(cr.getId()).orElseThrow());
     }
 
     public PageResult<ChangeRequestResponse> listMyChangeRequests(UUID userId, int page, int pageSize) {
@@ -131,19 +134,19 @@ public class UserService extends com.libseat.common.BusinessTime {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
-    User findUser(UUID userId) {
+    UserRow findUser(UUID userId) {
         return userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
     }
 
-    static UserProfileResponse toProfile(User u) {
+    static UserProfileResponse toProfile(UserRow u) {
         return new UserProfileResponse(
                 u.getId(), u.getUserNo(), u.getRealName(), u.getEmail(),
                 u.getPhone(), u.getDepartment(), u.getRole(), u.getStatus(),
                 u.getNoShowCount(), u.getLastLoginAt(), u.getCreatedAt(), u.getPreferredLocale());
     }
 
-    static ChangeRequestResponse toChangeRequest(UserChangeRequest cr) {
+    static ChangeRequestResponse toChangeRequest(UserChangeRequestRow cr) {
         return new ChangeRequestResponse(
                 cr.getId(), cr.getFieldName(), cr.getOldValue(), cr.getNewValue(),
                 cr.getStatus(), cr.getHandleNote(), cr.getCreatedAt(), cr.getHandledAt());

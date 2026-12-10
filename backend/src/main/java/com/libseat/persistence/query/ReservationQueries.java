@@ -31,6 +31,7 @@ public class ReservationQueries {
     private com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ReservationRow> query(UUID owner,ReservationStatus status,LocalDate from,LocalDate to) {
         return Wrappers.<ReservationRow>lambdaQuery().eq(owner!=null,ReservationRow::getUserId,owner).eq(status!=null,ReservationRow::getStatus,status).ge(from!=null,ReservationRow::getDate,from).le(to!=null,ReservationRow::getDate,to).orderByDesc(ReservationRow::getCreatedAt);
     }
+    public ReservationResponse view(ReservationRow row) { return load(List.of(row),true).personal(row); }
     public PageResult<ReservationResponse> personal(UUID owner,ReservationStatus status,LocalDate from,LocalDate to,int number,int size) {
         var page=QuerySupport.<ReservationRow>page(number,size);reservations.selectPage(page,query(owner,status,from,to));var context=load(page.getRecords(),true);
         return QuerySupport.result(page,page.getRecords().stream().map(context::personal).toList(),number,size);

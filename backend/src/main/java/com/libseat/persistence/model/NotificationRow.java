@@ -10,7 +10,7 @@ import lombok.*;
 @TableName(value="notifications", autoResultMap=true)
 @Getter @Setter @NoArgsConstructor
 public class NotificationRow {
-    @TableId(value="notification_id", type=IdType.INPUT) private UUID id;
+    @TableId(value="notification_id", type=IdType.INPUT) private UUID id = UUID.randomUUID();
     private UUID userId;
     private NotificationType type;
     private String title;

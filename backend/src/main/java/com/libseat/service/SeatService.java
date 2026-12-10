@@ -1,21 +1,22 @@
 package com.libseat.service;
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
+import com.libseat.common.ErrorCode;
+import com.libseat.exception.BusinessException;
 
 import com.libseat.common.Messages;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import java.util.UUID;
 
-import com.libseat.common.ErrorCode;
 import com.libseat.dto.PageResult;
 import com.libseat.dto.seat.*;
 import com.libseat.entity.*;
-import com.libseat.exception.BusinessException;
-import com.libseat.repository.LibraryRepository;
-import com.libseat.repository.SeatRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
@@ -24,11 +25,11 @@ public class SeatService {
     private final com.libseat.persistence.query.CatalogQueries reads;
 
 
-    private final SeatRepository seatRepository;
-    private final LibraryRepository libraryRepository;
+    private final SeatMapper seatRepository;
+    private final LibraryMapper libraryRepository;
 
-    @org.springframework.beans.factory.annotation.Autowired private com.libseat.repository.ReservationRepository reservations;
-    @org.springframework.beans.factory.annotation.Autowired private com.libseat.repository.WaitlistRepository waitlists;
+    @org.springframework.beans.factory.annotation.Autowired private com.libseat.persistence.mapper.ReservationMapper reservations;
+    @org.springframework.beans.factory.annotation.Autowired private com.libseat.persistence.mapper.WaitlistMapper waitlists;
 
     public PageResult<SeatResponse> listSeats(Short floor, SeatArea area,
                                               Boolean hasComputer, Boolean hasPower,
@@ -48,11 +49,11 @@ public class SeatService {
 
     @Transactional
     public SeatResponse createSeat(CreateSeatRequest req) {
-        Library library = libraryRepository.findById(req.getLibraryId())
+        LibraryRow library = libraryRepository.findById(req.getLibraryId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("seatService.message2")));
 
-        Seat seat = new Seat();
-        seat.setLibrary(library);
+        SeatRow seat = new SeatRow();
+        seat.setLibraryId(library.getId());
         seat.setSeatNo(req.getSeatNo());
         seat.setFloor(req.getFloor());
         seat.setArea(req.getArea());
@@ -64,8 +65,8 @@ public class SeatService {
         seat.setPosY(req.getPosY());
         byte[] token = new byte[32]; new java.security.SecureRandom().nextBytes(token);
         seat.setQrToken(java.util.HexFormat.of().formatHex(token));
-        if (seatRepository.existsByLibraryIdAndSeatNo(seat.getLibrary().getId(), seat.getSeatNo())) throw new BusinessException(ErrorCode.SEAT_NO_DUPLICATE);
-        seatRepository.saveAndFlush(seat);
+        if (seatRepository.existsByLibraryIdAndSeatNo(seat.getLibraryId(), seat.getSeatNo())) throw new BusinessException(ErrorCode.SEAT_NO_DUPLICATE);
+        seatRepository.insert(seat);
 
         return toResponse(seat);
     }
@@ -76,8 +77,8 @@ public class SeatService {
             throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("seatService.message3"));
         }
         seatRepository.lockById(seatId);
-        Seat seat = findSeat(seatId);
-        if (req.getSeatNo() != null && !req.getSeatNo().equals(seat.getSeatNo()) && seatRepository.existsByLibraryIdAndSeatNo(seat.getLibrary().getId(), req.getSeatNo())) throw new BusinessException(ErrorCode.SEAT_NO_DUPLICATE);
+        SeatRow seat = findSeat(seatId);
+        if (req.getSeatNo() != null && !req.getSeatNo().equals(seat.getSeatNo()) && seatRepository.existsByLibraryIdAndSeatNo(seat.getLibraryId(), req.getSeatNo())) throw new BusinessException(ErrorCode.SEAT_NO_DUPLICATE);
 
         if (req.getSeatNo() != null) seat.setSeatNo(req.getSeatNo());
         if (req.getFloor() != null) seat.setFloor(req.getFloor());
@@ -89,27 +90,32 @@ public class SeatService {
         if (req.getPosX() != null) seat.setPosX(req.getPosX());
         if (req.getPosY() != null) seat.setPosY(req.getPosY());
 
+        var patch=Wrappers.<SeatRow>lambdaUpdate().eq(SeatRow::getId,seatId)
+            .set(req.getSeatNo()!=null,SeatRow::getSeatNo,seat.getSeatNo()).set(req.getFloor()!=null,SeatRow::getFloor,seat.getFloor()).set(req.getArea()!=null,SeatRow::getArea,seat.getArea())
+            .set(req.getHasComputer()!=null,SeatRow::getHasComputer,seat.getHasComputer()).set(req.getHasPower()!=null,SeatRow::getHasPower,seat.getHasPower()).set(req.getHasWindow()!=null,SeatRow::getHasWindow,seat.getHasWindow())
+            .set(req.getStatus()!=null,SeatRow::getStatus,seat.getStatus()).set(req.getPosX()!=null,SeatRow::getPosX,seat.getPosX()).set(req.getPosY()!=null,SeatRow::getPosY,seat.getPosY());
+        if(patch.getSqlSet()!=null && !patch.getSqlSet().isEmpty())seatRepository.update(null,patch);
         return toResponse(seat);
     }
 
     @Transactional
     public void deleteSeat(UUID seatId) {
-        Seat seat = findSeat(seatId);
+        SeatRow seat = findSeat(seatId);
         seatRepository.lockById(seatId);
         if (reservations.existsBySeatId(seatId) || waitlists.existsBySeatId(seatId)) throw new BusinessException(ErrorCode.PARAM_INVALID, Messages.message("seatService.message4"));
-        seatRepository.delete(seat);
+        seatRepository.deleteById(seat.getId());
     }
 
-    private Seat findSeat(UUID seatId) {
+    private SeatRow findSeat(UUID seatId) {
         return seatRepository.findById(seatId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, Messages.message("seatService.message5")));
     }
 
-    static SeatResponse toResponse(Seat s) {
+    SeatResponse toResponse(SeatRow s) {
         return new SeatResponse(
                 s.getId(),
-                s.getLibrary().getId(),
-                s.getLibrary().getName(),
+                s.getLibraryId(),
+                libraryRepository.findById(s.getLibraryId()).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND)).getName(),
                 s.getSeatNo(),
                 s.getFloor(),
                 s.getArea(),

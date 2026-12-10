@@ -21,17 +21,24 @@ public final class NotificationText {
         };
     }
     private NotificationText() {}
-    public static void prepare(Notification n, Object... arguments) {
-        String id = n.getType().name() + ":v1";
-        if (n.getType() == com.libseat.entity.NotificationType.RESERVATION_CANCELLED && arguments.length == 0) id = "ADMIN_CANCELLED:v1";
-        var t = template(id);
-        if (t == null || t.arguments().size() != arguments.length) throw new IllegalArgumentException("Notification template arguments do not match");
-        var values = new LinkedHashMap<String, String>();
-        for (int i = 0; i < arguments.length; i++) values.put(t.arguments().get(i), String.valueOf(arguments[i]));
-        n.setTemplateId(id); n.setTemplateArgs(values);
-        var locale = Messages.language(n.getUser().getPreferredLocale());
-        n.setTitle(Messages.text(locale, t.title()));
-        n.setContent(body(t, values, locale));
+    public record Prepared(String templateId,Map<String,String> arguments,String title,String content) {}
+    private static Prepared prepare(com.libseat.entity.NotificationType type,String preferred,Object... arguments) {
+        String id=type.name()+":v1";
+        if(type==com.libseat.entity.NotificationType.RESERVATION_CANCELLED && arguments.length==0)id="ADMIN_CANCELLED:v1";
+        var t=template(id);
+        if(t==null || t.arguments().size()!=arguments.length)throw new IllegalArgumentException("Notification template arguments do not match");
+        var values=new LinkedHashMap<String,String>();
+        for(int i=0;i<arguments.length;i++)values.put(t.arguments().get(i),String.valueOf(arguments[i]));
+        var locale=Messages.language(preferred);
+        return new Prepared(id,values,Messages.text(locale,t.title()),body(t,values,locale));
+    }
+    public static void prepare(Notification n,Object... arguments) {
+        var p=prepare(n.getType(),n.getUser().getPreferredLocale(),arguments);
+        n.setTemplateId(p.templateId());n.setTemplateArgs(p.arguments());n.setTitle(p.title());n.setContent(p.content());
+    }
+    public static void prepare(com.libseat.persistence.model.NotificationRow n,com.libseat.persistence.model.UserRow user,Object... arguments) {
+        var p=prepare(n.getType(),user.getPreferredLocale(),arguments);
+        n.setTemplateId(p.templateId());n.setTemplateArgs(p.arguments());n.setTitle(p.title());n.setContent(p.content());
     }
     private static String body(Template t, Map<String, String> values, Locale locale) {
         String text = Messages.text(locale, t.body());

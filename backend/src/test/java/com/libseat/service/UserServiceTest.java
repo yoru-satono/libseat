@@ -1,11 +1,11 @@
 package com.libseat.service;
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
 
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.user.*;
 import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
-import com.libseat.repository.UserChangeRequestRepository;
-import com.libseat.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,27 +25,37 @@ class UserServiceTest {
     @Mock com.libseat.persistence.query.AccountQueries reads;
 
 
-    @Mock UserRepository userRepository;
-    @Mock UserChangeRequestRepository changeRequestRepository;
+    @Mock UserMapper userRepository;
+    @Mock UserChangeRequestMapper changeRequestRepository;
     @Mock PasswordEncoder passwordEncoder;
-    @Mock com.libseat.repository.EmailTokenRepository emailTokenRepository;
+    @Mock com.libseat.persistence.mapper.EmailTokenMapper emailTokenRepository;
     @Mock EmailService emailService;
     @Mock jakarta.persistence.EntityManager entityManager;
     @InjectMocks UserService userService;
 
-    private User user;
+    private UserRow user;
     private UUID userId;
 
     @BeforeEach
     void setUp() {
-        org.springframework.test.util.ReflectionTestUtils.setField(userService, "entityManager", entityManager);
         userId = UUID.randomUUID();
-        user = new User();
+        user = new UserRow();
         user.setId(userId); user.setUserNo("S001"); user.setRealName("张三");
         user.setEmail("a@b.com"); user.setRole(UserRole.STUDENT);
         user.setStatus(UserStatus.ACTIVE);
         user.setFailedLoginCount((short) 0); user.setNoShowCount((short) 0);
-    }
+
+        lenient().when(userRepository.update(any(),any())).thenReturn(1);
+        java.util.Map<Object,UserRow> inserted_userRepository=new java.util.HashMap<>();
+        lenient().when(userRepository.insert(any(UserRow.class))).thenAnswer(inv->{var row=inv.getArgument(0,UserRow.class);inserted_userRepository.put(row.getId(),row);return 1;});
+        lenient().when(userRepository.findById(any())).thenAnswer(inv->Optional.ofNullable(inserted_userRepository.get(inv.getArgument(0))).or(()->java.util.Arrays.stream(getClass().getDeclaredFields()).filter(f->f.getType()==UserRow.class).map(f->{try{f.setAccessible(true);return (UserRow)f.get(this);}catch(Exception e){throw new RuntimeException(e);}}).filter(java.util.Objects::nonNull).filter(row->java.util.Objects.equals(row.getId(),inv.getArgument(0))).findFirst()));
+        lenient().when(userRepository.lockById(any())).thenAnswer(inv->userRepository.findById(inv.getArgument(0)));
+        lenient().when(changeRequestRepository.update(any(),any())).thenReturn(1);
+        java.util.Map<Object,UserChangeRequestRow> inserted_changeRequestRepository=new java.util.HashMap<>();
+        lenient().when(changeRequestRepository.insert(any(UserChangeRequestRow.class))).thenAnswer(inv->{var row=inv.getArgument(0,UserChangeRequestRow.class);inserted_changeRequestRepository.put(row.getId(),row);return 1;});
+        lenient().when(changeRequestRepository.findById(any())).thenAnswer(inv->Optional.ofNullable(inserted_changeRequestRepository.get(inv.getArgument(0))).or(()->java.util.Arrays.stream(getClass().getDeclaredFields()).filter(f->f.getType()==UserChangeRequestRow.class).map(f->{try{f.setAccessible(true);return (UserChangeRequestRow)f.get(this);}catch(Exception e){throw new RuntimeException(e);}}).filter(java.util.Objects::nonNull).filter(row->java.util.Objects.equals(row.getId(),inv.getArgument(0))).findFirst()));
+        lenient().when(changeRequestRepository.lockById(any())).thenAnswer(inv->changeRequestRepository.findById(inv.getArgument(0)));
+}
 
     @Test
     void getProfile_returnsDto() {
@@ -67,7 +77,8 @@ class UserServiceTest {
     void updateProfile_changeEmail_success() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(userRepository.existsByEmail("new@b.com")).thenReturn(false);
-        when(emailTokenRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+
 
         UpdateProfileRequest req = new UpdateProfileRequest(); req.setEmail("new@b.com");
         userService.updateProfile(userId, req);
@@ -106,11 +117,8 @@ class UserServiceTest {
         when(userRepository.lockById(userId)).thenReturn(Optional.of(user));
         when(changeRequestRepository.existsByUserIdAndFieldNameAndStatus(userId, "realName", ChangeRequestStatus.PENDING))
                 .thenReturn(false);
-        when(changeRequestRepository.save(any())).thenAnswer(i -> {
-            UserChangeRequest cr = i.getArgument(0);
-            cr.setId(UUID.randomUUID());
-            return cr;
-        });
+
+
 
         ChangeFieldRequest req = new ChangeFieldRequest(); req.setFieldName("realName"); req.setNewValue("李四");
         ChangeRequestResponse resp = userService.createChangeRequest(userId, req);

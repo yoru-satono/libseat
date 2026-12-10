@@ -11,7 +11,7 @@ import lombok.*;
 @TableName(value="seats", autoResultMap=true)
 @Getter @Setter @NoArgsConstructor
 public class SeatRow {
-    @TableId(value="seat_id", type=IdType.INPUT) private UUID id;
+    @TableId(value="seat_id", type=IdType.INPUT) private UUID id = UUID.randomUUID();
     private UUID libraryId;
     private String seatNo;
     private Short floor;

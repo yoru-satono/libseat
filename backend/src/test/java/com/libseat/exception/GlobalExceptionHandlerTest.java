@@ -28,8 +28,11 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void pendingRequestUniqueIndexUsesTheSameBusinessError() {
-        var violation = mock(org.hibernate.exception.ConstraintViolationException.class);
-        when(violation.getConstraintName()).thenReturn("uq_user_change_requests_pending");
+        var violation = mock(org.postgresql.util.PSQLException.class);
+        var metadata=mock(org.postgresql.util.ServerErrorMessage.class);
+        when(violation.getServerErrorMessage()).thenReturn(metadata);
+        when(violation.getSQLState()).thenReturn("23505");
+        when(metadata.getConstraint()).thenReturn("uq_user_change_requests_pending");
         var result = handler.handleIntegrity(new org.springframework.dao.DataIntegrityViolationException("write failed", violation));
         assertThat(result.getCode()).isEqualTo("A0400");
         assertThat(result.getMessage()).isEqualTo("该字段已有待审核申请");
@@ -38,8 +41,11 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void unrelatedConstraintDoesNotUseThePendingRequestMessage() {
-        var violation = mock(org.hibernate.exception.ConstraintViolationException.class);
-        when(violation.getConstraintName()).thenReturn("other_constraint");
+        var violation = mock(org.postgresql.util.PSQLException.class);
+        var metadata=mock(org.postgresql.util.ServerErrorMessage.class);
+        when(violation.getServerErrorMessage()).thenReturn(metadata);
+        when(violation.getSQLState()).thenReturn("23505");
+        when(metadata.getConstraint()).thenReturn("other_constraint");
         var result = handler.handleIntegrity(new org.springframework.dao.DataIntegrityViolationException("write failed", violation));
         assertThat(result.getCode()).isEqualTo("A0400");
         assertThat(result.getMessage()).isEqualTo("数据重复或仍被其他记录引用，无法完成操作");

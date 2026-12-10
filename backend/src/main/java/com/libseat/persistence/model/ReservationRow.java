@@ -10,7 +10,7 @@ import lombok.*;
 @TableName(value="reservations", autoResultMap=true)
 @Getter @Setter @NoArgsConstructor
 public class ReservationRow {
-    @TableId(value="reservation_id", type=IdType.INPUT) private UUID id;
+    @TableId(value="reservation_id", type=IdType.INPUT) private UUID id = UUID.randomUUID();
     private UUID userId;
     private UUID seatId;
     private LocalDate date;

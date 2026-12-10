@@ -10,7 +10,7 @@ import lombok.*;
 @TableName(value="waitlist_events", autoResultMap=true)
 @Getter @Setter @NoArgsConstructor
 public class WaitlistEventRow {
-    @TableId(value="event_id", type=IdType.INPUT) private UUID id;
+    @TableId(value="event_id", type=IdType.INPUT) private UUID id = UUID.randomUUID();
     private UUID waitlistId;
     private OffsetDateTime occurredAt;
     private WaitlistStatus fromStatus;

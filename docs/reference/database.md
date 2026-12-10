@@ -6,11 +6,11 @@
 
 2026-11-27 补充核对：AI5 新增 ai_reports 表和独立增量迁移；此前一致性修复的同用户同字段 PENDING 部分唯一索引，以及 AI3 的 ai_actions 表和增量迁移继续保留，见下文。
 
-核对日期：2026-11-27；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原业务 10 张表加 ai_actions、ai_reports、waitlist_events 和 waitlist_collection_config，共 14 张表；9 个 ENUM 不变。初始化和业务升级脚本仅指业务库。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，业务 ORM 映射位于 `backend/src/main/java/com/libseat/entity`，ai_actions 和 ai_reports 使用 JdbcTemplate 管理。
+核对日期：2026-11-27；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原业务 10 张表加 ai_actions、ai_reports、waitlist_events 和 waitlist_collection_config，共 14 张表；9 个 ENUM 不变。初始化和业务升级脚本仅指业务库。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，核心业务映射位于 `backend/src/main/java/com/libseat/persistence/model`，原 `entity` JPA 映射暂留给过渡读取和测试，ai_actions 和 ai_reports 使用 JdbcTemplate 管理。
 
 ## 业务库与在线分析边界
 
-当前业务库共 14 张表。在线分析直接读取同一业务库，使用独立只读账号、连接池和 REPEATABLE READ 快照，与 JPA 业务写连接隔离；不部署独立数仓或编排数据库。
+当前业务库共 14 张表。在线分析直接读取同一业务库，使用独立只读账号、连接池和 REPEATABLE READ 快照，与业务写连接隔离；不部署独立数仓或编排数据库。
 
 只读列级授权由 [01_reader.sql](../../backend/sql/analytics/01_reader.sql)维护，不向分析角色开放密码、令牌或完整个人资料。启用前按已有业务库结构补齐迁移和授权，步骤见[在线接入指南](../guides/online-analytics.md)。Ollama/pgvector 知识库仍为独立服务，其索引不属于业务表。
 
@@ -24,7 +24,7 @@
 | seats | seat_id UUID | library_id、seat_no、floor、area、设备布尔值、status、pos_x/y、qr_token、时间戳 |
 | reservations | reservation_id UUID | user_id、seat_id、date、start_time/end_time、status、parent_id 自关联、checkin_at、cancelled_at、cancel_reason、completed_at、时间戳 |
 | waitlists | waitlist_id UUID | user_id、seat_id、date、原时段、status、offered_start_time/end_time、notified_at、expires_at、created_at |
-| waitlist_events | event_id UUID | waitlist_id 级联删除、occurred_at、from_status/to_status、event_type、terminal_reason、适用通知时段与截止、reservation_id、conversion_source；JPA 实体；创建/终结部分唯一索引 |
+| waitlist_events | event_id UUID | waitlist_id 级联删除、occurred_at、from_status/to_status、event_type、terminal_reason、适用通知时段与截止、reservation_id、conversion_source；Mapper 显式写入；创建/终结部分唯一索引 |
 | waitlist_collection_config | singleton boolean | 唯一 true 行、started_at；初始化及升级一次保存，重跑不重置；JDBC 只读覆盖查询 |
 | system_rules | rule_id BIGINT identity | 可空 library_id、十项规则参数、updated_by、updated_at；library_id 为 null 表示全局 |
 | user_change_requests | request_id UUID | user_id、field_name、old_value/new_value、status、handled_by、handle_note、created_at/handled_at |
@@ -33,7 +33,7 @@
 | ai_actions | action_id UUID | owner_id、conversation/source 关联、action_type/status、administrator、固定 target/hash、result/error、created_at/expires_at/completed_at |
 | ai_reports | report_id UUID | owner_id、request_id、query/filter_hash、status、locale、document/selection JSONB、provider/model、提示词/模板版本、用量/耗时、失败原因及创建/完成时间；删除用户时级联删除 |
 
-原业务表的 UUID 主键在 SQL 有 gen_random_uuid() 默认值，应用实体也通过 JPA UUID 策略生成；ai_actions 和 ai_reports 的主键由应用显式生成。时间戳为 TIMESTAMPTZ，预约日期/起止为 DATE/TIME。前端 posX/posY 对应 NUMERIC(7,2)，而非整数网格。
+原业务表的 UUID 主键在 SQL 有 gen_random_uuid() 默认值，核心 Row 在插入前由应用分配 UUID；过渡 JPA 实体保留原 UUID 策略；ai_actions 和 ai_reports 的主键由应用显式生成。时间戳为 TIMESTAMPTZ，预约日期/起止为 DATE/TIME。前端 posX/posY 对应 NUMERIC(7,2)，而非整数网格。
 
 ```mermaid
 erDiagram

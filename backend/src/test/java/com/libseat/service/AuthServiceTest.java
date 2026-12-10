@@ -1,12 +1,11 @@
 package com.libseat.service;
+import com.libseat.persistence.model.*;
+import com.libseat.persistence.mapper.*;
 
 import com.libseat.common.ErrorCode;
 import com.libseat.dto.auth.*;
 import com.libseat.entity.*;
 import com.libseat.exception.BusinessException;
-import com.libseat.repository.EmailTokenRepository;
-import com.libseat.repository.NotificationRepository;
-import com.libseat.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,9 +26,9 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
-    @Mock UserRepository userRepository;
-    @Mock EmailTokenRepository emailTokenRepository;
-    @Mock NotificationRepository notificationRepository;
+    @Mock UserMapper userRepository;
+    @Mock EmailTokenMapper emailTokenRepository;
+    @Mock NotificationMapper notificationRepository;
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtService;
     @Mock EmailService emailService;
@@ -39,8 +38,21 @@ class AuthServiceTest {
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(authService, "tokenExpiryHours", 24);
-        ReflectionTestUtils.setField(authService, "em", em);
-    }
+
+        lenient().when(userRepository.update(any(),any())).thenReturn(1);
+        java.util.Map<Object,UserRow> inserted_userRepository=new java.util.HashMap<>();
+        lenient().when(userRepository.insert(any(UserRow.class))).thenAnswer(inv->{var row=inv.getArgument(0,UserRow.class);inserted_userRepository.put(row.getId(),row);return 1;});
+        lenient().when(userRepository.findById(any())).thenAnswer(inv->Optional.ofNullable(inserted_userRepository.get(inv.getArgument(0))).or(()->java.util.Arrays.stream(getClass().getDeclaredFields()).filter(f->f.getType()==UserRow.class).map(f->{try{f.setAccessible(true);return (UserRow)f.get(this);}catch(Exception e){throw new RuntimeException(e);}}).filter(java.util.Objects::nonNull).filter(row->java.util.Objects.equals(row.getId(),inv.getArgument(0))).findFirst()));
+        lenient().when(userRepository.lockById(any())).thenAnswer(inv->userRepository.findById(inv.getArgument(0)));
+        lenient().when(emailTokenRepository.update(any(),any())).thenReturn(1);
+        java.util.Map<Object,EmailTokenRow> inserted_emailTokenRepository=new java.util.HashMap<>();
+        lenient().when(emailTokenRepository.insert(any(EmailTokenRow.class))).thenAnswer(inv->{var row=inv.getArgument(0,EmailTokenRow.class);inserted_emailTokenRepository.put(row.getId(),row);return 1;});
+        lenient().when(emailTokenRepository.findById(any())).thenAnswer(inv->Optional.ofNullable(inserted_emailTokenRepository.get(inv.getArgument(0))).or(()->java.util.Arrays.stream(getClass().getDeclaredFields()).filter(f->f.getType()==EmailTokenRow.class).map(f->{try{f.setAccessible(true);return (EmailTokenRow)f.get(this);}catch(Exception e){throw new RuntimeException(e);}}).filter(java.util.Objects::nonNull).filter(row->java.util.Objects.equals(row.getId(),inv.getArgument(0))).findFirst()));
+        lenient().when(notificationRepository.update(any(),any())).thenReturn(1);
+        java.util.Map<Object,NotificationRow> inserted_notificationRepository=new java.util.HashMap<>();
+        lenient().when(notificationRepository.insert(any(NotificationRow.class))).thenAnswer(inv->{var row=inv.getArgument(0,NotificationRow.class);inserted_notificationRepository.put(row.getId(),row);return 1;});
+        lenient().when(notificationRepository.findById(any())).thenAnswer(inv->Optional.ofNullable(inserted_notificationRepository.get(inv.getArgument(0))).or(()->java.util.Arrays.stream(getClass().getDeclaredFields()).filter(f->f.getType()==NotificationRow.class).map(f->{try{f.setAccessible(true);return (NotificationRow)f.get(this);}catch(Exception e){throw new RuntimeException(e);}}).filter(java.util.Objects::nonNull).filter(row->java.util.Objects.equals(row.getId(),inv.getArgument(0))).findFirst()));
+}
 
     // ── register ──────────────────────────────────────────────────────────
 
@@ -56,7 +68,7 @@ class AuthServiceTest {
 
         authService.register(req);
 
-        verify(userRepository).save(any(User.class));
+        verify(userRepository).insert(any(UserRow.class));
         verify(emailService).sendActivation(eq("a@b.com"), eq("张三"), anyString());
     }
 
@@ -87,7 +99,7 @@ class AuthServiceTest {
 
     @Test
     void login_success_returnsTokenPair() {
-        User user = activeUser();
+        UserRow user = activeUser();
         when(userRepository.findByUserNo("S001")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("pass", "hashed")).thenReturn(true);
         when(jwtService.generateAccessToken(user)).thenReturn("access");
@@ -103,7 +115,7 @@ class AuthServiceTest {
 
     @Test
     void login_wrongPassword_incrementsFailedCount() {
-        User user = activeUser();
+        UserRow user = activeUser();
         when(userRepository.findByUserNo("S001")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(any(), any())).thenReturn(false);
 
@@ -117,7 +129,7 @@ class AuthServiceTest {
 
     @Test
     void login_fiveFailures_locksAccount() {
-        User user = activeUser();
+        UserRow user = activeUser();
         user.setFailedLoginCount((short) 4);
         when(userRepository.findByUserNo("S001")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches(any(), any())).thenReturn(false);
@@ -131,7 +143,7 @@ class AuthServiceTest {
 
     @Test
     void login_lockedAccount_throws() {
-        User user = activeUser();
+        UserRow user = activeUser();
         user.setLockedUntil(OffsetDateTime.now().plusHours(1));
         when(userRepository.findByUserNo("S001")).thenReturn(Optional.of(user));
 
@@ -143,7 +155,7 @@ class AuthServiceTest {
 
     @Test
     void login_inactiveAccount_throws() {
-        User user = activeUser(); user.setStatus(UserStatus.INACTIVE);
+        UserRow user = activeUser(); user.setStatus(UserStatus.INACTIVE);
         when(userRepository.findByUserNo("S001")).thenReturn(Optional.of(user));
 
         LoginRequest req = new LoginRequest(); req.setUserNo("S001"); req.setPassword("pass");
@@ -156,13 +168,15 @@ class AuthServiceTest {
 
     @Test
     void activate_success() {
-        User user = activeUser(); user.setStatus(UserStatus.INACTIVE);
-        EmailToken et = new EmailToken();
-        et.setUser(user); et.setToken("tok");
+        UserRow user = activeUser(); user.setStatus(UserStatus.INACTIVE);
+        EmailTokenRow et = new EmailTokenRow();
+        et.setUserId(user.getId()); et.setToken("tok");
         et.setType(TokenType.ACTIVATION);
         et.setExpiresAt(OffsetDateTime.now().plusHours(1));
 
         when(emailTokenRepository.findByToken("tok")).thenReturn(Optional.of(et));
+        lenient().when(emailTokenRepository.findById(et.getId())).thenReturn(Optional.of(et));
+        lenient().when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
         authService.activate("tok");
 
@@ -172,13 +186,15 @@ class AuthServiceTest {
 
     @Test
     void activate_expiredToken_throws() {
-        User user = activeUser();
-        EmailToken et = new EmailToken();
-        et.setUser(user); et.setToken("tok");
+        UserRow user = activeUser();
+        EmailTokenRow et = new EmailTokenRow();
+        et.setUserId(user.getId()); et.setToken("tok");
         et.setType(TokenType.ACTIVATION);
         et.setExpiresAt(OffsetDateTime.now().minusHours(1));
 
         when(emailTokenRepository.findByToken("tok")).thenReturn(Optional.of(et));
+        lenient().when(emailTokenRepository.findById(et.getId())).thenReturn(Optional.of(et));
+        lenient().when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
         assertThatThrownBy(() -> authService.activate("tok"))
                 .isInstanceOf(BusinessException.class)
@@ -190,7 +206,7 @@ class AuthServiceTest {
     @Test
     void refresh_validToken_returnsNewPair() {
         UUID id = UUID.randomUUID();
-        User user = activeUser(); user.setId(id);
+        UserRow user = activeUser(); user.setId(id);
 
         io.jsonwebtoken.Claims claims = mock(io.jsonwebtoken.Claims.class);
         when(claims.get("tokenType", String.class)).thenReturn("refresh");
@@ -210,15 +226,17 @@ class AuthServiceTest {
 
     @Test
     void confirmEmailChange_success() {
-        User user = activeUser();
+        UserRow user = activeUser();
         user.setPendingEmail("new@b.com");
-        EmailToken et = new EmailToken();
-        et.setUser(user); et.setToken("tok");
+        EmailTokenRow et = new EmailTokenRow();
+        et.setUserId(user.getId()); et.setToken("tok");
         et.setType(TokenType.EMAIL_CHANGE);
         et.setTargetEmail("new@b.com");
         et.setExpiresAt(OffsetDateTime.now().plusHours(1));
 
         when(emailTokenRepository.findByToken("tok")).thenReturn(Optional.of(et));
+        lenient().when(emailTokenRepository.findById(et.getId())).thenReturn(Optional.of(et));
+        lenient().when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
         authService.confirmEmailChange("tok");
 
@@ -229,15 +247,17 @@ class AuthServiceTest {
 
     @Test
     void confirmEmailChange_expiredToken_throws() {
-        User user = activeUser();
+        UserRow user = activeUser();
         user.setPendingEmail("new@b.com");
-        EmailToken et = new EmailToken();
-        et.setUser(user); et.setToken("tok");
+        EmailTokenRow et = new EmailTokenRow();
+        et.setUserId(user.getId()); et.setToken("tok");
         et.setType(TokenType.EMAIL_CHANGE);
         et.setTargetEmail("new@b.com");
         et.setExpiresAt(OffsetDateTime.now().minusHours(1));
 
         when(emailTokenRepository.findByToken("tok")).thenReturn(Optional.of(et));
+        lenient().when(emailTokenRepository.findById(et.getId())).thenReturn(Optional.of(et));
+        lenient().when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
         assertThatThrownBy(() -> authService.confirmEmailChange("tok"))
                 .isInstanceOf(BusinessException.class)
@@ -246,14 +266,16 @@ class AuthServiceTest {
 
     @Test
     void confirmEmailChange_noPendingEmail_throws() {
-        User user = activeUser(); // pendingEmail 为 null
-        EmailToken et = new EmailToken();
-        et.setUser(user); et.setToken("tok");
+        UserRow user = activeUser(); // pendingEmail 为 null
+        EmailTokenRow et = new EmailTokenRow();
+        et.setUserId(user.getId()); et.setToken("tok");
         et.setType(TokenType.EMAIL_CHANGE);
         et.setTargetEmail("new@b.com");
         et.setExpiresAt(OffsetDateTime.now().plusHours(1));
 
         when(emailTokenRepository.findByToken("tok")).thenReturn(Optional.of(et));
+        lenient().when(emailTokenRepository.findById(et.getId())).thenReturn(Optional.of(et));
+        lenient().when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
 
         assertThatThrownBy(() -> authService.confirmEmailChange("tok"))
                 .isInstanceOf(BusinessException.class)
@@ -262,8 +284,8 @@ class AuthServiceTest {
 
     // ── helper ────────────────────────────────────────────────────────────
 
-    private User activeUser() {
-        User u = new User();
+    private UserRow activeUser() {
+        UserRow u = new UserRow();
         u.setId(UUID.randomUUID());
         u.setUserNo("S001");
         u.setPasswordHash("hashed");
