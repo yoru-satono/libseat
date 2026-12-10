@@ -67,6 +67,18 @@ Result 包含 code、message、data、timestamp，成功码 00000。过滤器鉴
 
 AnalyticsFacade统一连接看板、AI工具和当前周报，仅调用在线业务库内核。独立只读Hikari池2连接、等待1秒、事务/语句5秒、在途5；每次响应在REPEATABLE READ快照中计算，固定asOf。两期及逐馆结果共用快照，来源BUSINESS_DB。不创建旧数仓数据源或执行离线查询。启用条件、SQL和诊断见[内核指南](../guides/online-analytics-kernel.md)。
 
+## MyBatis-Plus 迁移基础设施
+
+2026-12-10 第二阶段接入 MyBatis-Plus 3.5.18，使用 Boot 4 专用 Starter 和同版本分页模块。现有业务仍由 JPA Repository 执行，未切换预约、账号、候补或 AI 操作路径。
+
+`com.libseat.persistence.BusinessMybatisConfiguration` 显式建立 businessSqlSessionFactory 与 businessSqlSessionTemplate，绑定现有 dataSource；沿用业务 transactionManager（JpaTransactionManager），不新增同库事务管理器。后续 Mapper 扫描必须指定 businessSqlSessionTemplate。分析的数据源和事务管理器继续独立，不参与业务 Mapper 装配。
+
+MyBatis 使用 STATEMENT 本地缓存、关闭二级缓存、SIMPLE 执行器和驼峰映射；PostgreSQL 分页插件限制每页 100 条，越界页不自动回到首页。接口层仍由 Pages 校验非法页码和大小，不将插件截断行为替代接口参数校验；导出不得复用该分页限制。
+
+UUID 处理器保留 Java UUID 与 PostgreSQL UUID，目标模型插入前分配 UUID；identity 主键回填。九种业务枚举按名字以 JDBC OTHER 绑定，兼容原生 ENUM 和文本列。JSONB 的两种 Map 处理器使用 Jackson 3、PostgreSQL PGobject，按字段显式指定并启用结果映射，不全局注册 Map；Wrapper 写 JSONB 时也应显式指定对应处理器。PostgreSQL 驱动因此作为编译依赖。
+
+生成时间保留数据库默认值和更新时间触发器，原型模型不写这些字段，插入或更新后回读取得数据库值。测试专属模型和 Mapper 位于测试源码的 persistence.probe 包，不进入生产映射或暴露新接口。真实 PostgreSQL 原型验证类型、分页、同事务 JPA/Mapper/JDBC 回滚、锁竞争及 JDBC 写后重新查询；运行入口见[测试指南](../guides/testing.md#mybatis-plus-接入验证)。
+
 ## 时间和调度
 
 BusinessTime 依赖 Clock Bean，默认 Asia/Shanghai；服务测试可替换 Clock。预约使用 LocalDate/LocalTime，动作时间采用 OffsetDateTime 并截断至微秒；JWT 过期判断使用系统毫秒时间。Result.timestamp 使用独立的系统 OffsetDateTime，不应据此推断业务时钟测试时间。

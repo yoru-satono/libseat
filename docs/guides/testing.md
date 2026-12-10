@@ -35,6 +35,20 @@ TestcontainersConfig 使用 `postgres:17-alpine` 和 classpath 中的 `db/init/0
 
 测试报告在 `backend/target/surefire-reports`。`-DskipTests` 的构建不能作为测试通过证据。
 
+## MyBatis-Plus 接入验证
+
+2026-12-10 新增持久层原型，现有业务仍走 JPA。在 backend 目录执行：
+
+```sh
+mvn -B -ntp test '-Dtest=BusinessMybatisIntegrationTest,BusinessMybatisAnalyticsIntegrationTest'
+```
+
+两种上下文分别关闭和启用在线分析，各执行七项真实数据库验证。测试共享独立 PostgreSQL 17 容器，命名 libseat-test-mybatis-<后缀>，只加载 schema，不连接开发库；每项开始前清理自己的容器数据。测试关闭 Compose 自动启动、调度和 AI，不调用真实模型。
+
+覆盖自动 CRUD/分页/字段清空、UUID 和 identity、九种原生枚举与文本枚举、JSONB、微秒时间与生成时间回读；验证 JPA、Mapper、JdbcTemplate 同事务提交和回滚，以及缓存不遮蔽 JDBC 写入。并发锁测试使用两条连接和同步信号，以 pg_stat_activity 的锁等待状态确认阻塞，再验证前一事务提交后的最新值。
+
+本组没有替代既有预约、候补、审核和 AI 确认回归；迁移每个阶段仍需运行完整后端普通测试。真实模型与负载测试须继续保持各自显式开关关闭。源代码、完整命令和测试数量以当前运行记录为准，不累计历史报告。
+
 ## 前端单元测试和构建
 
 在 `frontend` 目录运行：
