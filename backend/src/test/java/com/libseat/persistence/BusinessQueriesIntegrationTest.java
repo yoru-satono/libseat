@@ -67,7 +67,7 @@ class BusinessQueriesIntegrationTest {
         var all=catalog.seats(null,null,null,null,null,null,null,null,null,true,false,null,1,20);assertThat(all.items()).allSatisfy(s->assertThat(s.availableForPeriod()).isNull());
         assertThatThrownBy(()->catalog.seats(null,null,null,null,null,null,null,null,null,true,false,null,0,20)).hasFieldOrPropertyWithValue("errorCode",ErrorCode.PARAM_INVALID);
     }
-    @Test void reservationProjectionMatchesJpaAndHasBoundedQueries() {
+    @Test void reservationProjectionMatchesDetailAndHasBoundedQueries() {
         var old=booking.getReservation(owner,root);counter.count.set(0);
         var page=reservations.personal(owner,null,null,null,1,20);assertThat(page.items()).containsExactly(old);int small=counter.count.get();assertThat(small).isLessThanOrEqualTo(7);
         jdbc.update("insert into reservations(user_id,seat_id,date,start_time,end_time,status) select ?,?,'2026-12-10','09:00','10:00','ACTIVE' from generate_series(1,99)",owner,seat);
@@ -75,7 +75,7 @@ class BusinessQueriesIntegrationTest {
         assertThat(reservations.personal(owner,null,null,null,50,20).items()).isEmpty();
         assertThatThrownBy(()->reservations.personal(owner,null,null,null,1,101)).hasFieldOrPropertyWithValue("errorCode",ErrorCode.PARAM_INVALID);
     }
-    @Test void renewalChildAndSuspensionMatchJpaCapabilities() {
+    @Test void renewalChildAndSuspensionMatchDetailCapabilities() {
         jdbc.update("update reservations set status='CHECKED_IN',end_time='09:10' where reservation_id=?",root);
         assertThat(reservations.personal(owner,null,null,null,1,20).items()).containsExactly(booking.getReservation(owner,root));
         UUID child=UUID.randomUUID();jdbc.update("insert into reservations(reservation_id,user_id,seat_id,date,start_time,end_time,status,parent_id) values(?,?,?,'2026-12-10','09:10','10:00','CHECKED_IN',?)",child,owner,seat,root);

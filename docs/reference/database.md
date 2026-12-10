@@ -6,7 +6,7 @@
 
 2026-11-27 补充核对：AI5 新增 ai_reports 表和独立增量迁移；此前一致性修复的同用户同字段 PENDING 部分唯一索引，以及 AI3 的 ai_actions 表和增量迁移继续保留，见下文。
 
-核对日期：2026-11-27；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原业务 10 张表加 ai_actions、ai_reports、waitlist_events 和 waitlist_collection_config，共 14 张表；9 个 ENUM 不变。初始化和业务升级脚本仅指业务库。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，核心业务映射位于 `backend/src/main/java/com/libseat/persistence/model`，原 `entity` JPA 映射暂留给历史测试，ai_actions 和 ai_reports 使用 JdbcTemplate 管理。
+核对日期：2026-11-27；业务基线：`7a0db25`；M3 功能基线：`ed36554`；交付命名基线：`f1c9a62`。原业务 10 张表加 ai_actions、ai_reports、waitlist_events 和 waitlist_collection_config，共 14 张表；9 个 ENUM 不变。初始化和业务升级脚本仅指业务库。PostgreSQL 17，结构依据 [01_schema.sql](../../backend/sql/init/01_schema.sql)，开发数据依据 [02_seed.sql](../../backend/sql/init/02_seed.sql)，核心业务映射位于 `backend/src/main/java/com/libseat/persistence/model`，`entity` 包保留业务枚举，ai_actions 和 ai_reports 使用 JdbcTemplate 管理。
 
 ## 业务库与在线分析边界
 
@@ -33,7 +33,7 @@
 | ai_actions | action_id UUID | owner_id、conversation/source 关联、action_type/status、administrator、固定 target/hash、result/error、created_at/expires_at/completed_at |
 | ai_reports | report_id UUID | owner_id、request_id、query/filter_hash、status、locale、document/selection JSONB、provider/model、提示词/模板版本、用量/耗时、失败原因及创建/完成时间；删除用户时级联删除 |
 
-原业务表的 UUID 主键在 SQL 有 gen_random_uuid() 默认值，核心 Row 在插入前由应用分配 UUID；过渡 JPA 实体保留原 UUID 策略；ai_actions 和 ai_reports 的主键由应用显式生成。时间戳为 TIMESTAMPTZ，预约日期/起止为 DATE/TIME。前端 posX/posY 对应 NUMERIC(7,2)，而非整数网格。
+原业务表的 UUID 主键在 SQL 有 gen_random_uuid() 默认值，核心 Row 在插入前由应用分配 UUID；ai_actions 和 ai_reports 的主键由应用显式生成。时间戳为 TIMESTAMPTZ，预约日期/起止为 DATE/TIME。前端 posX/posY 对应 NUMERIC(7,2)，而非整数网格。
 
 ```mermaid
 erDiagram

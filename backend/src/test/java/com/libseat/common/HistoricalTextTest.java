@@ -1,6 +1,7 @@
 package com.libseat.common;
 
 import com.libseat.entity.*;
+import com.libseat.persistence.model.*;
 import com.libseat.exception.BusinessException;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -8,23 +9,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class HistoricalTextTest {
     @Test void notificationRendersWithoutChangingTheOriginalSnapshot() {
-        var n = new Notification(); var u = new User(); u.setPreferredLocale("zh-CN"); n.setUser(u);
+        var n = new NotificationRow(); var u = new UserRow(); u.setPreferredLocale("zh-CN"); n.setUserId(u.getId());
         n.setType(NotificationType.RESERVATION_SUCCESS);
-        NotificationText.prepare(n, "原始馆名", "2026-12-02", "09:00", "10:00", "A01");
+        NotificationText.prepare(n, u, "原始馆名", "2026-12-02", "09:00", "10:00", "A01");
         String original = n.getContent();
         Messages.withLocale(Locale.US, () -> {
-            assertThat(NotificationText.render(n)[1]).contains("原始馆名", "A01").isNotEqualTo(original);
+            assertThat(NotificationText.render(n.getTemplateId(),n.getTemplateArgs(),n.getTitle(),n.getContent())[1]).contains("原始馆名", "A01").isNotEqualTo(original);
         });
         assertThat(n.getContent()).isEqualTo(original);
         n.setTemplateArgs(Map.of());
-        assertThat(NotificationText.render(n)[1]).isEqualTo(original);
+        assertThat(NotificationText.render(n.getTemplateId(),n.getTemplateArgs(),n.getTitle(),n.getContent())[1]).isEqualTo(original);
         n.setTemplateId("future:v2");
-        assertThat(NotificationText.render(n)[1]).isEqualTo(original);
+        assertThat(NotificationText.render(n.getTemplateId(),n.getTemplateArgs(),n.getTitle(),n.getContent())[1]).isEqualTo(original);
     }
     @Test void numericLockArgumentsSurviveJsonCompatibleStorage() {
-        var n = new Notification(); var u = new User(); n.setUser(u); n.setType(NotificationType.ACCOUNT_LOCKED);
-        NotificationText.prepare(n, 5, 30);
-        Messages.withLocale(Locale.US, () -> assertThat(NotificationText.render(n)[1]).contains("5", "30"));
+        var n = new NotificationRow(); var u = new UserRow(); n.setUserId(u.getId()); n.setType(NotificationType.ACCOUNT_LOCKED);
+        NotificationText.prepare(n, u, 5, 30);
+        Messages.withLocale(Locale.US, () -> assertThat(NotificationText.render(n.getTemplateId(),n.getTemplateArgs(),n.getTitle(),n.getContent())[1]).contains("5", "30"));
     }
     @Test void cancellationKeepsUserInputAndLegacyText() {
         Messages.withLocale(Locale.US, () -> {

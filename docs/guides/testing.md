@@ -37,7 +37,7 @@ TestcontainersConfig 使用 `postgres:17-alpine` 和 classpath 中的 `db/init/0
 
 ## MyBatis-Plus 接入验证
 
-2026-12-10 新增持久层原型，核心业务已切换至 Mapper，业务已使用 JDBC 事务管理器，旧 JPA 映射仍供历史测试使用。在 backend 目录执行：
+2026-12-10 新增持久层原型，业务与测试均使用 Mapper/JDBC，已移除 JPA 运行依赖。在 backend 目录执行：
 
 ```sh
 mvn -B -ntp test '-Dtest=BusinessMybatisIntegrationTest,BusinessMybatisAnalyticsIntegrationTest'
@@ -45,7 +45,7 @@ mvn -B -ntp test '-Dtest=BusinessMybatisIntegrationTest,BusinessMybatisAnalytics
 
 两种上下文分别关闭和启用在线分析，各执行七项真实数据库验证。测试共享独立 PostgreSQL 17 容器，命名 libseat-test-mybatis-<后缀>，只加载 schema，不连接开发库；每项开始前清理自己的容器数据。测试关闭 Compose 自动启动、调度和 AI，不调用真实模型。
 
-覆盖自动 CRUD/分页/字段清空、UUID 和 identity、九种原生枚举与文本枚举、JSONB、微秒时间与生成时间回读；验证 JPA、Mapper、JdbcTemplate 同事务提交和回滚，以及缓存不遮蔽 JDBC 写入。并发锁测试使用两条连接和同步信号，以 pg_stat_activity 的锁等待状态确认阻塞，再验证前一事务提交后的最新值。
+覆盖自动 CRUD/分页/字段清空、UUID 和 identity、九种原生枚举与文本枚举、JSONB、微秒时间与生成时间回读；验证 Mapper、JdbcTemplate 同事务提交和回滚，并确认上下文不创建 entityManagerFactory，以及缓存不遮蔽 JDBC 写入。并发锁测试使用两条连接和同步信号，以 pg_stat_activity 的锁等待状态确认阻塞，再验证前一事务提交后的最新值。
 
 本组没有替代既有预约、候补、审核和 AI 确认回归；迁移每个阶段仍需运行完整后端普通测试。真实模型与负载测试须继续保持各自显式开关关闭。源代码、完整命令和测试数量以当前运行记录为准，不累计历史报告。
 
@@ -59,9 +59,9 @@ mvn -B -ntp test '-Dtest=BusinessQueriesIntegrationTest,*ServiceTest'
 
 BusinessQueriesIntegrationTest 使用独立 PostgreSQL、固定上海业务时钟，覆盖 11 个生产模型的列映射、座位筛选与相邻时段、预约详情与批量投影对比、续约和暂停状态、馆级规则、双语及历史文本、候补与 JSONB 审计，以及 5000/5001 条导出边界。
 
-测试通过 StatementHandler.prepare 拦截器计数实际 SQL；比较少量记录与 100 条记录时的查询次数，验证座位分页不超过两次、预约不超过七次、候补和审计不超过四次。Service 单元测试验证新查询委托与原响应，不再模拟已迁走的 JPA 列表实现。数据库查询正确性由集成断言负责，不用 mock 代替真实数据验证。
+测试通过 StatementHandler.prepare 拦截器计数实际 SQL；比较少量记录与 100 条记录时的查询次数，验证座位分页不超过两次、预约不超过七次、候补和审计不超过四次。Service 单元测试验证新查询委托与原响应，不模拟旧列表实现。数据库查询正确性由集成断言负责，不用 mock 代替真实数据验证。
 
-现有写流程测试仍需完整执行，尤其是 AI 取消后的同事务回读。迁移没有为查询增加隐式 JPA flush；事务内尚未落库的测试夹具必须先显式 flush，不将测试适配扩展成生产自动刷写行为。
+现有写流程测试仍需完整执行，尤其是 AI 取消后的同事务回读。测试夹具通过显式 Mapper/JDBC 写入；验证提交结果时另开事务读取，不能以内存对象的属性作为落库证据。
 
 ## MyBatis-Plus 核心写入验证
 
@@ -71,7 +71,7 @@ BusinessQueriesIntegrationTest 使用独立 PostgreSQL、固定上海业务时�
 mvn -B -ntp test '-Dtest=CoreWritePersistenceIntegrationTest,BookingWorkflowIntegrationTest,BusinessErrorRegressionIntegrationTest,ChangeRequestConsistencyIntegrationTest,AiActionIntegrationTest,*ServiceTest,GlobalExceptionHandlerTest'
 ```
 
-核心服务测试改用 Row/Mapper，插入、选定字段更新和锁后重读均显式验证；测试用插入捕获仅服务于单元测试的写后回读，不模拟生产脏检查。并发审核与令牌消费的同步代理拦截实际 Mapper 初次读取，保留原屏障、独立连接、一次成功及一次拒绝断言；不再把 JPA Repository 代理注入 Mapper 字段。
+核心服务测试改用 Row/Mapper，插入、选定字段更新和锁后重读均显式验证；测试用插入捕获仅服务于单元测试的写后回读，不模拟生产脏检查。并发审核与令牌消费的同步代理拦截实际 Mapper 初次读取，保留原屏障、独立连接、一次成功及一次拒绝断言；测试代理与生产 Mapper 类型一致。
 
 CoreWritePersistenceIntegrationTest 使用独立 Testcontainers 数据库并在提交后回读：验证提前读取的 Row 快照不覆盖后续修改、账号限制清空、资料及换邮箱持久化；通过测试专属 PostgreSQL 触发器使审计或通知写入失败，确认用户编辑或预约插入整体回滚。触发器仅在测试数据库创建并在每项结束后删除。
 

@@ -1,6 +1,5 @@
 package com.libseat.common;
 
-import com.libseat.entity.Notification;
 import java.util.*;
 
 /** Versioned notification templates. Unknown historical records remain readable. */
@@ -32,10 +31,6 @@ public final class NotificationText {
         var locale=Messages.language(preferred);
         return new Prepared(id,values,Messages.text(locale,t.title()),body(t,values,locale));
     }
-    public static void prepare(Notification n,Object... arguments) {
-        var p=prepare(n.getType(),n.getUser().getPreferredLocale(),arguments);
-        n.setTemplateId(p.templateId());n.setTemplateArgs(p.arguments());n.setTitle(p.title());n.setContent(p.content());
-    }
     public static void prepare(com.libseat.persistence.model.NotificationRow n,com.libseat.persistence.model.UserRow user,Object... arguments) {
         var p=prepare(n.getType(),user.getPreferredLocale(),arguments);
         n.setTemplateId(p.templateId());n.setTemplateArgs(p.arguments());n.setTitle(p.title());n.setContent(p.content());
@@ -44,9 +39,6 @@ public final class NotificationText {
         String text = Messages.text(locale, t.body());
         if (t.arguments().equals(List.of("until"))) return text + values.get("until");
         return String.format(locale, text, t.arguments().stream().map(k -> t.body().equals("authService.setContent") ? Integer.valueOf(values.get(k)) : values.get(k)).toArray());
-    }
-    public static String[] render(Notification n) {
-        return render(n.getTemplateId(), n.getTemplateArgs(), n.getTitle(), n.getContent());
     }
     public static String[] render(String templateId, Map<String,String> values, String title, String content) {
         var t = template(templateId);

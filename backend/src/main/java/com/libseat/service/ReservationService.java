@@ -304,7 +304,7 @@ public class ReservationService extends com.libseat.common.BusinessTime {
     private void convertMatching(ReservationRow r, UUID confirmedWaitlist) {
         if (waitlists == null) return;
         for (var w : waitlists.findBySeatIdAndDateAndStatusIn(r.getSeatId(), r.getDate(), EnumSet.of(WaitlistStatus.WAITING, WaitlistStatus.NOTIFIED))) {
-            if (w.getUserId().equals(r.getUserId()) && !r.getStartTime().isBefore(w.getStartTime()) && !r.getEndTime().isAfter(w.getEndTime())) events.terminate(w, WaitlistEvent.Reason.CONVERTED, r, w.getId().equals(confirmedWaitlist) ? WaitlistEvent.Source.WAITLIST_CONFIRM : WaitlistEvent.Source.RESERVATION_MATCH, timestamp());
+            if (w.getUserId().equals(r.getUserId()) && !r.getStartTime().isBefore(w.getStartTime()) && !r.getEndTime().isAfter(w.getEndTime())) events.terminate(w, WaitlistTerminalReason.CONVERTED, r, w.getId().equals(confirmedWaitlist) ? WaitlistConversionSource.WAITLIST_CONFIRM : WaitlistConversionSource.RESERVATION_MATCH, timestamp());
         }
     }
     public void release(ReservationRow r, LocalTime start, LocalTime end) {

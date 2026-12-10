@@ -15,11 +15,11 @@ public class WaitlistEventRow {
     private OffsetDateTime occurredAt;
     private WaitlistStatus fromStatus;
     private WaitlistStatus toStatus;
-    private WaitlistEvent.Type eventType;
-    private WaitlistEvent.Reason terminalReason;
+    private WaitlistEventType eventType;
+    private WaitlistTerminalReason terminalReason;
     private LocalTime offeredStartTime;
     private LocalTime offeredEndTime;
     private OffsetDateTime notificationDeadline;
     private UUID reservationId;
-    private WaitlistEvent.Source conversionSource;
+    private WaitlistConversionSource conversionSource;
 }

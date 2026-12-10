@@ -2,7 +2,7 @@ package com.libseat.ai.knowledge;
 
 import tools.jackson.databind.ObjectMapper;
 
-/** Small indexing entry point; never starts the business application, JPA, schedulers or chat model. */
+/** Small indexing entry point; never starts the business application, schedulers or chat model. */
 public final class KnowledgeCli {
     public static void main(String[] args) {
         String action = args.length == 0 ? "status" : args[0];

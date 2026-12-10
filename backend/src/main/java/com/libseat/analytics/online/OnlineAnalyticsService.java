@@ -80,7 +80,7 @@ public final class OnlineAnalyticsService {
             if(start==null || q.dateFrom().atStartOfDay(ZONE).toInstant().isBefore(start)) reasons.add("BEFORE_COLLECTION");
             if(incomplete>0) reasons.add("INCOMPLETE_PROCESS"); if(complete==0) reasons.add("NO_COMPLETE_SAMPLES");
             var distribution=new ArrayList<ReasonCount>();
-            if(complete>0) for(var reason:com.libseat.entity.WaitlistEvent.Reason.values()) distribution.add(new ReasonCount(reason.name(),tree.path("reasons").has(reason.name())?n(tree.path("reasons"),reason.name()):0));
+            if(complete>0) for(var reason:com.libseat.entity.WaitlistTerminalReason.values()) distribution.add(new ReasonCount(reason.name(),tree.path("reasons").has(reason.name())?n(tree.path("reasons"),reason.name()):0));
             long numerator=n(tree,"convertedNotified"),denominator=n(tree,"terminalNotified");
             return new WaitlistProcess(metadata(s),filter(s,q),q.dateFrom(),q.dateTo(),status(q.dateTo(),asOf),
                 new ProcessCoverage(start,complete,incomplete,reasons.isEmpty()?"SUFFICIENT":"INSUFFICIENT",List.copyOf(reasons)),List.copyOf(distribution),

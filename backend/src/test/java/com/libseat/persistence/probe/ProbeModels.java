@@ -41,6 +41,6 @@ public final class ProbeModels {
         private UUID waitlistId;
         private OffsetDateTime occurredAt;
         private WaitlistStatus fromStatus, toStatus;
-        private WaitlistEvent.Type eventType;
+        private WaitlistEventType eventType;
     }
 }

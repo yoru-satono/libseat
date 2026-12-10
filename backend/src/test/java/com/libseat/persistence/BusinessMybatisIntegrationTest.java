@@ -63,6 +63,7 @@ class BusinessMybatisIntegrationTest {
         u.setEmail(u.getId()+"@fixture.invalid");u.setPasswordHash("fixture");u.setRole(UserRole.STUDENT);u.setStatus(UserStatus.ACTIVE);return u;
     }
     @Test void wiringAndReadOnlyIsolation() {
+        assertThat(context.containsBean("entityManagerFactory")).isFalse();
         assertThat(factory.getConfiguration().getEnvironment().getDataSource()).isSameAs(source);
         assertThat(manager).isInstanceOf(org.springframework.jdbc.support.JdbcTransactionManager.class);
         assertThat(((org.springframework.jdbc.support.JdbcTransactionManager)manager).getDataSource()).isSameAs(source);
@@ -115,7 +116,7 @@ class BusinessMybatisIntegrationTest {
         jdbc.update("insert into libraries(library_id,name) values(?,'probe')",library);
         jdbc.update("insert into seats(seat_id,library_id,seat_no,floor,area) values(?,?,'1',1,'QUIET')",seat,library);
         jdbc.update("insert into waitlists(waitlist_id,user_id,seat_id,date,start_time,end_time,expires_at) values(?,?,?,current_date,'09:00','10:00',current_timestamp+interval '1 hour')",wait,u.getId(),seat);
-        var e=new WaitlistEventRow();e.setId(UUID.randomUUID());e.setWaitlistId(wait);e.setOccurredAt(OffsetDateTime.now().withNano(123456000));e.setToStatus(WaitlistStatus.WAITING);e.setEventType(WaitlistEvent.Type.CREATED);events.insert(e);
+        var e=new WaitlistEventRow();e.setId(UUID.randomUUID());e.setWaitlistId(wait);e.setOccurredAt(OffsetDateTime.now().withNano(123456000));e.setToStatus(WaitlistStatus.WAITING);e.setEventType(WaitlistEventType.CREATED);events.insert(e);
         var read=events.selectById(e.getId());assertThat(read.getFromStatus()).isNull();assertThat(read.getToStatus()).isEqualTo(WaitlistStatus.WAITING);assertThat(read.getOccurredAt().toInstant()).isEqualTo(e.getOccurredAt().toInstant());
         assertThat(jdbc.queryForObject("select pg_typeof(to_status)::text from waitlist_events where event_id=?",String.class,e.getId())).isEqualTo("character varying");
         assertThat(events.selectCount(Wrappers.<WaitlistEventRow>lambdaQuery().eq(WaitlistEventRow::getToStatus,WaitlistStatus.WAITING))).isEqualTo(1);

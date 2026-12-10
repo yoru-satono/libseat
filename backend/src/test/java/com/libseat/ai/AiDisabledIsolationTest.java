@@ -23,7 +23,7 @@ class AiDisabledIsolationTest {
     @Autowired ObjectProvider<AiGateway> gateway;
     @Autowired UserMapper users;
 
-    @Test void disabledAiNeedsNoCredentialsAndBusinessJpaStillWorks() {
+    @Test void disabledAiNeedsNoCredentialsAndBusinessPersistenceStillWorks() {
         assertFalse(ai.enabled());
         assertNull(gateway.getIfAvailable());
         assertEquals(0, users.selectCount(null));

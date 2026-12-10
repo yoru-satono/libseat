@@ -294,7 +294,7 @@ class BookingWorkflowIntegrationTest extends RepositoryTestBase {
         var occupiedLater=reserve(owner,"13:00","14:00");
         var req=new JoinWaitlistRequest();req.setSeatId(seatId);req.setDate(date);req.setStartTime(LocalTime.of(13,0));req.setEndTime(LocalTime.of(14,0));
         var later=queue.joinWaitlist(guest.getId(),req);
-        // An injected database failure verifies the real commit boundary, including deferred JPA writes.
+        // An injected database failure verifies the real commit boundary, including business writes and event insertion.
         jdbc.execute("CREATE FUNCTION phase4_fail_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected event failure'; END $$");
         jdbc.execute("CREATE TRIGGER phase4_fail_event BEFORE INSERT ON waitlist_events FOR EACH ROW EXECUTE FUNCTION phase4_fail_event()");
         try {

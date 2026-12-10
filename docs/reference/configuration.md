@@ -42,7 +42,6 @@ Compose 的 `prod` 是服务选择 profile，`SPRING_PROFILES_ACTIVE=prod` 是 S
 | `app.jwt.refresh-token-expiration` | `604800` 秒 | `APP_JWT_REFRESHTOKENEXPIRATION` |
 | `app.email.token-expiry-hours` | `24` 小时 | `APP_EMAIL_TOKENEXPIRYHOURS` |
 | `server.servlet.context-path` | `/api` | `SERVER_SERVLET_CONTEXTPATH` |
-| `spring.jpa.hibernate.ddl-auto` | `none` | `SPRING_JPA_HIBERNATE_DDL_AUTO` |
 
 使用属性命令行形式时，例如 `java -jar app.jar --app.jwt.access-token-expiration=7200`。业务时钟明确使用 `Asia/Shanghai`，不是依靠容器 TZ 实现；带偏移的响应时间戳应按实际偏移解析。
 
@@ -66,7 +65,7 @@ AI4 `/admin/ai` 复用本节分析连接及全局选择的 DeepSeek/Gemini，不
 
 | 环境变量 | 默认值 | 生效规则 |
 | --- | --- | --- |
-| `ANALYTICS_ENABLED` | `false` | 为 true 才创建独立分析连接池和事务管理器；不替换业务 JPA 数据源 |
+| `ANALYTICS_ENABLED` | `false` | 为 true 才创建独立分析连接池和事务管理器；不替换业务数据源及 JDBC 事务管理器 |
 | `ANALYTICS_MODE` | `online` | 唯一支持的分析来源；显式 offline 或其他值启动失败 |
 | `ANALYTICS_SMALL_SAMPLE_THRESHOLD` | `20` | 在线比例排名的小样本提示阈值，须为正整数；不自动排除小样本 |
 | `ANALYTICS_URL` | 空 | 显式提供业务库JDBC URL，使用专用只读身份，不继承DB_* |

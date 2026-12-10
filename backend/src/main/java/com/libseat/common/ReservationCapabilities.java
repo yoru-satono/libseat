@@ -2,7 +2,7 @@ package com.libseat.common;
 import com.libseat.entity.*;
 import java.time.*;
 
-/** Pure projection rules shared by JPA responses and batched read models. */
+/** Pure projection rules shared by detail responses and batched read models. */
 public final class ReservationCapabilities {
     public static final int CANCEL_BEFORE_MINUTES=30;
     public static final int RENEW_BEFORE_MINUTES=15;

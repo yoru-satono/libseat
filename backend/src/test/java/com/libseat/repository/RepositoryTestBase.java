@@ -9,7 +9,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Import(TestcontainersConfig.class)
 @Transactional
 @TestPropertySource(properties = {
-        "spring.jpa.hibernate.ddl-auto=none",
         "spring.docker.compose.enabled=false",
         "app.scheduling.enabled=false",
         "spring.mail.host=localhost",

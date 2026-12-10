@@ -49,7 +49,7 @@ class AiQueryIntegrationTest {
         waitlist.setStartTime(LocalTime.of(14, 0)); waitlist.setEndTime(LocalTime.of(16, 0));
         waitlist.setExpiresAt(date.atTime(15, 30).atZone(clock.getZone()).toOffsetDateTime()); fixtures.insert(waitlist);
 
-        // Compare database-backed projections, rather than JPA creation-time offsets in memory.
+        // Compare database-backed projections, rather than creation-time offsets in memory.
 
     }
 

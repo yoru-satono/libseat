@@ -8,7 +8,7 @@
 
 ## 请求与分层
 
-后端使用 Java 25、Spring Boot 4.0.6、Spring Security、MyBatis-Plus 3.5.18、PostgreSQL 17；JPA 依赖及旧映射待最后阶段退役，业务与测试均使用 Mapper/JDBC。入口为 `com.libseat.LibseatServerApplication`。应用 context 为 `/api`，控制器映射从 `/v1` 开始。
+后端使用 Java 25、Spring Boot 4.0.6、Spring Security、MyBatis-Plus 3.5.18、PostgreSQL 17；业务与测试均使用 Mapper/JDBC，业务事务管理器为 JdbcTransactionManager。入口为 `com.libseat.LibseatServerApplication`。应用 context 为 `/api`，控制器映射从 `/v1` 开始。
 
 ```mermaid
 flowchart LR
@@ -31,9 +31,8 @@ flowchart LR
 | --- | --- |
 | `controller` / `dto` | 业务与在线分析控制器、参数校验和响应投影；在线分析结构由 OnlineAnalytics 定义 |
 | `service` | 预约、候补、账号、审核、座位、图书馆、通知、JWT、邮件、Excel，以及独立在线分析读取 |
-| `repository` | 待最后阶段删除的旧 JPA 仓储，业务与测试已停止引用 |
 | `persistence` | Row、业务 Mapper、显式更新与独立查询组件 |
-| `entity` | 业务实体和状态枚举；当前业务库共 14 张表，AI 操作、报告和候补采集配置部分使用 JDBC 管理 |
+| `entity` | 业务状态及候补事件枚举；当前业务库共 14 张表，AI 操作、报告和候补采集配置部分使用 JDBC 管理 |
 | `common` | Result、ErrorCode、Pages、AccountPolicy、BusinessTime、BookingLocks |
 | `security` / `config` | JWT、权限、CORS、BCrypt、时钟和调度开关 |
 | `scheduler` | 分批发现到期对象并调用逐项事务处理 |
@@ -95,7 +94,7 @@ ReservationCapabilities 供旧实体装配和新批量查询共用时间、状�
 
 第五阶段 JWT Filter 通过 UserMapper 加载当前账号，以 UserRow 作为 principal；所有 Controller 和 AI 入口使用该类型，JWT claims 不变。AI 操作按用户→操作→座位→预约顺序锁定最新数据，取消后的详情读取同事务 Mapper 写入；成功回执与业务写入共用 JDBC 事务，业务失败在回滚后另开事务保存 FAILED。操作事务超时仍为 10 秒，不包含模型调用。
 
-调度由 Mapper 按原条件只读取 ID，逐项调用事务服务；单项失败不阻断后续项。清理令牌仅删除 expires_at 严格早于当前时间且 used_at 为空的记录。生产入口不再依赖 JPA 仓储或 EntityManager；旧类型重载和依赖留待最终退役。
+调度由 Mapper 按原条件只读取 ID，逐项调用事务服务；单项失败不阻断后续项。清理令牌仅删除 expires_at 严格早于当前时间且 used_at 为空的记录。旧 JPA 实体、仓储、Specifications、实体重载和运行依赖已移除；事件类型、终结原因、转换来源使用独立枚举，序列化值保持一致。
 
 ## 时间和调度
 
@@ -106,9 +105,9 @@ ReservationScheduler 每 5 分钟处理预约、每分钟处理候补、每天 0
 
 ## 持久化与运行
 
-Hibernate `ddl-auto=none`，没有 Flyway/Liquibase；空库初始化与已有库升级分别由 SQL 和人工操作完成。数据库约束没有时间区间排他约束，API 冲突保证依赖所有写入遵守锁协议；直接 SQL 写入需要自行保持一致性。
+应用不自动生成或更新表结构，没有 Flyway/Liquibase；空库初始化与已有库升级分别由 SQL 和人工操作完成。数据库约束没有时间区间排他约束，API 冲突保证依赖所有写入遵守锁协议；直接 SQL 写入需要自行保持一致性。
 
-Spring 的 Open EntityManager in View 配置暂保留，随剩余 JPA 读取退役时一并处理；核心 Row DTO 装配已不依赖 LAZY 关联。分页上限 100；导出只取前 5001 条检测是否超过 5000，再用 Apache POI 内存生成 XLSX。
+DTO 由标量 Row 和显式查询装配，不存在 Open EntityManager in View 或 LAZY 关联。分页上限 100；导出只取前 5001 条检测是否超过 5000，再用 Apache POI 内存生成 XLSX。
 
 开发 profile 可自动启动 Compose，但[首次启动指南](../guides/getting-started.md)采用手动基础设施加显式禁用自动管理。镜像采用 Maven/JDK 25 构建、Temurin 25 JRE 运行，运行用户为 libseat。配置与部署限制见[配置参考](../reference/configuration.md)、[部署指南](../guides/deployment.md)。
 
@@ -146,7 +145,7 @@ AI2 在工具循环外增加 KnowledgeAdvisor，每条用户消息只检索一�
 
 `ai.action` 提供 AiActionSelection、AiActionService 和独立控制器。准备入口仅接受真实查询结果引用和结果中的目标 UUID，身份来自认证上下文；日期和时段由查询快照推导，固定目标及哈希写入业务库 ai_actions。模型只有 prepareReservation/prepareCancellation 两个准备工具，不能调用实际确认。用户点击查询卡片也走相同校验。创建前预检复用 ReservationService.validateCreateReservation，与正式创建共享原有校验方法，不新增另一套规则。
 
-确认请求只接受操作 UUID，不接受业务参数。AiActionService 显式使用原 JPA transactionManager，JdbcTemplate 与 ReservationService 共享业务事务和连接。加锁顺序为用户→操作记录→座位→原业务预约；原服务再次获取用户/座位锁时复用同事务锁。执行前刷新目标和业务状态，严格到期判断，拒绝座位信息变化；创建、取消及通知仍调用原服务。成功回执与业务写入同事务提交，回执写失败则全部回滚。业务异常在原事务回滚后另开事务记录 FAILED，再次加锁检查终态，不能覆盖并发成功回执。系统异常保留 PENDING 供同 id 回读/重试。
+确认请求只接受操作 UUID，不接受业务参数。AiActionService 显式使用业务 JdbcTransactionManager，JdbcTemplate 与 ReservationService 共享业务事务和连接。加锁顺序为用户→操作记录→座位→原业务预约；原服务再次获取用户/座位锁时复用同事务锁。执行前重新读取目标和业务状态，严格到期判断，拒绝座位信息变化；创建、取消及通知仍调用原服务。成功回执与业务写入同事务提交，回执写失败则全部回滚。业务异常在原事务回滚后另开事务记录 FAILED，再次加锁检查终态，不能覆盖并发成功回执。系统异常保留 PENDING 供同 id 回读/重试。
 
 部分唯一索引保证同用户同会话最多一个 PENDING。准备新目标、主动关闭、删除对话或访问范围变化会关闭待确认项；过期以服务端 Clock 判定，无需后台清理调度。记录包含来源关联、目标、有效期、错误或结果，不复制完整聊天内容。历史列表投影过期/权限状态，独立读取和确认时落库；目前不自动清理操作历史。
 

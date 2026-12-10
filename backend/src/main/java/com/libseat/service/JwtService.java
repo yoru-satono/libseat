@@ -1,6 +1,5 @@
 package com.libseat.service;
 
-import com.libseat.entity.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Decoders;
@@ -26,10 +25,6 @@ public class JwtService {
 
     private SecretKey key() {
         return Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret));
-    }
-
-    public String generateAccessToken(User user) {
-        return generateAccessToken(user.getId(),user.getRole());
     }
 
     public String generateAccessToken(com.libseat.persistence.model.UserRow user) {return generateAccessToken(user.getId(),user.getRole());}
