@@ -15,9 +15,21 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("prod") @Import({OnlineAcceptanceHarness.Time.class,OnlineAcceptanceHarness.DiagnosticConfiguration.class})
 @EnabledIfEnvironmentVariable(named="LIBSEAT_ONLINE_RESOURCE_DIAGNOSTIC",matches="true")
 class OnlineResourceDiagnosticTest extends OnlineAcceptanceHarness {
+    final int recursiveFactor=Integer.parseInt(System.getenv().getOrDefault("LIBSEAT_ONLINE_RESOURCE_RECURSIVE_FACTOR","1"));
+    final boolean httpOnly=Boolean.parseBoolean(System.getenv().getOrDefault("LIBSEAT_ONLINE_RESOURCE_HTTP_ONLY","false"));
     final ConcurrentHashMap<String,Samples> sqlStages=new ConcurrentHashMap<>();
     final Map<String,Object> evidence=new LinkedHashMap<>();
     void save(Path out)throws Exception {Files.writeString(out.resolve("result.json"),json.writerWithDefaultPrettyPrinter().writeValueAsString(evidence));}
+    Map<String,Object> httpFacts()throws Exception {
+        var hashes=new TreeMap<String,Object>();
+        for(String grain:List.of("DAY","WEEK","MONTH")){
+            var response=request("GET","/admin/analytics/dashboard?dateFrom=2025-12-07&dateTo=2026-12-06&granularity="+grain,null,admins.getFirst());var metrics=response.path("period").path("summary");
+            assertThat(metrics.path("rootReservationCount").asLong()).isEqualTo(80000);assertThat(metrics.path("usageSeconds").asLong()).isEqualTo(259200000);assertThat(metrics.path("checkedInUserCount").asLong()).isEqualTo(800);
+            assertThat(Instant.parse(response.path("metadata").path("asOf").asString())).isEqualTo(CUTOFF);
+            hashes.put(grain,com.libseat.ai.knowledge.KnowledgeCatalog.hash(json.writeValueAsString(response.path("period"))));
+        }
+        return hashes;
+    }
     Map<String,Object> args(String name){
         boolean annual=name.startsWith("annual");var p=new HashMap<String,Object>();p.put("from",LocalDate.parse(annual?"2025-12-07":"2026-11-30"));p.put("to",LocalDate.parse("2026-12-06"));p.put("previousFrom",name.equals("comparison")?LocalDate.parse("2026-11-23"):null);p.put("previousTo",name.equals("comparison")?LocalDate.parse("2026-11-29"):null);
         p.put("library",null);p.put("floor",null);p.put("area",null);p.put("grain",annual?name.substring(6).toLowerCase(Locale.ROOT):"day");p.put("hours",false);p.put("asOf",CUTOFF.atOffset(ZoneOffset.UTC));return p;
@@ -29,6 +41,7 @@ class OnlineResourceDiagnosticTest extends OnlineAcceptanceHarness {
             c.setAutoCommit(false);c.setReadOnly(true);c.setTransactionIsolation(java.sql.Connection.TRANSACTION_REPEATABLE_READ);
             try{
                 var jdbc=new org.springframework.jdbc.core.JdbcTemplate(new org.springframework.jdbc.datasource.SingleConnectionDataSource(c,true));jdbc.execute("set local statement_timeout='5s';set local jit=off;set local work_mem='32MB';set local plan_cache_mode=force_custom_plan");
+                assertThat(recursiveFactor).isIn(1,10);jdbc.execute("set local recursive_worktable_factor="+recursiveFactor);
                 String text=new org.springframework.core.io.ClassPathResource("analytics/online.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
                 long execution=System.nanoTime();
                 String result=new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).queryForObject((explain?"explain(analyze,buffers,settings,format json) ":"")+text,args(name),String.class);
@@ -48,15 +61,18 @@ class OnlineResourceDiagnosticTest extends OnlineAcceptanceHarness {
         assertThat(warmup).isPositive();assertThat(seconds).isGreaterThanOrEqualTo(10);assertThat(sqlSamples).isPositive();assertThat(sqlWarmup).isPositive();
         var out=Path.of(System.getenv().getOrDefault("LIBSEAT_ONLINE_RESOURCE_OUTPUT","target/resource-diagnostic-"+System.currentTimeMillis()));AcceptancePolicy.reserveOutput(out);
         evidence.put("profile","RESOURCE_DIAGNOSTIC");evidence.put("measurementStatus","INCOMPLETE");evidence.put("businessAcceptanceStatus","PENDING_CALIBRATION");evidence.put("performanceGatePassed",false);evidence.put("retirementEligible",false);evidence.put("startedAt",Instant.now());evidence.put("protocol",Map.of("warmupSeconds",warmup,"sampleSeconds",seconds,"sqlSamplesPerClient",sqlSamples,"sqlWarmup",sqlWarmup));save(out);
+        assertThat(recursiveFactor).isIn(1,10);evidence.put("directSqlRecursiveFactor",recursiveFactor);evidence.put("scope",httpOnly?"HTTP_ONLY":"HTTP_AND_SQL");save(out);
         f.writer.execute("alter system set track_io_timing=on");f.writer.execute("select pg_reload_conf()");seed();
         evidence.put("environment",Map.of("java",System.getProperty("java.version"),"processors",Runtime.getRuntime().availableProcessors(),"heap",Runtime.getRuntime().maxMemory(),"postgres",f.writer.queryForObject("select version()",String.class),"cutoff",CUTOFF,"cache","warm; no cache clearing; fake models"));
         evidence.put("settings",f.writer.queryForList("select name,setting,unit from pg_settings where name in('track_io_timing','shared_buffers','work_mem','max_connections')"));evidence.put("sqlHash",com.libseat.ai.knowledge.KnowledgeCatalog.hash(new org.springframework.core.io.ClassPathResource("analytics/online.sql").getContentAsString(java.nio.charset.StandardCharsets.UTF_8)));
+        evidence.put("httpFactsBefore",httpFacts());save(out);
         var sampler=new ResourceSampler(f,out);
         try(sampler){
             for(String phase:List.of("writes","analysis@4","mixed@4","analysis@8","mixed@8")){
                 String mode=phase.split("@")[0];int rate=phase.contains("@")?Integer.parseInt(phase.split("@")[1]):0;
                 sampler.mark(phase+":warmup");run(mode,rate,warmup,false);sampler.mark(phase+":sample");var result=run(mode,rate,seconds,true);evidence.put(phase,result);save(out);
             }
+            if(!httpOnly){
             var names=List.of("dashboard","comparison","annualDAY","annualWEEK","annualMONTH");
             for(int concurrent:List.of(1,2)){
                 sampler.mark("sql@"+concurrent+":warmup");for(String name:names)for(int n=0;n<sqlWarmup;n++)sql(name,false);
@@ -68,6 +84,9 @@ class OnlineResourceDiagnosticTest extends OnlineAcceptanceHarness {
                 var rows=new TreeMap<String,Object>();samples.forEach((k,v)->rows.put(k,v.summary()));evidence.put("sql@"+concurrent,rows);var stages=new TreeMap<String,Object>();sqlStages.forEach((k,v)->stages.put(k,v.summary()));evidence.put("sqlStages@"+concurrent,stages);save(out);
             }
             sampler.mark("explain");for(String name:names)for(int n=0;n<3;n++)Files.writeString(out.resolve(name+"-explain-"+n+".json"),sql(name,true));
+            }
+            sampler.mark("httpFacts:verify");evidence.put("httpFactsAfter",httpFacts());assertThat(evidence.get("httpFactsAfter")).isEqualTo(evidence.get("httpFactsBefore"));
+            sampler.mark("complete");
         }
         assertThat(sampler.thread.isAlive()).isFalse();assertThat(Files.exists(out.resolve("sampler-error.txt"))).isFalse();
         evidence.put("measurementStatus","DIAGNOSTIC");evidence.put("completedAt",Instant.now());save(out);

@@ -1312,3 +1312,60 @@ mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
 ```
 
 候选文件与上一轮1＋2＋3哈希一致。忽略的backend/target/candidate-robustness-20261210-0214/保留result.json、逐次时延、基线/候选SQL、10份计划、verification.json、日志及Surefire；独立复核脚本在candidate-robustness-input/verify.py。退出0，failures为空；复核确认360个样本、预期总量、递归行数及实际因子、历史/生产源码和构建SQL哈希均未改变。仅本地提交测试和本记录，未推送远端。
+
+## 2026年12月10日 最终候选服务接入与HTTP对照
+
+按用户要求将1＋2＋3接入实际OnlineAnalyticsService和应用SQL，在隔离应用完成服务级验证。SQL仅增加父子身份检查的非空父ID过滤、收窄sessions投影；服务仅增加`SET LOCAL recursive_worktable_factor=1`，不改数据库全局或连接初始化的默认因子。池2、在途5、获取1秒、事务/语句5秒、work_mem=32MiB、jit=off、force_custom_plan、指标/质量/鉴权/快照语义及默认offline保持不变，没有新增结果缓存、索引或迁移。
+
+完整后端回归退出0：634项中618通过、16项按显式启用条件跳过，零失败、零错误。新增真实数据库用例在服务读取期间检查事务活跃、只读、REPEATABLE READ及因子1；成功和质量异常之后各同时借出两条连接，确认因子均恢复调用前默认值、活跃连接回收为零。回归覆盖原权限、快照、质量、超时、并发、AI适配器及报告兼容；SQL源码/构建产物与已确认候选哈希相同。原始报告和汇总在backend/target/final-service-validation/full-regression-reports/及full-regression-summary.json。
+
+HTTP对照使用相邻串行的两个独立PostgreSQL及实际Spring应用。基线为d1c8fbd独立worktree的原生产SQL/服务，候选为当前应用源码；两边使用哈希一致的OnlineAcceptanceHarness及OnlineResourceDiagnosticTest。仅增强测试工具：HTTP_ONLY跳过已经完成的独立SQL采样/计划，五组HTTP仍各60秒预热/120秒采样，顺序为写入、仅分析4、混合4、仅分析8、混合8，固定十种操作、最多5个驱动客户端、无排队/补发，模型为替身。原拒绝及驱动丢弃全部计未服务，写入20%保护线、资源及恢复条件不变。
+
+每边负载前后均通过真实年度DAY/WEEK/MONTH接口核对80000根、800名去重签到用户、259200000使用秒数和固定asOf；完整period（含每日/桶/质量）保存哈希，要求同边前后及基线/候选一致。每组还核对实际服务dashboard成功请求的SQL计数，基线每次7条、候选8条，多出的事务内设置包含在实际开销内。测试工具的directSqlRecursiveFactor仅服务可选独立SQL模式，本轮HTTP设置由各自真实服务源码决定。
+
+基线SQL SHA256为`20350427aa645f9f85ec165d8cfff14689bdfee641c46d6101e4ab4ad93d7bc9`，候选为`e239358c39342dfde34dbbbd3ea564713c825cca11f5892b0eb9551916382884`；代码、工具及隔离目录哈希在final-service-validation/http-ab-preflight.json。两边的输入结构相同、身份为同规模独立种子，未切换日常服务、操作日常库或调用付费模型。这里只完成一次相邻配对，不将跨日期历史结果拿来替代本轮基线，也不声称宿主状态波动已被完全消除。
+
+基线于2026-12-10 16:17:25–16:32:39、候选于16:33:43–16:48:56（Asia/Shanghai）完成。两边负载前后年度事实及跨版本完整period哈希一致，所有业务/分析请求错误为零，资源峰值≤2连接/5在途，五组恢复均通过。HTTP未服务计数如下；所有未服务均为驱动丢弃，没有按未发出而排除分母：
+
+| 组别 | 基线计划/已发/错误/丢弃 | 候选计划/已发/错误/丢弃 | 基线→候选未服务率 |
+| --- | --- | --- | --- |
+| analysis@4 | 480 / 480 / 0 / 0 | 480 / 480 / 0 / 0 | 0%→0% |
+| mixed@4 | 480 / 480 / 0 / 0 | 480 / 480 / 0 / 0 | 0%→0% |
+| analysis@8 | 960 / 865 / 0 / 95 | 960 / 960 / 0 / 0 | 9.90%→0% |
+| mixed@8 | 960 / 853 / 0 / 107 | 960 / 956 / 0 / 4 | 11.15%→0.42% |
+
+写入次数（均零业务及准备错误）：基线对照17000、混合4档16700、混合8档16620；候选对照17070、混合4档15328、混合8档16710。基线混合4/8档写入P95最大增幅分别5.86%/8.78%；候选分别29.73%/3.91%。**候选混合4档有五项超过原20%保护线，本轮不放行。** 具体数值均相对候选自己的写入对照，不使用另一版本的基线替代：
+
+| 写入动作 | 候选写入对照P95 ms | 候选混合4档P95 ms | 增幅% |
+| --- | --- | --- | --- |
+| checkout | 3.8267 | 4.6823 | 22.36 |
+| checkoutRenewalRoot | 4.3521 | 5.4224 | 24.59 |
+| releaseAndNotify | 5.3680 | 6.6298 | 23.51 |
+| waitlistConfirm | 5.7228 | 7.4243 | 29.73 |
+| reservationMatch | 5.2350 | 6.5919 | 25.92 |
+
+端到端成功P95也没有全面改善。4档仅分析看板/比较从212.07/90.26ms升到457.84/301.90ms，年度DAY从649.26升到824.63ms；混合4档分别从294.56/129.41/727.82升到574.24/416.81/1006.46ms。8档则改善：仅分析看板/比较450.47/401.02→327.50/256.70ms，年度DAY652.70→533.69ms；混合8档分别585.63/535.07/742.55→409.97/339.50/595.67ms。本轮全部成功及已发请求P95仍低于原七日1000ms/年度3000ms观察线；绝对时延未越线不能抵消写入保护失败或四档相对回退。
+
+资源采样显示宿主负载有明显变化：仅分析4档基线/候选的全核归一化CPU均值5.30%/24.09%，混合4档13.81%/38.79%；各自写入对照为10.43%/9.59%，混合8档为16.4%/14.8%。IOwait也由基线约2.6%–3.0%变为候选4/8档约0.1%–0.7%。环境变化是影响因素的线索，不能据此证明代码造成或没有造成写入退化，也不将本轮8档差异全部归因于代码。没有选择性删除4档结果、放宽20%或重跑挑选通过样本。
+
+两个压测Maven均退出0，表示按协议完成采集及事实校验；独立保护复核对基线退出0、候选退出1。候选verification.json保留五个mixed@4写入保护失败，comparison.json判定WITHDRAW_CANDIDATE_PENDING_WRITE_IMPACT_REVIEW。业务容量仍PENDING_CALIBRATION，performanceGatePassed及retirementEligible均false，第七阶段和离线退役仍未通过。
+
+实际入口（两次串行）：
+
+```sh
+LIBSEAT_ONLINE_RESOURCE_DIAGNOSTIC=true \
+LIBSEAT_ONLINE_RESOURCE_HTTP_ONLY=true \
+LIBSEAT_ONLINE_RESOURCE_RECURSIVE_FACTOR=10 \
+LIBSEAT_ONLINE_RESOURCE_OUTPUT="$PWD/backend/target/final-service-validation/http-baseline" \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q \
+  -f backend/target/final-http-baseline/backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineResourceDiagnosticTest
+LIBSEAT_ONLINE_RESOURCE_DIAGNOSTIC=true \
+LIBSEAT_ONLINE_RESOURCE_HTTP_ONLY=true \
+LIBSEAT_ONLINE_RESOURCE_RECURSIVE_FACTOR=1 \
+LIBSEAT_ONLINE_RESOURCE_OUTPUT="$PWD/backend/target/final-service-validation/http-candidate" \
+mvn -s /tmp/libseat-online-maven-settings.xml -o -q -f backend/pom.xml test \
+  -Dspring.profiles.active=prod -Dtest=OnlineResourceDiagnosticTest
+```
+
+证据位于忽略的backend/target/final-service-validation/：每边result.json、resources.jsonl、阶段记录、资源汇总、verification.json、日志及Surefire，另有完整回归、comparison.json、preflight和独立verify-http.py。两边实测源码及SQL/服务字节码已冻结在各自source-snapshot/，复核脚本据冻结快照验证，避免后续工作树恢复影响证据。完整候选保存为本地试验版本，随后恢复已验证生产实现，工具和本次失败记录保留；未修改日常环境或推送远端。
