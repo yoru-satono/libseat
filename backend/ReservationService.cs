@@ -1,18 +1,19 @@
 using System.Globalization;
+using System.Text.Json;
 using Npgsql;
 
 namespace LibSeat.Api;
 
 public sealed record ReservationSlot(Guid SeatId, DateOnly Date, TimeOnly Start, TimeOnly End);
 
-public sealed class ReservationCreator(NpgsqlDataSource dataSource, TimeProvider clock)
+public sealed partial class ReservationService(NpgsqlDataSource dataSource, TimeProvider clock)
 {
     private static readonly TimeZoneInfo BusinessZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Shanghai");
 
-    private sealed record Account(string Status, DateTimeOffset? LockedUntil, DateTimeOffset? SuspendedUntil, string? Locale);
-    private sealed record Seat(Guid LibraryId, string Number, short Floor, string Area, string Status, string LibraryName);
+    private sealed record Account(string Status, DateTimeOffset? LockedUntil, DateTimeOffset? SuspendedUntil, string? Locale, short NoShowCount);
+    private sealed record Seat(Guid LibraryId, string Number, short Floor, string Area, string Status, string LibraryName, string? QrToken);
     private sealed record Rules(TimeOnly Opens, TimeOnly Closes, short AdvanceDays, short MinimumMinutes,
-        short MaximumHours, short DailyHours, short CheckinEarlyMinutes, short CheckinLateMinutes);
+        short MaximumHours, short DailyHours, short CheckinEarlyMinutes, short CheckinLateMinutes, short NoShowThreshold, short SuspendDays);
 
     public async Task<ApiResult<ReservationResponse>> CreateAsync(
         Guid userId, ReservationSlot slot, bool english, CancellationToken cancellationToken)
@@ -34,14 +35,9 @@ public sealed class ReservationCreator(NpgsqlDataSource dataSource, TimeProvider
         }
 
         var now = clock.GetUtcNow();
-        if (AuthAccount.LoginError(user.Status, user.LockedUntil, now) is { } accountError)
+        if (AllocationError(user, now) is { } accountError)
         {
             return ApiResult<ReservationResponse>.AuthFailure(accountError, english);
-        }
-
-        if (user.Status == "SUSPENDED" || user.SuspendedUntil > now)
-        {
-            return ApiResult<ReservationResponse>.AuthFailure("A0602", english);
         }
 
         if (seat.Status != "AVAILABLE")
@@ -49,6 +45,63 @@ public sealed class ReservationCreator(NpgsqlDataSource dataSource, TimeProvider
             return Failure("B0100", "座位不可用", "Seat unavailable", english);
         }
 
+        var localNow = LocalTimeAt(now);
+        if (ValidateSlotTime(slot, localNow, english) is { } timeError)
+        {
+            return timeError;
+        }
+
+        var rules = await LoadRulesAsync(connection, transaction, seat.LibraryId, cancellationToken);
+        if (rules is null)
+        {
+            return MissingRules(english);
+        }
+
+        if (ValidateSlotRules(slot, rules, localNow, english) is { } ruleError)
+        {
+            return ruleError;
+        }
+
+        var (usedSeconds, conflict) = await ReadUsageAsync(connection, transaction, userId, slot, cancellationToken);
+        if (OverDailyLimit(slot, rules, usedSeconds))
+        {
+            return DailyLimit(english);
+        }
+
+        if (conflict)
+        {
+            return Failure("B0200", "预约时段冲突", "This reservation overlaps an existing booking", english);
+        }
+
+        var (reservationId, createdAt) = await InsertReservationAsync(connection, transaction, userId, slot, cancellationToken);
+        await InsertNotificationAsync(connection, transaction, userId, reservationId, slot, seat, user.Locale, cancellationToken);
+        await ConvertMatchingWaitlistsAsync(connection, transaction, userId, reservationId, slot, cancellationToken);
+
+        var booking = new Booking(reservationId, userId, slot, "ACTIVE", null, null, null, null, createdAt, null, null);
+        var response = Project(booking, seat, rules, true, false, false, LocalTimeAt(clock.GetUtcNow()), english);
+        await transaction.CommitAsync(cancellationToken);
+        return ApiResult<ReservationResponse>.Success(response);
+    }
+
+    private static string? AllocationError(Account user, DateTimeOffset now) =>
+        AuthAccount.LoginError(user.Status, user.LockedUntil, now) ??
+        (user.Status == "SUSPENDED" || user.SuspendedUntil > now ? "A0602" : null);
+
+    private static DateTime LocalTimeAt(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, BusinessZone).DateTime;
+
+    private static DateTimeOffset AtBusinessTime(DateTime local) => new(local, BusinessZone.GetUtcOffset(local));
+
+    private static ApiResult<ReservationResponse> MissingRules(bool english) =>
+        Failure("C0001", "系统规则未配置", "Reservation rules are not configured.", english);
+
+    private static ApiResult<ReservationResponse> DailyLimit(bool english) =>
+        Failure("B0210", "超出每日累计预约时长上限", "Your daily reservation limit would be exceeded", english);
+
+    private static bool OverDailyLimit(ReservationSlot slot, Rules rules, long usedSeconds) =>
+        usedSeconds + (slot.End - slot.Start).TotalSeconds > rules.DailyHours * 3600L;
+
+    private static ApiResult<ReservationResponse>? ValidateSlotTime(ReservationSlot slot, DateTime localNow, bool english)
+    {
         if (slot.Start >= slot.End)
         {
             return Failure("A0402", "开始时间必须早于结束时间", "Start time must be before end time.", english);
@@ -59,20 +112,12 @@ public sealed class ReservationCreator(NpgsqlDataSource dataSource, TimeProvider
             return Failure("A0402", "时段必须为整分钟且开始早于结束", "Use whole minutes and choose a start time before the end.", english);
         }
 
-        var localNow = TimeZoneInfo.ConvertTime(now, BusinessZone).DateTime;
-        var startsAt = slot.Date.ToDateTime(slot.Start);
-        var endsAt = slot.Date.ToDateTime(slot.End);
-        if (startsAt < localNow)
-        {
-            return Failure("A0400", "不能预约过去的时间", "You cannot reserve a time in the past.", english);
-        }
+        return slot.Date.ToDateTime(slot.Start) < localNow
+            ? Failure("A0400", "不能预约过去的时间", "You cannot reserve a time in the past.", english) : null;
+    }
 
-        var rules = await LoadRulesAsync(connection, transaction, seat.LibraryId, cancellationToken);
-        if (rules is null)
-        {
-            return Failure("C0001", "系统规则未配置", "Reservation rules are not configured.", english);
-        }
-
+    private static ApiResult<ReservationResponse>? ValidateSlotRules(ReservationSlot slot, Rules rules, DateTime localNow, bool english)
+    {
         var today = DateOnly.FromDateTime(localNow);
         if (slot.Date.DayNumber - today.DayNumber > rules.AdvanceDays)
         {
@@ -103,42 +148,19 @@ public sealed class ReservationCreator(NpgsqlDataSource dataSource, TimeProvider
             };
         }
 
-        var (usedSeconds, conflict) = await ReadUsageAsync(connection, transaction, userId, slot, cancellationToken);
-        if (usedSeconds + duration.TotalSeconds > rules.DailyHours * 3600L)
-        {
-            return Failure("B0210", "超出每日累计预约时长上限", "Your daily reservation limit would be exceeded", english);
-        }
-
-        if (conflict)
-        {
-            return Failure("B0200", "预约时段冲突", "This reservation overlaps an existing booking", english);
-        }
-
-        var (reservationId, createdAt) = await InsertReservationAsync(connection, transaction, userId, slot, cancellationToken);
-        await InsertNotificationAsync(connection, transaction, userId, reservationId, slot, seat, user.Locale, cancellationToken);
-        await ConvertMatchingWaitlistsAsync(connection, transaction, userId, reservationId, slot, cancellationToken);
-
-        var projectedAt = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), BusinessZone).DateTime;
-        var response = new ReservationResponse(reservationId, slot.SeatId, seat.Number, seat.LibraryName, seat.Floor, seat.Area,
-            slot.Date, slot.Start, slot.End, "ACTIVE", null, null, null, createdAt, null, null,
-            projectedAt <= startsAt.AddMinutes(-30),
-            projectedAt >= startsAt.AddMinutes(-rules.CheckinEarlyMinutes) &&
-            projectedAt <= startsAt.AddMinutes(rules.CheckinLateMinutes) && projectedAt < endsAt,
-            false, false, null);
-        await transaction.CommitAsync(cancellationToken);
-        return ApiResult<ReservationResponse>.Success(response);
+        return null;
     }
 
     private static async Task<Account?> LockAccountAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         Guid userId, CancellationToken cancellationToken)
     {
         await using var command = Command(connection, transaction, """
-            SELECT status::text, locked_until, suspended_until, preferred_locale FROM users WHERE user_id = $1 FOR UPDATE
+            SELECT status::text, locked_until, suspended_until, preferred_locale, no_show_count FROM users WHERE user_id = $1 FOR UPDATE
             """, userId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
             ? new Account(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1),
-                reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2), reader.IsDBNull(3) ? null : reader.GetString(3))
+                reader.IsDBNull(2) ? null : reader.GetFieldValue<DateTimeOffset>(2), reader.IsDBNull(3) ? null : reader.GetString(3), reader.GetInt16(4))
             : null;
     }
 
@@ -146,12 +168,13 @@ public sealed class ReservationCreator(NpgsqlDataSource dataSource, TimeProvider
         Guid seatId, CancellationToken cancellationToken)
     {
         await using var command = Command(connection, transaction, """
-            SELECT s.library_id, s.seat_no, s.floor, s.area::text, s.status::text, l.name
+            SELECT s.library_id, s.seat_no, s.floor, s.area::text, s.status::text, l.name, s.qr_token
             FROM seats s JOIN libraries l ON l.library_id = s.library_id WHERE s.seat_id = $1 FOR UPDATE OF s
             """, seatId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
-            ? new Seat(reader.GetGuid(0), reader.GetString(1), reader.GetInt16(2), reader.GetString(3), reader.GetString(4), reader.GetString(5))
+            ? new Seat(reader.GetGuid(0), reader.GetString(1), reader.GetInt16(2), reader.GetString(3), reader.GetString(4), reader.GetString(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6))
             : null;
     }
 
@@ -160,16 +183,18 @@ public sealed class ReservationCreator(NpgsqlDataSource dataSource, TimeProvider
     {
         await using var command = Command(connection, transaction, """
             SELECT open_time_start, open_time_end, advance_days_max, single_min_minutes,
-                   single_max_hours, daily_max_hours, checkin_early_minutes, checkin_late_minutes
+                   single_max_hours, daily_max_hours, checkin_early_minutes, checkin_late_minutes, no_show_threshold, suspend_days
             FROM system_rules WHERE library_id = $1 OR library_id IS NULL
             ORDER BY library_id NULLS LAST LIMIT 1
             """, libraryId);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        return await reader.ReadAsync(cancellationToken)
-            ? new Rules(reader.GetFieldValue<TimeOnly>(0), reader.GetFieldValue<TimeOnly>(1), reader.GetInt16(2),
-                reader.GetInt16(3), reader.GetInt16(4), reader.GetInt16(5), reader.GetInt16(6), reader.GetInt16(7))
-            : null;
+        return await reader.ReadAsync(cancellationToken) ? ReadRules(reader, 0) : null;
     }
+
+    private static Rules ReadRules(NpgsqlDataReader reader, int offset) =>
+        new(reader.GetFieldValue<TimeOnly>(offset), reader.GetFieldValue<TimeOnly>(offset + 1), reader.GetInt16(offset + 2),
+            reader.GetInt16(offset + 3), reader.GetInt16(offset + 4), reader.GetInt16(offset + 5),
+            reader.GetInt16(offset + 6), reader.GetInt16(offset + 7), reader.GetInt16(offset + 8), reader.GetInt16(offset + 9));
 
     private static async Task<(long UsedSeconds, bool Conflict)> ReadUsageAsync(NpgsqlConnection connection,
         NpgsqlTransaction transaction, Guid userId, ReservationSlot slot, CancellationToken cancellationToken)
@@ -204,7 +229,7 @@ public sealed class ReservationCreator(NpgsqlDataSource dataSource, TimeProvider
         return (reader.GetGuid(0), reader.GetFieldValue<DateTimeOffset>(1));
     }
 
-    private static async Task InsertNotificationAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+    private static Task InsertNotificationAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
         Guid userId, Guid reservationId, ReservationSlot slot, Seat seat, string? locale, CancellationToken cancellationToken)
     {
         var date = slot.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -216,11 +241,19 @@ public sealed class ReservationCreator(NpgsqlDataSource dataSource, TimeProvider
             ? $"Your reservation at {seat.LibraryName} on {date}, {start}–{end} for seat {seat.Number} is confirmed."
             : $"您已成功预约 {seat.LibraryName} {date} {start}–{end} 的座位 {seat.Number}。";
 
+        return WriteNotificationAsync(connection, transaction, userId, "RESERVATION_SUCCESS", reservationId, title, content,
+            new Dictionary<string, string> { ["library"] = seat.LibraryName, ["date"] = date, ["start"] = start, ["end"] = end, ["seat"] = seat.Number },
+            cancellationToken);
+    }
+
+    private static async Task WriteNotificationAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        Guid userId, string type, Guid relatedId, string title, string content, Dictionary<string, string> arguments,
+        CancellationToken cancellationToken)
+    {
         await using var command = Command(connection, transaction, """
             INSERT INTO notifications (user_id, type, title, content, related_id, template_id, template_args)
-            VALUES ($1, 'RESERVATION_SUCCESS', $2, $3, $4, 'RESERVATION_SUCCESS:v1',
-                jsonb_build_object('library', $5, 'date', $6, 'start', $7, 'end', $8, 'seat', $9))
-            """, userId, title, content, reservationId, seat.LibraryName, date, start, end, seat.Number);
+            VALUES ($1, CAST($2 AS notification_type), $3, $4, $5, $6, CAST($7 AS jsonb))
+            """, userId, type, title, content, relatedId, type + ":v1", JsonSerializer.Serialize(arguments));
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
@@ -244,7 +277,7 @@ public sealed class ReservationCreator(NpgsqlDataSource dataSource, TimeProvider
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static NpgsqlCommand Command(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql, params object[] values)
+    private static NpgsqlCommand Command(NpgsqlConnection connection, NpgsqlTransaction? transaction, string sql, params object[] values)
     {
         var command = new NpgsqlCommand(sql, connection, transaction);
         foreach (var value in values)

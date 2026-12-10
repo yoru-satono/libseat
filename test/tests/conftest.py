@@ -1,5 +1,8 @@
 import os
 import subprocess
+from datetime import datetime, timedelta
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -39,3 +42,34 @@ def contract_db(backend):
         ).strip()
 
     return run
+
+
+@pytest.fixture
+def tomorrow():
+    return datetime.now(ZoneInfo("Asia/Shanghai")).date() + timedelta(days=1)
+
+
+@pytest.fixture
+def catalog(contract_db):
+    library, first, second, disabled = map(str, (uuid4(), uuid4(), uuid4(), uuid4()))
+    contract_db(f"""
+        INSERT INTO libraries (library_id, name) VALUES ('{library}', 'Contract Library');
+        INSERT INTO seats (seat_id, library_id, seat_no, floor, area, has_computer, has_power, has_window, status)
+        VALUES ('{first}', '{library}', 'R-001', 1, 'QUIET', true, true, false, 'AVAILABLE'),
+               ('{second}', '{library}', 'R-002', 2, 'DISCUSSION', false, true, true, 'AVAILABLE'),
+               ('{disabled}', '{library}', 'R-003', 1, 'QUIET', true, true, false, 'UNAVAILABLE');
+    """)
+    try:
+        yield library, first, second, disabled
+    finally:
+        contract_db(f"""
+            DELETE FROM notifications WHERE related_id IN (
+                SELECT reservation_id FROM reservations WHERE seat_id IN (SELECT seat_id FROM seats WHERE library_id = '{library}')
+                UNION ALL SELECT waitlist_id FROM waitlists WHERE seat_id IN (SELECT seat_id FROM seats WHERE library_id = '{library}')
+            );
+            DELETE FROM waitlists WHERE seat_id IN (SELECT seat_id FROM seats WHERE library_id = '{library}');
+            DELETE FROM reservations WHERE seat_id IN (SELECT seat_id FROM seats WHERE library_id = '{library}');
+            DELETE FROM system_rules WHERE library_id = '{library}';
+            DELETE FROM seats WHERE library_id = '{library}';
+            DELETE FROM libraries WHERE library_id = '{library}';
+        """)

@@ -1,0 +1,144 @@
+using LibSeat.Api;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+
+var password = Environment.GetEnvironmentVariable("LIBSEAT_CONTRACT_DB_PASSWORD")
+    ?? throw new InvalidOperationException("Set LIBSEAT_CONTRACT_DB_PASSWORD for the fixed-clock test database.");
+var connectionString = new NpgsqlConnectionStringBuilder
+{
+    Host = "127.0.0.1", Port = 15443, Database = "libseat", Username = "libseat", Password = password
+};
+await using var database = NpgsqlDataSource.Create(connectionString.ConnectionString);
+var ct = CancellationToken.None;
+var day = new DateOnly(2030, 6, 10);
+var clock = new ManualClock(At(9, 30));
+var reservations = new ReservationService(database, clock);
+var library = Guid.NewGuid();
+await ExecuteAsync("INSERT INTO libraries(library_id,name) VALUES ($1, 'Fixed Clock Library')", library);
+
+var owner = await UserAsync();
+var seat = await SeatAsync("Clock Boundaries");
+var onTime = await BookingAsync(owner, seat, new(10, 0), new(11, 0), "ACTIVE");
+Code(await reservations.CancelAsync(owner, onTime, null, true, ct), "00000", "cancel at exactly 30 minutes");
+var tooLate = await BookingAsync(owner, seat, new(10, 0), new(11, 0), "ACTIVE");
+clock.Now = At(9, 30).AddTicks(10);
+Code(await reservations.CancelAsync(owner, tooLate, null, true, ct), "B0301", "cancel just beyond cutoff");
+
+clock.Now = At(9, 50).AddTicks(-10);
+Code(await reservations.CheckinAsync(owner, tooLate, Qr(seat), true, ct), "B0400", "check-in just before opening");
+clock.Now = At(9, 50);
+Code(await reservations.CheckinAsync(owner, tooLate, Qr(seat), true, ct), "00000", "check-in at opening");
+var lateCheckin = await BookingAsync(owner, seat, new(10, 0), new(11, 0), "ACTIVE");
+clock.Now = At(10, 15);
+Code(await reservations.CheckinAsync(owner, lateCheckin, Qr(seat), true, ct), "00000", "check-in at inclusive late boundary");
+var ended = await BookingAsync(owner, seat, new(10, 0), new(10, 15), "ACTIVE");
+Code(await reservations.CheckinAsync(owner, ended, Qr(seat), true, ct), "B0400", "check-in at reservation end");
+
+var chainOwner = await UserAsync();
+var chainSeat = await SeatAsync("Clock Renewal");
+var root = await BookingAsync(chainOwner, chainSeat, new(9, 0), new(10, 0), "CHECKED_IN");
+clock.Now = At(10, 0);
+Code(await reservations.RenewAsync(chainOwner, root, new(10, 30), true, ct), "B0501", "renew at exclusive closing");
+clock.Now = At(9, 45).AddTicks(-10);
+Code(await reservations.RenewAsync(chainOwner, root, new(10, 30), true, ct), "B0501", "renew just before opening");
+clock.Now = At(9, 45);
+var renewed = await reservations.RenewAsync(chainOwner, root, new(10, 30), true, ct);
+Code(renewed, "00000", "renew at inclusive opening");
+var child = renewed.Data!;
+Check(child.ParentId == root && child.StartTime == new TimeOnly(10, 0) && child.Status == "CHECKED_IN", "renewal child");
+Code(await reservations.RenewAsync(chainOwner, root, new(11, 0), true, ct), "B0501", "second occupying child");
+Code(await reservations.CheckoutAsync(chainOwner, child.Id, true, ct), "B0700", "checkout future child");
+clock.Now = At(9, 50);
+var finished = await reservations.CheckoutAsync(chainOwner, root, true, ct);
+Code(finished, "00000", "checkout root");
+Check(finished.Data?.CompletedAt == clock.Now, "early checkout uses actual time");
+Check((await reservations.CheckoutAsync(chainOwner, root, true, ct)).Data?.CompletedAt == clock.Now, "checkout idempotence");
+var unused = (await reservations.GetAsync(chainOwner, child.Id, true, ct)).Data!;
+Check(unused.Status == "CANCELLED" && unused.CancelReasonType == "CHECKOUT_UNUSED_RENEWAL", "unused renewal canceled");
+
+var longOwner = await UserAsync();
+var longRoot = await BookingAsync(longOwner, await SeatAsync("Clock Chain Limit"), new(6, 0), new(10, 0), "CHECKED_IN");
+var tooLong = await reservations.RenewAsync(longOwner, longRoot, new(10, 30), true, ct);
+Code(tooLong, "B0202", "entire renewal chain length");
+Check(tooLong.Reason == "RENEWAL_CHAIN_TOO_LONG", "renewal chain error reason");
+
+await ExecuteAsync("INSERT INTO system_rules (library_id, daily_max_hours) VALUES ($1, 1)", library);
+Code(await reservations.CreateAsync(chainOwner, new(chainSeat, day, new(12, 0), new(12, 30)), true, ct), "B0210", "daily quota uses actual time");
+await ExecuteAsync("UPDATE system_rules SET daily_max_hours = 2, no_show_threshold = 1 WHERE library_id = $1", library);
+Code(await reservations.CreateAsync(chainOwner, new(chainSeat, day, new(12, 0), new(13, 10)), true, ct), "00000", "released quota can be rebooked");
+
+var missedOwner = await UserAsync();
+var missedSeat = await SeatAsync("Clock Expiry");
+var due = await BookingAsync(missedOwner, missedSeat, new(10, 0), new(11, 0), "ACTIVE");
+var checkedIn = await BookingAsync(missedOwner, missedSeat, new(9, 0), new(10, 0), "IN_USE");
+clock.Now = At(10, 15);
+await reservations.RunExpiryPassAsync(NullLogger.Instance, ct);
+Check(await StatusAsync(due) == "ACTIVE", "expiry preserves inclusive late boundary");
+clock.Now = At(10, 15).AddTicks(10);
+await Task.WhenAll(reservations.RunExpiryPassAsync(NullLogger.Instance, ct), reservations.RunExpiryPassAsync(NullLogger.Instance, ct));
+await reservations.RunExpiryPassAsync(NullLogger.Instance, ct);
+Check(await StatusAsync(due) == "NO_SHOW" && await StatusAsync(checkedIn) == "COMPLETED", "expiry transitions");
+Check((await reservations.GetAsync(missedOwner, checkedIn, true, ct)).Data?.CompletedAt == At(10, 0), "expiry uses original end");
+Check((bool)(await ExecuteAsync("""
+    SELECT count(*) = 2 AND count(*) FILTER (WHERE type = 'NO_SHOW_WARNING') = 1
+        AND count(*) FILTER (WHERE type = 'ACCOUNT_SUSPENDED') = 1 FROM notifications WHERE related_id = $1
+    """, due))!,
+    "expiry emits exactly one no-show and one suspension notification");
+Check((bool)(await ExecuteAsync("""
+    SELECT status = 'ACTIVE' AND no_show_count = 0 AND suspended_until = $2 FROM users WHERE user_id = $1
+    """, missedOwner, clock.Now.AddDays(7)))!, "expiry suspends once and resets the counter");
+Console.WriteLine("Fixed-clock reservation boundaries, renewals, checkout quota, and repeated expiry passed.");
+
+DateTimeOffset At(int hour, int minute) => new(day.ToDateTime(new TimeOnly(hour, minute)), TimeSpan.FromHours(8));
+
+async Task<object?> ExecuteAsync(string sql, params object[] values)
+{
+    await using var command = database.CreateCommand(sql);
+    foreach (var value in values) command.Parameters.Add(new NpgsqlParameter
+    {
+        Value = value is DateTimeOffset at ? at.ToUniversalTime() : value
+    });
+    return await command.ExecuteScalarAsync(ct);
+}
+
+async Task<Guid> UserAsync()
+{
+    var name = Guid.NewGuid().ToString("N");
+    return (Guid)(await ExecuteAsync("""
+        INSERT INTO users (user_no, real_name, password_hash, email, status)
+        VALUES ($1, 'Fixed Clock Test', 'unused', $2, 'ACTIVE') RETURNING user_id
+        """, name[..20], $"{name}@example.test"))!;
+}
+
+async Task<Guid> SeatAsync(string number)
+{
+    var id = Guid.NewGuid();
+    await ExecuteAsync("INSERT INTO seats (seat_id, library_id, seat_no, floor, area, qr_token) VALUES ($1, $2, $3, 1, 'QUIET', $4)",
+        id, library, number, Qr(id));
+    return id;
+}
+
+async Task<Guid> BookingAsync(Guid user, Guid bookedSeat, TimeOnly start, TimeOnly end, string status) =>
+    (Guid)(await ExecuteAsync("""
+        INSERT INTO reservations (user_id, seat_id, date, start_time, end_time, status)
+        VALUES ($1, $2, $3, $4, $5, CAST($6 AS reservation_status)) RETURNING reservation_id
+        """, user, bookedSeat, day, start, end, status))!;
+
+async Task<string> StatusAsync(Guid id) =>
+    (string)(await ExecuteAsync("SELECT status::text FROM reservations WHERE reservation_id = $1", id))!;
+
+static string Qr(Guid id) => id.ToString("N").PadRight(64, '0');
+
+static void Code(ApiResult<ReservationResponse> result, string expected, string scenario) =>
+    Check(result.Code == expected, $"{scenario}: expected {expected}, got {result.Code} ({result.Message})");
+
+static void Check(bool success, string scenario)
+{
+    if (!success) throw new InvalidOperationException(scenario);
+}
+
+sealed class ManualClock(DateTimeOffset now) : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = now;
+    public override DateTimeOffset GetUtcNow() => Now.ToUniversalTime();
+}

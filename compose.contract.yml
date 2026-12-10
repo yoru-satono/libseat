@@ -30,3 +30,10 @@ services:
     container_name: libseat-contract-dotnet-db
     ports:
       - "127.0.0.1:15442:5432"
+
+  fixed-clock-db:
+    <<: *postgres
+    profiles: [fixed-clock]
+    container_name: libseat-contract-fixed-clock-db
+    ports:
+      - "127.0.0.1:15443:5432"

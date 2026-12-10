@@ -54,7 +54,11 @@ public sealed record ApiResult<T>(string Code, string Message, T? Data) where T 
     }
 }
 
-public sealed record FieldIssue(string Field, string Reason, string Message);
+public sealed record FieldIssue(string Field, string Reason, string Message)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, object>? Details { get; init; }
+}
 
 internal static class ApiLanguage
 {

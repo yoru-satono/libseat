@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace LibSeat.Api;
 
@@ -14,9 +15,80 @@ public sealed record ReservationResponse(
 [ApiController]
 [Authorize]
 [Route("api/v1/reservations")]
-public sealed class ReservationController(ReservationCreator reservations) : ControllerBase
+public sealed class ReservationController(ReservationService reservations) : ControllerBase
 {
     public sealed record CreateRequest(string? SeatId, string? Date, string? StartTime, string? EndTime);
+    public sealed record CancelRequest(string? CancelReason);
+    public sealed record CheckinRequest(string? QrToken);
+    public sealed record RenewRequest(string? NewEndTime);
+
+    [HttpGet]
+    public Task<ApiResult<PageResult<ReservationResponse>>> List([FromQuery] string? status, [FromQuery] string? dateFrom,
+        [FromQuery] string? dateTo, [FromQuery] int? page, [FromQuery] int? pageSize, CancellationToken cancellationToken)
+    {
+        if (!TryOptionalDate(dateFrom, out var from) || !TryOptionalDate(dateTo, out var to) ||
+            status is not (null or "ACTIVE" or "CHECKED_IN" or "IN_USE" or "COMPLETED" or "CANCELLED" or "NO_SHOW"))
+        {
+            return Task.FromResult(ApiResult<PageResult<ReservationResponse>>.InvalidFormat(Request));
+        }
+
+        var number = page ?? 1;
+        var size = pageSize ?? 20;
+        if (number < 1 || size is < 1 or > 100)
+        {
+            return Task.FromResult(ApiResult<PageResult<ReservationResponse>>.Failure("A0400", "page >= 1, 1 <= pageSize <= 100"));
+        }
+
+        return reservations.ListAsync(UserId, status, from, to, number, size, English, cancellationToken);
+    }
+
+    [HttpGet("{reservationId}")]
+    public Task<ApiResult<ReservationResponse>> Get(string reservationId, CancellationToken cancellationToken) =>
+        TryId(reservationId, out var id) ? reservations.GetAsync(UserId, id, English, cancellationToken) : InvalidFormat();
+
+    [HttpDelete("{reservationId}")]
+    public Task<ApiResult<ReservationResponse>> Cancel(string reservationId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CancelRequest? request, CancellationToken cancellationToken)
+    {
+        if (!TryId(reservationId, out var id)) return InvalidFormat();
+        if (request?.CancelReason?.Length > 200)
+        {
+            var message = English ? "size must be between 0 and 200" : "长度必须在 0 到 200 之间";
+            return Task.FromResult(ApiResult<ReservationResponse>.Failure("A0400", message) with
+            {
+                FieldErrors = [new("cancelReason", "SIZE_OUT_OF_RANGE", message)
+                {
+                    Details = new Dictionary<string, object> { ["minLength"] = 0, ["maxLength"] = 200 }
+                }]
+            });
+        }
+
+        return reservations.CancelAsync(UserId, id, request?.CancelReason, English, cancellationToken);
+    }
+
+    [HttpPost("{reservationId}/checkin")]
+    public Task<ApiResult<ReservationResponse>> Checkin(string reservationId, CheckinRequest request, CancellationToken cancellationToken)
+    {
+        if (!TryId(reservationId, out var id)) return InvalidFormat();
+        if (string.IsNullOrWhiteSpace(request.QrToken))
+            return Task.FromResult(ApiResult<ReservationResponse>.MissingFields(Request, ["qrToken"]));
+        return reservations.CheckinAsync(UserId, id, request.QrToken, English, cancellationToken);
+    }
+
+    [HttpPost("{reservationId}/renew")]
+    public Task<ApiResult<ReservationResponse>> Renew(string reservationId, RenewRequest request, CancellationToken cancellationToken)
+    {
+        if (!TryId(reservationId, out var id)) return InvalidFormat();
+        var value = TrimOrNull(request.NewEndTime);
+        if (value is null)
+            return Task.FromResult(ApiResult<ReservationResponse>.MissingFields(Request, ["newEndTime"], notBlank: false));
+        return ApiLocalTime.TryParse(value, out var end)
+            ? reservations.RenewAsync(UserId, id, end, English, cancellationToken) : InvalidFormat();
+    }
+
+    [HttpPost("{reservationId}/checkout")]
+    public Task<ApiResult<ReservationResponse>> Checkout(string reservationId, CancellationToken cancellationToken) =>
+        TryId(reservationId, out var id) ? reservations.CheckoutAsync(UserId, id, English, cancellationToken) : InvalidFormat();
 
     [HttpPost]
     public Task<ApiResult<ReservationResponse>> Create(CreateRequest request, CancellationToken cancellationToken)
@@ -46,8 +118,23 @@ public sealed class ReservationController(ReservationCreator reservations) : Con
         }
 
         var slot = new ReservationSlot(seatId, date, start, end);
-        return reservations.CreateAsync(JwtAuthentication.CurrentProfile(HttpContext).Id, slot,
-            ApiLanguage.PreferEnglish(Request), cancellationToken);
+        return reservations.CreateAsync(UserId, slot, English, cancellationToken);
+    }
+
+    private Guid UserId => JwtAuthentication.CurrentProfile(HttpContext).Id;
+    private bool English => ApiLanguage.PreferEnglish(Request);
+
+    private Task<ApiResult<ReservationResponse>> InvalidFormat() => Task.FromResult(ApiResult<ReservationResponse>.InvalidFormat(Request));
+
+    private static bool TryId(string value, out Guid id) => Guid.TryParseExact(value, "D", out id) && value.Length == 36;
+
+    private static bool TryOptionalDate(string? value, out DateOnly? date)
+    {
+        date = null;
+        if (value is null) return true;
+        if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)) return false;
+        date = parsed;
+        return true;
     }
 
     private static string? TrimOrNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

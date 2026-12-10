@@ -8,7 +8,11 @@ var connectionString = builder.Configuration.GetConnectionString("LibSeat")
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<ReservationCreator>();
+builder.Services.AddScoped<ReservationService>();
+if (builder.Configuration.GetValue("Reservations:ExpiryEnabled", true))
+{
+    builder.Services.AddHostedService<ReservationExpiryWorker>();
+}
 builder.Services.AddLibSeatAuthentication(builder.Configuration);
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
 {
