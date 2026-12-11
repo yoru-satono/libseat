@@ -1,0 +1,12 @@
+.git
+.github
+**/bin
+**/obj
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/node_modules
+**/target
+**/dist
+.env
+.env.*

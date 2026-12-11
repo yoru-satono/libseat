@@ -227,4 +227,4 @@ class ModelStub(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", int(argv[1])), ModelStub).serve_forever()
+    ThreadingHTTPServer((argv[2] if len(argv) > 2 else "127.0.0.1", int(argv[1])), ModelStub).serve_forever()

@@ -2,6 +2,10 @@
 
 LibSeat 的 .NET 10 后端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel。在线分析支持八项指标、周期比较、馆级排名、候补过程及明细下钻。个人 AI 助手支持 DeepSeek 和 Gemini，可查询馆座、规则及本人的预约和候补。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
 
+## 容器安装
+
+选择 Java 或 .NET 作为同一份 Vue 前端的 API 上游。首次安装、管理员初始化、功能开关和备份步骤见 [容器安装指南](deploy/install.md)。
+
 ## 启动测试数据库
 
 准备 .NET 10 SDK、ASP.NET Core 10.0.16 或更新的 .NET 10 运行时、JDK 25、Maven、Docker Compose、OpenSSL、uv 和 Python 3.14。以下命令在 `libseat-cs` 根目录执行。数据库仅绑定本机，Java 使用 `15441`，.NET 使用 `15442`。两库各自从 `backend/sql/init` 初始化，停止容器会清空测试数据。Mailpit 在本机端口 `11025` 接收 SMTP 邮件，收件箱在 `http://127.0.0.1:18025`。
