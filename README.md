@@ -2,8 +2,8 @@
 
 LibSeat 提供 ASP.NET Core 和 Spring Boot 两套后端，共用一套 Vue 前端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel。在线分析支持八项指标、周期比较、馆级排名、候补过程及明细下钻。个人 AI 助手支持 DeepSeek 和 Gemini，可查询馆座、规则及本人的预约和候补。
 
-- [backend/](backend) 是 ASP.NET Core 项目，源码在 `backend/src/`，入口为 `backend/src/Program.cs`。账号、馆座、预约、规则、通知、审计、分析和 AI 按业务分目录。
-- [springboot/](springboot) 是 Spring Boot Maven 项目，[frontend/](frontend) 是共用的 Vue 项目。两者从原 LibSeat 的 `86ea67f` 导入。
+- [backend/dotnet/](backend/dotnet) 是 ASP.NET Core 项目，源码在 `backend/dotnet/src/`，入口为 `backend/dotnet/src/Program.cs`。账号、馆座、预约、规则、通知、审计、分析和 AI 按业务分目录。
+- [backend/java/](backend/java) 是 Spring Boot Maven 项目，[frontend/](frontend) 是共用的 Vue 项目。两者从原 LibSeat 的 `86ea67f` 导入。
 - [backend/sql/](backend/sql) 存放两套后端共用的数据库脚本。[test/](test) 存放双后端 HTTP 契约及浏览器回归。
 
 ## 容器安装
@@ -26,7 +26,7 @@ docker compose -f compose.contract.yml up -d --wait
 在仓库根目录构建并运行 Spring Boot 后端。
 
 ```sh
-mvn -B -f springboot/pom.xml -DskipTests package
+mvn -B -f backend/java/pom.xml -DskipTests package
 SPRING_DOCKER_COMPOSE_ENABLED=false APP_SCHEDULING_ENABLED=false \
   ANALYTICS_ENABLED=false AI_ENABLED=false AI_KNOWLEDGE_ENABLED=false \
   DB_HOST=127.0.0.1 DB_PORT=15441 DB_NAME=libseat DB_USER=libseat \
@@ -34,20 +34,20 @@ SPRING_DOCKER_COMPOSE_ENABLED=false APP_SCHEDULING_ENABLED=false \
   APP_JWT_ACCESS_TOKEN_EXPIRATION=8 APP_JWT_REFRESH_TOKEN_EXPIRATION=20 \
   SPRING_MAIL_HOST=127.0.0.1 SPRING_MAIL_PORT=11025 FRONTEND_BASE_URL=http://localhost:15171 \
   SERVER_PORT=18081 SERVER_ADDRESS=127.0.0.1 \
-  java -jar springboot/target/backend-0.0.1-SNAPSHOT.jar
+  java -jar backend/java/target/backend-0.0.1-SNAPSHOT.jar
 ```
 
 在另一个终端从 `libseat-cs` 根目录构建并运行 .NET 后端。
 
 ```sh
-dotnet build backend/LibSeat.Api.csproj
+dotnet build backend/dotnet/LibSeat.Api.csproj
 ConnectionStrings__LibSeat="Host=127.0.0.1;Port=15442;Database=libseat;Username=libseat;Password=$LIBSEAT_CONTRACT_DB_PASSWORD" \
   AI_ENABLED=false \
   Jwt__Secret="$(openssl rand -base64 32)" Jwt__AccessTokenExpirationSeconds=8 Jwt__RefreshTokenExpirationSeconds=20 \
   Reservations__ExpiryEnabled=false Waitlists__ExpiryEnabled=false \
   Mail__Host=127.0.0.1 Mail__Port=11025 Mail__StartTls=false Mail__CleanupEnabled=false \
   Mail__FrontendBaseUrl=http://localhost:15172 \
-  dotnet run --project backend/LibSeat.Api.csproj --no-build -- --urls http://127.0.0.1:18082
+  dotnet run --project backend/dotnet/LibSeat.Api.csproj --no-build -- --urls http://127.0.0.1:18082
 ```
 
 以上是契约测试专用的短令牌期限。常规运行时 .NET 默认为 7200 秒访问令牌和 604800 秒刷新令牌。每套部署使用自己的签名密钥。预约和候补到期任务默认启用，启动后各扫描一次，每轮结束后分别等待五分钟和一分钟。
@@ -67,7 +67,7 @@ scripts/regression.sh both
 
 入口创建临时数据库、Mailpit、模型替身和知识夹具，运行 HTTP 契约、Vue 浏览器、报告重启恢复、旧业务库升级和容器首装检查。.NET 任务还运行预约、分析和 AI 固定夹具。日志目录由脚本打印，也可用 `LIBSEAT_REGRESSION_LOG_DIR` 指定。CI 为每个后端上传各自日志，并列出条件性跳过的原因。[GitHub Actions 工作流](.github/workflows/contracts.yml)
 
-新装及契约库使用 [业务初始化 SQL](backend/sql/init/01_schema.sql)，契约库另载入开发种子数据。已有业务库使用 [迁移脚本](backend/sql/migrations)。Spring Boot 测试还会读取 [Java 旧库迁移](springboot/sql/migrations)。
+新装及契约库使用 [业务初始化 SQL](backend/sql/init/01_schema.sql)，契约库另载入开发种子数据。已有业务库使用 [迁移脚本](backend/sql/migrations)。Spring Boot 测试还会读取 [Java 旧库迁移](backend/java/sql/migrations)。
 
 以下命令适用于已手工启动的测试环境。
 
@@ -169,7 +169,7 @@ dotnet run --project tools/KnowledgeIndex -- sync
 
 在 .NET 应用进程设置 `AI_KNOWLEDGE_ENABLED=true` 和 `AI_KNOWLEDGE_READER_PASSWORD`。写账号凭据 `AI_KNOWLEDGE_DB_PASSWORD` 由 Compose 和同步进程使用。知识库默认地址为 `postgresql://localhost:55432/libseat_knowledge`，可用 `AI_KNOWLEDGE_URL` 覆盖，也接受 Java 的 `jdbc:postgresql://` 地址。默认读取账号为 `knowledge_reader`，同步账号为 `knowledge_owner`。`OLLAMA_BASE_URL` 默认 `http://localhost:11434`，`GEMINI_BASE_URL` 可覆盖 Gemini 地址。检索默认 12 秒，相似度阈值为 0.45，可分别用 `AI_KNOWLEDGE_TIMEOUT`（例如 `12s`）和 `AI_KNOWLEDGE_THRESHOLD` 设置。
 
-修改 [双语目录和 Markdown](backend/src/Ai/Knowledge/Corpus) 后运行 `sync`，未变片段会复用现有向量。切换嵌入服务商、模型或切分算法后运行 `dotnet run --project tools/KnowledgeIndex -- rebuild`。新索引准备完整后才切换活动版本，旧来源链接在切换后按活动内容版本校验。常规停止使用 `docker compose -f compose.knowledge.yml --profile ollama stop`，保留资料索引和模型卷。
+修改 [双语目录和 Markdown](backend/dotnet/src/Ai/Knowledge/Corpus) 后运行 `sync`，未变片段会复用现有向量。切换嵌入服务商、模型或切分算法后运行 `dotnet run --project tools/KnowledgeIndex -- rebuild`。新索引准备完整后才切换活动版本，旧来源链接在切换后按活动内容版本校验。常规停止使用 `docker compose -f compose.knowledge.yml --profile ollama stop`，保留资料索引和模型卷。
 
 双后端测试使用独立的空知识库。在模型替身监听 `18090` 时，以 `OLLAMA_BASE_URL=http://127.0.0.1:18090` 运行 `sync`。在两套后端配置同一知识库、同一替身地址、`AI_KNOWLEDGE_ENABLED=true` 和 `AI_KNOWLEDGE_TIMEOUT=1s`，Java 将读取账号的密码传入其 `AI_KNOWLEDGE_DB_PASSWORD`。运行 pytest 时增加 `LIBSEAT_KNOWLEDGE_CONTRACT_ENABLED=true`。可用 `LIBSEAT_KNOWLEDGE_DISABLED_BASE_URL` 和 `LIBSEAT_KNOWLEDGE_OFFLINE_BASE_URL` 指定关闭知识库和连接不到知识库的备用 API 实例。
 

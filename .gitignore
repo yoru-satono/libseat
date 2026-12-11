@@ -6,7 +6,7 @@
 .env
 .env.*
 !.env.example
-/springboot/target/
+/backend/java/target/
 /frontend/node_modules/
 /frontend/dist/
 /frontend/dist-ssr/

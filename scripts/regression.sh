@@ -93,7 +93,7 @@ start_java() {
         export JWT_SECRET="$(openssl rand -base64 32)" APP_JWT_ACCESS_TOKEN_EXPIRATION=8 APP_JWT_REFRESH_TOKEN_EXPIRATION=20
         export SPRING_MAIL_HOST=127.0.0.1 SPRING_MAIL_PORT=11025 FRONTEND_BASE_URL="$LIBSEAT_JAVA_FRONTEND_URL"
         export SERVER_PORT=18081 SERVER_ADDRESS=127.0.0.1
-        exec java -jar springboot/target/backend-0.0.1-SNAPSHOT.jar
+        exec java -jar backend/java/target/backend-0.0.1-SNAPSHOT.jar
     ) > "$logs/java-$enabled-$database.log" 2>&1 &
     java_pid=$!
     pids+=("$java_pid")
@@ -113,7 +113,7 @@ start_dotnet() {
         export Jwt__Secret="$(openssl rand -base64 32)" Jwt__AccessTokenExpirationSeconds=8 Jwt__RefreshTokenExpirationSeconds=20
         export Reservations__ExpiryEnabled=false Waitlists__ExpiryEnabled=false Mail__StartTls=false Mail__CleanupEnabled=false
         export Mail__Host=127.0.0.1 Mail__Port=11025 Mail__FrontendBaseUrl="$LIBSEAT_DOTNET_FRONTEND_URL"
-        exec "$runtime" backend/bin/Debug/net10.0/LibSeat.Api.dll --urls "http://127.0.0.1:$port"
+        exec "$runtime" backend/dotnet/bin/Debug/net10.0/LibSeat.Api.dll --urls "http://127.0.0.1:$port"
     ) > "$logs/dotnet-$port-$enabled-$database.log" 2>&1 &
     pids+=("$!")
     if [[ "$port" == 18082 ]]; then dotnet_pid=$!; fi
@@ -144,7 +144,7 @@ AI_EMBEDDING_PROVIDER=ollama AI_KNOWLEDGE_URL=postgresql://127.0.0.1:15444/libse
     "$runtime" tools/KnowledgeIndex/bin/Debug/net10.0/KnowledgeIndex.dll sync
 if "$has_java"; then
     prepare_reader libseat-contract-java-db libseat
-    mvn -B -f springboot/pom.xml -DskipTests package > "$logs/maven.log" 2>&1
+    mvn -B -f backend/java/pom.xml -DskipTests package > "$logs/maven.log" 2>&1
     start_java true
     start_vue 15171 http://127.0.0.1:18081
 fi

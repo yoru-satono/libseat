@@ -174,7 +174,7 @@
 	<build>
 		<testResources>
 			<testResource>
-				<directory>../test/fixtures/analytics</directory>
+				<directory>../../test/fixtures/analytics</directory>
 				<targetPath>analytics-fixtures</targetPath>
 				<excludes><exclude>README.md</exclude><exclude>.gitattributes</exclude></excludes>
 			</testResource>
@@ -182,7 +182,7 @@
 				<directory>src/test/resources</directory>
 			</testResource>
 			<testResource>
-				<directory>../backend/sql</directory>
+				<directory>../sql</directory>
 				<targetPath>db</targetPath>
 			</testResource>
 			<testResource>

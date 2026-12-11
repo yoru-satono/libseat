@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../backend/LibSeat.Api.csproj" />
+    <ProjectReference Include="../../backend/dotnet/LibSeat.Api.csproj" />
     <None Include="../fixtures/analytics/*.json" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

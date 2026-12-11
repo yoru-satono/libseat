@@ -1,7 +1,7 @@
 FROM maven:3.9.12-eclipse-temurin-25 AS build
 WORKDIR /src
-COPY springboot/pom.xml .
-COPY springboot/src/ src/
+COPY backend/java/pom.xml .
+COPY backend/java/src/ src/
 RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests package
 
 FROM eclipse-temurin:25.0.2_10-jre-alpine

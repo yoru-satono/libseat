@@ -1,10 +1,10 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY global.json .
-COPY backend/LibSeat.Api.csproj backend/
-RUN dotnet restore backend/LibSeat.Api.csproj
-COPY backend/ backend/
-RUN dotnet publish backend/LibSeat.Api.csproj -c Release --no-restore -o /release
+COPY backend/dotnet/LibSeat.Api.csproj .
+RUN dotnet restore LibSeat.Api.csproj
+COPY backend/dotnet/ .
+RUN dotnet publish LibSeat.Api.csproj -c Release --no-restore -o /release
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
