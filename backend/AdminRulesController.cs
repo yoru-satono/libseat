@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
 using NpgsqlTypes;
+using static LibSeat.Api.SystemRulesCatalog;
 
 namespace LibSeat.Api;
 
@@ -19,16 +20,10 @@ public sealed record UpdateSystemRulesRequest(string? OpenTimeStart, string? Ope
 [Route("api/v1/admin")]
 public sealed class AdminRulesController(NpgsqlDataSource dataSource) : ControllerBase
 {
-    private const string RuleColumns = """
-        r.rule_id, r.library_id, l.name, r.open_time_start, r.open_time_end, r.advance_days_max, r.single_min_minutes,
-        r.single_max_hours, r.daily_max_hours, r.checkin_early_minutes, r.checkin_late_minutes, r.no_show_threshold,
-        r.suspend_days, r.updated_at
-        """;
-
     private bool English => ApiLanguage.PreferEnglish(Request);
 
     [HttpGet("system-rules")]
-    public Task<ApiResult<SystemRulesResponse>> GlobalRules(CancellationToken ct) => ReadRulesAsync(null, ct);
+    public Task<ApiResult<SystemRulesResponse>> GlobalRules(CancellationToken ct) => ReadRulesAsync(dataSource, null, English, ct);
 
     [HttpPut("system-rules")]
     public Task<ApiResult<SystemRulesResponse>> UpdateGlobalRules(UpdateSystemRulesRequest request, CancellationToken ct) =>
@@ -36,7 +31,7 @@ public sealed class AdminRulesController(NpgsqlDataSource dataSource) : Controll
 
     [HttpGet("libraries/{id}/system-rules")]
     public async Task<ApiResult<SystemRulesResponse>> LibraryRules(string id, CancellationToken ct) =>
-        ApiQuery.TryId(id, out var libraryId) ? await ReadRulesAsync(libraryId, ct) : ApiResult<SystemRulesResponse>.InvalidFormat(Request);
+        ApiQuery.TryId(id, out var libraryId) ? await ReadRulesAsync(dataSource, libraryId, English, ct) : ApiResult<SystemRulesResponse>.InvalidFormat(Request);
 
     [HttpPut("libraries/{id}/system-rules")]
     public async Task<ApiResult<SystemRulesResponse>> UpdateLibraryRules(string id, UpdateSystemRulesRequest request, CancellationToken ct) =>
@@ -58,26 +53,6 @@ public sealed class AdminRulesController(NpgsqlDataSource dataSource) : Controll
             new Dictionary<string, object>(), ct);
         await transaction.CommitAsync(ct);
         return ApiResult<object>.Success(null);
-    }
-
-    private async Task<ApiResult<SystemRulesResponse>> ReadRulesAsync(Guid? id, CancellationToken ct)
-    {
-        await using var command = dataSource.CreateCommand($"""
-            SELECT {RuleColumns}, (@library IS NULL OR EXISTS (SELECT FROM libraries WHERE library_id = @library))
-            FROM (SELECT 1) scope LEFT JOIN LATERAL (
-                SELECT * FROM system_rules WHERE library_id = @library OR library_id IS NULL
-                ORDER BY library_id NULLS LAST, rule_id LIMIT 1
-            ) r ON TRUE LEFT JOIN libraries l ON l.library_id = r.library_id
-            """);
-        command.Bind("library", NpgsqlDbType.Uuid, id);
-        await using var reader = await command.ExecuteReaderAsync(ct);
-        await reader.ReadAsync(ct);
-        if (!reader.GetBoolean(14)) return NotFound<SystemRulesResponse>();
-        if (reader.IsDBNull(0))
-            return id is null
-                ? ApiResult<SystemRulesResponse>.Failure("A0410", English ? "Global rules are not configured" : "全局规则未配置")
-                : ApiResult<SystemRulesResponse>.Failure("C0001", English ? "Reservation rules are not configured." : "系统规则未配置");
-        return ApiResult<SystemRulesResponse>.Success(ReadRules(reader));
     }
 
     private async Task<ApiResult<SystemRulesResponse>> SaveRulesAsync(Guid? id, UpdateSystemRulesRequest request, CancellationToken ct)
@@ -172,12 +147,6 @@ public sealed class AdminRulesController(NpgsqlDataSource dataSource) : Controll
         command.Bind("library", NpgsqlDbType.Uuid, libraryId);
         return await command.ExecuteScalarAsync(ct) is not null;
     }
-
-    private static SystemRulesResponse ReadRules(NpgsqlDataReader reader) =>
-        new(reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetGuid(1), AuthAccounts.ReadText(reader, 2),
-            reader.GetFieldValue<TimeOnly>(3), reader.GetFieldValue<TimeOnly>(4), reader.GetInt16(5), reader.GetInt16(6),
-            reader.GetInt16(7), reader.GetInt16(8), reader.GetInt16(9), reader.GetInt16(10), reader.GetInt16(11), reader.GetInt16(12),
-            reader.GetFieldValue<DateTimeOffset>(13));
 
     private static string AuditTime(string text, TimeOnly time)
     {

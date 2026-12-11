@@ -1,6 +1,6 @@
 # LibSeat ASP.NET Core
 
-LibSeat 的 .NET 10 后端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel。在线分析支持八项指标、周期比较、馆级排名、候补过程及明细下钻。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
+LibSeat 的 .NET 10 后端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel。在线分析支持八项指标、周期比较、馆级排名、候补过程及明细下钻。个人 AI 助手支持 DeepSeek 和 Gemini，可查询馆座、规则及本人的预约和候补。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
 
 ## 启动测试数据库
 
@@ -35,6 +35,7 @@ SPRING_DOCKER_COMPOSE_ENABLED=false APP_SCHEDULING_ENABLED=false \
 ```sh
 dotnet build backend/LibSeat.Api.csproj
 ConnectionStrings__LibSeat="Host=127.0.0.1;Port=15442;Database=libseat;Username=libseat;Password=$LIBSEAT_CONTRACT_DB_PASSWORD" \
+  AI_ENABLED=false \
   Jwt__Secret="$(openssl rand -base64 32)" Jwt__AccessTokenExpirationSeconds=8 Jwt__RefreshTokenExpirationSeconds=20 \
   Reservations__ExpiryEnabled=false Waitlists__ExpiryEnabled=false \
   Mail__Host=127.0.0.1 Mail__Port=11025 Mail__StartTls=false Mail__CleanupEnabled=false \
@@ -89,6 +90,23 @@ done
 
 设置 `LIBSEAT_ANALYTICS_ENABLED=true` 后运行契约测试，覆盖已启用的接口、权限变化和故障恢复。分析固定时钟用例通过 `dotnet run --project test/AnalyticsChecks/AnalyticsChecks.csproj` 验证，夹具及原始预期取自 Java 基线的 `test/fixtures/analytics`。预约和分析两套固定时钟用例共用 `15443`，依次运行。
 
+## 启用个人 AI 助手
+
+通过部署环境配置 `DEEPSEEK_API_KEY` 或 `GEMINI_API_KEY`。配置两把密钥时默认使用 DeepSeek，可用 `AI_PROVIDER=gemini` 明确选择 Gemini。没有密钥时默认关闭，`AI_ENABLED=false` 可显式关闭。默认模型为 `deepseek-flash` 和 `gemini-3.5-flash-lite`，可分别通过 `DEEPSEEK_MODEL` 和 `GEMINI_MODEL` 覆盖。Gemini 默认以 `MINIMAL` 思考级别运行，可通过 `GEMINI_THINKING_LEVEL` 调整。会话保存在进程内，空闲 30 分钟后过期，最多保留最近 10 轮完整对话。生成超时默认 60 秒。
+
+契约测试使用本机模型替身。启动替身后，在两套后端的启动命令中将 `AI_ENABLED=false` 改为以下配置，Java 保留 `AI_KNOWLEDGE_ENABLED=false`。
+
+```sh
+python3 test/ai/model_stub.py 18090
+```
+
+```sh
+AI_ENABLED=true AI_PROVIDER=deepseek DEEPSEEK_API_KEY=local-fixture \
+  DEEPSEEK_BASE_URL=http://127.0.0.1:18090 AI_TIMEOUT=6s
+```
+
+运行契约测试时增加 `LIBSEAT_AI_CONTRACT_ENABLED=true`。可另起一个 .NET 进程，将对应模型配置替换为 `AI_PROVIDER=gemini`、`GEMINI_API_KEY=local-fixture` 和 `GEMINI_BASE_URL=http://127.0.0.1:18090`，监听 `18085`，并用 `LIBSEAT_DOTNET_GEMINI_BASE_URL=http://127.0.0.1:18085/api/v1` 启用 Gemini 协议用例。运行 `dotnet run --project test/AiChecks/AiChecks.csproj` 可验证会话上限、过期、角色变化和历史保留。
+
 ## 验证现有 Vue 前端
 
 在 `../libseat/frontend` 安装依赖及浏览器后，在两个终端分别运行以下 Vite 命令。两个 Vite 实例使用同一份前端源码。
@@ -114,5 +132,6 @@ VITE_API_PROXY_TARGET=http://127.0.0.1:18082 pnpm exec vite --host 127.0.0.1 --p
 | `node test/browser/account-mail-smoke.mjs` | 从 Mailpit 打开真实链接，激活账号、重置密码并确认新邮箱 |
 | `node test/browser/admin-export-smoke.mjs` | 管理页面、管理操作、本人及管理员 Excel 下载 |
 | `node test/browser/analytics-exploration-smoke.mjs` | 启用分析后验证看板筛选、比较、排名、两类 CSV 和明细下钻 |
+| `node test/browser/ai-chat-smoke.mjs` | 使用模型替身验证增量回答、查询卡片、停止生成和刷新后恢复会话 |
 
 验收后按 `Ctrl+C` 停止 Vite 和后端，再运行 `docker compose -f compose.contract.yml --profile fixed-clock down` 清理本次测试数据库。

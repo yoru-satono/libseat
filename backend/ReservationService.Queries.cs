@@ -10,6 +10,9 @@ public sealed partial class ReservationService
         r.parent_id, r.checkin_at, r.cancelled_at, r.cancel_reason, r.created_at, r.completed_at, r.cancel_reason_type
         """;
 
+    internal const int CancelBeforeMinutes = 30;
+    internal const int RenewBeforeMinutes = 15;
+
     private const string OccupyingStates = "'ACTIVE', 'CHECKED_IN', 'IN_USE'";
 
     private const string BookingConditions = """
@@ -159,7 +162,7 @@ public sealed partial class ReservationService
     private static bool IsCheckedIn(Booking booking) => booking.Status is "CHECKED_IN" or "IN_USE";
 
     private static bool CanCancel(Booking booking, DateTime localNow) =>
-        booking.Status == "ACTIVE" && localNow <= booking.StartsAt.AddMinutes(-30);
+        booking.Status == "ACTIVE" && localNow <= booking.StartsAt.AddMinutes(-CancelBeforeMinutes);
 
     private static bool CanCheckin(Booking booking, Rules rules, DateTime localNow) =>
         booking.Status == "ACTIVE" && localNow >= booking.StartsAt.AddMinutes(-rules.CheckinEarlyMinutes) &&
@@ -167,7 +170,7 @@ public sealed partial class ReservationService
 
     private static bool CanRenew(Booking booking, Seat seat, bool eligible, bool occupiedChild, DateTime localNow) =>
         IsCheckedIn(booking) && seat.Status == "AVAILABLE" && eligible && !occupiedChild &&
-        localNow >= booking.EndsAt.AddMinutes(-15) && localNow < booking.EndsAt;
+        localNow >= booking.EndsAt.AddMinutes(-RenewBeforeMinutes) && localNow < booking.EndsAt;
 
     private static bool CanCheckout(Booking booking, bool activeChild, DateTime localNow) =>
         IsCheckedIn(booking) && !activeChild && (booking.ParentId is null || localNow >= booking.StartsAt);

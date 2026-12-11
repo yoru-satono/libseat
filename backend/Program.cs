@@ -7,6 +7,7 @@ var connectionString = builder.Configuration.GetConnectionString("LibSeat")
     ?? throw new InvalidOperationException("Set ConnectionStrings__LibSeat to the LibSeat database connection string.");
 var analyticsConnectionString = AnalyticsConnection.GetConnectionString(builder.Configuration, connectionString);
 var analyticsSmallSampleThreshold = builder.Configuration.GetValue("Analytics:SmallSampleThreshold", 20);
+var aiSettings = AiSettings.Load(builder.Configuration);
 if (analyticsConnectionString is not null)
     ArgumentOutOfRangeException.ThrowIfLessThan(analyticsSmallSampleThreshold, 1, "Analytics:SmallSampleThreshold");
 
@@ -21,6 +22,13 @@ builder.Services.AddScoped<ReservationService>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<AccountWorkflow>();
 builder.Services.AddScoped<LibraryCatalog>();
+builder.Services.AddSingleton(aiSettings);
+builder.Services.AddSingleton<AiConversations>();
+builder.Services.AddScoped<AiQueryTools>();
+builder.Services.AddScoped<AiChatService>();
+builder.Services.AddHttpClient<AiModelClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RemoveAllLoggers();
 builder.Services.AddSingleton<AccountMail>();
 builder.Services.AddOptions<MailOptions>().BindConfiguration("Mail")
     .Validate(options => options.TokenExpiryHours > 0, "Mail:TokenExpiryHours must be positive.")

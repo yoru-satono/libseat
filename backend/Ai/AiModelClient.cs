@@ -1,0 +1,81 @@
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+
+namespace LibSeat.Api;
+
+internal sealed record AiToolDefinition(string Name, JsonElement schema, string Description);
+internal sealed record AiToolCall(string? Id, string Name, string Arguments);
+internal sealed record AiToolReply(AiToolCall Call, string Json);
+internal sealed record AiUsage(int Input, int Output);
+internal sealed record AiModelRound(IReadOnlyList<AiToolCall> Calls, object Assistant, AiUsage? Usage);
+
+internal sealed partial class AiModelClient(HttpClient http, AiSettings settings)
+{
+    private bool Gemini => settings.Provider == "gemini";
+
+    internal List<object> CreateHistory(IReadOnlyList<AiTurn> prompt, bool english) =>
+        prompt.Select(turn =>
+        {
+            var text = turn.Content;
+            if (turn.Results.Count != 0)
+                text += AiText.Message(english, "springAiGateway.message2") + JsonSerializer.Serialize(turn.Results, AiText.Wire);
+            return Gemini ? GeminiContent(turn.Role == "assistant" ? "model" : "user", [new { text }]) : new { role = turn.Role, content = text };
+        }).ToList();
+
+    internal void AddToolExchange(List<object> history, AiModelRound round, IReadOnlyList<AiToolReply> replies)
+    {
+        history.Add(round.Assistant);
+        if (Gemini)
+        {
+            var parts = replies.Select(reply => new
+            {
+                functionResponse = GeminiFunctionResponse(reply)
+            }).Cast<object>().ToArray();
+            history.Add(GeminiContent("user", parts));
+        }
+        else
+        {
+            foreach (var reply in replies)
+                history.Add(new { role = "tool", tool_call_id = reply.Call.Id!, content = reply.Json });
+        }
+    }
+
+    internal async Task<AiModelRound> ReadRoundAsync(List<object> history, string system, IReadOnlyList<AiToolDefinition> tools,
+        Func<string, CancellationToken, Task> text, CancellationToken ct)
+    {
+        using var request = Gemini ? GeminiRequest(history, system, tools) : DeepSeekRequest(history, system, tools);
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
+            throw new InvalidDataException("The provider did not return an event stream.");
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return Gemini ? await ParseGeminiAsync(reader, text, ct) : await ParseDeepSeekAsync(reader, text, ct);
+    }
+
+    private static async IAsyncEnumerable<string> EventsAsync(StreamReader reader,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        var frame = new StringBuilder();
+        while (await reader.ReadLineAsync(ct) is { } line)
+        {
+            if (line.Length == 0)
+            {
+                if (frame.Length == 0) continue;
+                yield return frame.ToString();
+                frame.Clear();
+            }
+            else if (line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                if (frame.Length != 0) frame.Append('\n');
+                var start = line.Length > 5 && line[5] == ' ' ? 6 : 5;
+                frame.Append(line.AsSpan(start));
+                if (frame.Length > 1_000_000) throw new InvalidDataException("The provider event is too large.");
+            }
+        }
+        // A frame without its terminating blank line is incomplete.
+    }
+
+    private static JsonContent Payload(object value) => JsonContent.Create(value, options: AiText.Wire);
+}

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Npgsql;
 using NpgsqlTypes;
+using static LibSeat.Api.SeatCatalog;
 
 namespace LibSeat.Api;
 

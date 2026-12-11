@@ -18,7 +18,7 @@ public sealed class AdminSeatController(NpgsqlDataSource dataSource) : Controlle
         if (!SeatController.ValidStatus(status)) return ApiResult<PageResult<SeatResponse>>.InvalidFormat(Request);
         if (!ApiQuery.ValidPage(page, pageSize))
             return ApiResult<PageResult<SeatResponse>>.Failure("A0400", ApiQuery.InvalidPageMessage);
-        return await SeatController.ListSeatsAsync(dataSource, libraryId, status, page, pageSize, ct);
+        return await SeatCatalog.ListSeatsAsync(dataSource, libraryId, status, page, pageSize, ct);
     }
 
     [HttpGet("{id}/qr-token")]

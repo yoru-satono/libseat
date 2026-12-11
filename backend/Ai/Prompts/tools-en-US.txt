@@ -1,0 +1,6 @@
+listLibraries=Find libraries by part of their name. Return real IDs and addresses. Ask the user to choose among multiple matches. Pages start at 1.
+searchAvailableSeats=Find seats available for a complete future time slot on one day. Use date YYYY-MM-DD and startTime and endTime HH:mm. Ask if date or either time is missing. Floor can be zero or negative. Areas are QUIET, DISCUSSION, and COMPUTER. Search all libraries if none is specified. Five seats per page. Availability does not establish eligibility or compliance with library rules.
+getEffectiveRules=Read the effective library rules and their global fallback source. Omit libraryId to get the global rules only. Resolve the library name to a real ID first.
+listMyReservations=List the signed-in user's reservations, optionally filtered by status, dateFrom, and dateTo. Ten per page. The server computes available actions.
+getMyReservation=Look up a real reservation ID belonging to the signed-in user, including currently available actions. Never query another user's reservation.
+listMyWaitlists=List the signed-in user's waitlist entries, optionally filtered by status. Ten per page. Show the offered time slot and expiry. This tool cannot join or cancel a waitlist.

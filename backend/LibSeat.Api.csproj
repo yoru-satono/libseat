@@ -16,6 +16,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ReservationChecks" />
     <InternalsVisibleTo Include="AnalyticsChecks" />
+    <InternalsVisibleTo Include="AiChecks" />
     <EmbeddedResource Include="Analytics/*.sql" LogicalName="LibSeat.Analytics.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Ai/Prompts/*.txt" LogicalName="LibSeat.Ai.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

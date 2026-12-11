@@ -1,0 +1,6 @@
+listLibraries=按名称片段查图书馆，返回真实馆ID和地址。重名或多个匹配须让用户选择，不得随意选馆。page从1开始。
+searchAvailableSeats=查询同一天未来完整时段的真实空位。date为YYYY-MM-DD，startTime/endTime为HH:mm。缺日期或起止时间先追问；floor可为0或负数。area: QUIET安静/DISCUSSION讨论/COMPUTER电脑。未指定馆可查全部馆。每页5个；仅表示无占用，不保证符合个人预约资格和馆规则。
+getEffectiveRules=查询馆级有效规则及全局回退来源；未提供libraryId时仅查全局规则。先按真实馆名查ID。
+listMyReservations=查询当前登录者本人预约；可按status、dateFrom/dateTo筛选，每页10条。动作布尔值由业务服务计算。
+getMyReservation=按真实预约编号查询本人预约详情及当前可用动作，不允许查询他人预约。
+listMyWaitlists=查询当前登录者本人候补，按status筛选，每页10条；展示通知时段及到期时间，不能加入或取消候补。
