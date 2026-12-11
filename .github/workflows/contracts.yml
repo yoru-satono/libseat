@@ -1,0 +1,50 @@
+name: LibSeat backend contracts
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contract:
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [java, dotnet]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      LIBSEAT_REGRESSION_LOG_DIR: ${{ runner.temp }}/libseat-logs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.14'
+      - name: Install PDF inspection tools
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: Run API, browser, upgrade, and installation checks
+        run: scripts/regression.sh ${{ matrix.backend }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: libseat-${{ matrix.backend }}-logs
+          path: ${{ env.LIBSEAT_REGRESSION_LOG_DIR }}
+          if-no-files-found: ignore

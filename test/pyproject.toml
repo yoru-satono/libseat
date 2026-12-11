@@ -1,14 +1,8 @@
 [project]
-name = "backend-test"
+name = "libseat-contract-tests"
 version = "0.1.0"
-description = "backend 端到端 API 集成测试"
 requires-python = ">=3.14"
-dependencies = [
-    "httpx>=0.28.1",
-    "openpyxl>=3.1.5",
-    "pytest>=9.0.3",
-]
+dependencies = ["httpx==0.28.1", "pytest==9.0.3"]
 
 [tool.pytest.ini_options]
-addopts = "-v --tb=short"
 testpaths = ["tests"]

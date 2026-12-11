@@ -87,3 +87,18 @@ logs/
 # -------- Misc --------
 *.bak
 *.tmp
+
+# .NET build outputs and current backend layout
+**/bin/
+**/obj/
+**/.venv/
+**/.pytest_cache/
+**/__pycache__/
+/backend/java/target/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/dist-ssr/
+/frontend/*.tsbuildinfo
+/frontend/coverage/
+/frontend/test-results/
+/frontend/playwright-report/

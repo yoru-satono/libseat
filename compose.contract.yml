@@ -1,0 +1,67 @@
+name: libseat-contract
+
+x-postgres: &postgres
+  image: postgres:17-alpine
+  environment:
+    POSTGRES_DB: libseat
+    POSTGRES_USER: libseat
+    POSTGRES_PASSWORD: ${LIBSEAT_CONTRACT_DB_PASSWORD:?Set LIBSEAT_CONTRACT_DB_PASSWORD}
+    TZ: Asia/Shanghai
+    PGTZ: Asia/Shanghai
+  volumes:
+    - ./backend/sql/init:/docker-entrypoint-initdb.d:ro
+  tmpfs:
+    - /var/lib/postgresql/data
+  healthcheck:
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "libseat", "-d", "libseat"]
+    interval: 2s
+    timeout: 3s
+    retries: 30
+
+services:
+  java-db:
+    <<: *postgres
+    container_name: libseat-contract-java-db
+    ports:
+      - "127.0.0.1:15441:5432"
+
+  dotnet-db:
+    <<: *postgres
+    container_name: libseat-contract-dotnet-db
+    ports:
+      - "127.0.0.1:15442:5432"
+
+  fixed-clock-db:
+    <<: *postgres
+    profiles: [fixed-clock]
+    container_name: libseat-contract-fixed-clock-db
+    ports:
+      - "127.0.0.1:15443:5432"
+
+  knowledge-db:
+    profiles: [knowledge]
+    image: pgvector/pgvector:pg17
+    container_name: libseat-contract-knowledge-db
+    environment:
+      POSTGRES_DB: libseat_knowledge
+      POSTGRES_USER: knowledge_owner
+      POSTGRES_PASSWORD: ${LIBSEAT_CONTRACT_INDEX_PASSWORD:-local-unused}
+      AI_KNOWLEDGE_READER_PASSWORD: ${LIBSEAT_CONTRACT_KNOWLEDGE_PASSWORD:-local-unused}
+    ports:
+      - "127.0.0.1:15444:5432"
+    volumes:
+      - ./backend/sql/knowledge:/docker-entrypoint-initdb.d:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "knowledge_owner", "-d", "libseat_knowledge"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:v1.30.5
+    container_name: libseat-contract-mailpit
+    ports:
+      - "127.0.0.1:11025:1025"
+      - "127.0.0.1:18025:8025"

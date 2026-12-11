@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --set=reader_password="$POSTGRES_PASSWORD" <<'SQL'
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+    --set=reader_password="$AI_KNOWLEDGE_READER_PASSWORD" <<'SQL'
 CREATE ROLE knowledge_reader LOGIN PASSWORD :'reader_password';
 GRANT CONNECT ON DATABASE libseat_knowledge TO knowledge_reader;
 GRANT USAGE ON SCHEMA public TO knowledge_reader;
