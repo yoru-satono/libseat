@@ -20,9 +20,9 @@
     <InternalsVisibleTo Include="AnalyticsChecks" />
     <InternalsVisibleTo Include="AiChecks" />
     <InternalsVisibleTo Include="KnowledgeIndex" />
-    <EmbeddedResource Include="Ai/Knowledge/Corpus/*" LogicalName="LibSeat.Knowledge.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Ai/Reports/Fonts/LibSeatReportSC-Regular.ttf" LogicalName="LibSeat.Ai.ReportFont.ttf" />
-    <EmbeddedResource Include="Analytics/*.sql" LogicalName="LibSeat.Analytics.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Ai/Prompts/*.txt" LogicalName="LibSeat.Ai.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src/Ai/Knowledge/Corpus/*" LogicalName="LibSeat.Knowledge.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src/Ai/Reports/Fonts/LibSeatReportSC-Regular.ttf" LogicalName="LibSeat.Ai.ReportFont.ttf" />
+    <EmbeddedResource Include="src/Analytics/*.sql" LogicalName="LibSeat.Analytics.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="src/Ai/Prompts/*.txt" LogicalName="LibSeat.Ai.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

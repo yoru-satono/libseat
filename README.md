@@ -2,7 +2,7 @@
 
 LibSeat 的 .NET 10 后端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel。在线分析支持八项指标、周期比较、馆级排名、候补过程及明细下钻。个人 AI 助手支持 DeepSeek 和 Gemini，可查询馆座、规则及本人的预约和候补。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
 
-后端是一个 `backend/LibSeat.Api.csproj` 项目，启动入口为 `Program.cs`。`Accounts` 管理账号、个人资料和邮件，`Catalog` 管理馆座，`Reservations` 管理预约、候补和导出，`Rules`、`Notifications`、`Audit` 和 `Analytics` 分别维护规则、通知、审计和分析。管理员接口随所属业务模块放置。`Ai` 下按对话、模型接入、操作、运营助手、知识库和周报划分，共用的 HTTP 和数据库、时区代码分别在 `Http` 和 `Infrastructure`。
+后端项目文件为 `backend/LibSeat.Api.csproj`。源码和嵌入资源位于 `backend/src/`，启动入口为 `backend/src/Program.cs`。`Accounts` 管理账号、个人资料和邮件，`Catalog` 管理馆座，`Reservations` 管理预约、候补和导出，`Rules`、`Notifications`、`Audit` 和 `Analytics` 分别维护规则、通知、审计和分析。管理员接口随所属业务模块放置。`Ai` 下按对话、模型接入、操作、运营助手、知识库和周报划分，共用的 HTTP 和数据库、时区代码分别在 `Http` 和 `Infrastructure`。
 
 ## 容器安装
 
@@ -168,7 +168,7 @@ dotnet run --project tools/KnowledgeIndex -- sync
 
 在 .NET 应用进程设置 `AI_KNOWLEDGE_ENABLED=true` 和 `AI_KNOWLEDGE_READER_PASSWORD`。写账号凭据 `AI_KNOWLEDGE_DB_PASSWORD` 由 Compose 和同步进程使用。知识库默认地址为 `postgresql://localhost:55432/libseat_knowledge`，可用 `AI_KNOWLEDGE_URL` 覆盖，也接受 Java 的 `jdbc:postgresql://` 地址。默认读取账号为 `knowledge_reader`，同步账号为 `knowledge_owner`。`OLLAMA_BASE_URL` 默认 `http://localhost:11434`，`GEMINI_BASE_URL` 可覆盖 Gemini 地址。检索默认 12 秒，相似度阈值为 0.45，可分别用 `AI_KNOWLEDGE_TIMEOUT`（例如 `12s`）和 `AI_KNOWLEDGE_THRESHOLD` 设置。
 
-修改 [双语目录和 Markdown](backend/Ai/Knowledge/Corpus) 后运行 `sync`，未变片段会复用现有向量。切换嵌入服务商、模型或切分算法后运行 `dotnet run --project tools/KnowledgeIndex -- rebuild`。新索引准备完整后才切换活动版本，旧来源链接在切换后按活动内容版本校验。常规停止使用 `docker compose -f compose.knowledge.yml --profile ollama stop`，保留资料索引和模型卷。
+修改 [双语目录和 Markdown](backend/src/Ai/Knowledge/Corpus) 后运行 `sync`，未变片段会复用现有向量。切换嵌入服务商、模型或切分算法后运行 `dotnet run --project tools/KnowledgeIndex -- rebuild`。新索引准备完整后才切换活动版本，旧来源链接在切换后按活动内容版本校验。常规停止使用 `docker compose -f compose.knowledge.yml --profile ollama stop`，保留资料索引和模型卷。
 
 双后端测试使用独立的空知识库。在模型替身监听 `18090` 时，以 `OLLAMA_BASE_URL=http://127.0.0.1:18090` 运行 `sync`。在两套后端配置同一知识库、同一替身地址、`AI_KNOWLEDGE_ENABLED=true` 和 `AI_KNOWLEDGE_TIMEOUT=1s`，Java 将读取账号的密码传入其 `AI_KNOWLEDGE_DB_PASSWORD`。运行 pytest 时增加 `LIBSEAT_KNOWLEDGE_CONTRACT_ENABLED=true`。可用 `LIBSEAT_KNOWLEDGE_DISABLED_BASE_URL` 和 `LIBSEAT_KNOWLEDGE_OFFLINE_BASE_URL` 指定关闭知识库和连接不到知识库的备用 API 实例。
 
