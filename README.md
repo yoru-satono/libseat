@@ -115,6 +115,12 @@ AI_ENABLED=true AI_PROVIDER=deepseek DEEPSEEK_API_KEY=local-fixture \
 
 启动模型替身后，运行契约测试时增加 `LIBSEAT_AI_ACTION_CONTRACT_ENABLED=true`，验证预约和取消、并发确认及回执写入故障回滚。
 
+## 启用管理员运营助手
+
+同时启用在线分析和 AI 聊天后，管理员可从 Vue 的 `/admin/ai` 入口查询指标、周期比较、馆级排名、候补过程与趋势。运营助手使用同一套在线分析只读连接，但有独立于个人助手的会话。数字正文与结果卡片来自服务端已验证的查询，切换账号或失去管理员权限后会停止交付运营结果。
+
+使用同一模型替身和在线分析夹具，运行契约测试时增加 `LIBSEAT_AI_ANALYTICS_CONTRACT_ENABLED=true`。可启动一套关闭分析、保留 AI 的 .NET 后端，并用 `LIBSEAT_AI_ANALYTICS_DISABLED_BASE_URL` 指向其 `/api/v1`，验证禁用时的错误与会话恢复。
+
 ## 启用双语规则知识库
 
 知识库默认关闭。启用后，助手按请求语言和当前用户角色检索资料，为回复附上可打开的站内来源。来源页校验活动内容版本和访问权限，超时或服务故障时仍可查询实时馆座规则和个人记录。
@@ -166,6 +172,7 @@ VITE_API_PROXY_TARGET=http://127.0.0.1:18082 pnpm exec vite --host 127.0.0.1 --p
 | `node test/browser/analytics-exploration-smoke.mjs` | 启用分析后验证看板筛选、比较、排名、两类 CSV 和明细下钻 |
 | `node test/browser/ai-chat-smoke.mjs` | 使用模型替身验证增量回答、查询卡片、停止生成和刷新后恢复会话 |
 | `node test/browser/ai-actions-smoke.mjs` | 验证准备预约、点击确认和刷新后恢复回执 |
+| `node test/browser/ai-analytics-smoke.mjs` | 验证运营事实卡片、历史恢复和独立个人会话 |
 | `node test/browser/knowledge-smoke.mjs` | 启用知识夹具后验证来源链接、正文和过期版本提示 |
 
 验收后按 `Ctrl+C` 停止 Vite 和后端，再运行 `docker compose -f compose.contract.yml --profile fixed-clock down` 清理本次测试数据库。

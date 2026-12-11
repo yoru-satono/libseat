@@ -52,6 +52,9 @@ internal static class JwtAuthentication
 
         var accounts = context.HttpContext.RequestServices.GetRequiredService<AuthAccounts>();
         var account = await accounts.FindAsync(id, context.HttpContext.RequestAborted);
+        if (context.Request.Path.StartsWithSegments("/api/v1/admin/ai") &&
+            (account?.Profile.Role != "ADMIN" || account.LoginError(DateTimeOffset.UtcNow) is not null))
+            context.HttpContext.RequestServices.GetRequiredService<AiConversations>().InvalidateAnalytics(id);
         if (account is null)
         {
             Fail(context, "A0100");

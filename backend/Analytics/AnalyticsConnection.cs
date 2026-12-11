@@ -13,6 +13,7 @@ internal sealed class AnalyticsConnection : IAsyncDisposable
     private readonly SemaphoreSlim admission = new(5, 5);
     private readonly SemaphoreSlim connections = new(2, 2);
     private readonly ILogger<AnalyticsConnection> logger;
+    internal bool Enabled => source is not null;
 
     internal AnalyticsConnection(string? connectionString, ILogger<AnalyticsConnection> logger)
     {

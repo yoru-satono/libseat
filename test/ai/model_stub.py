@@ -73,8 +73,8 @@ class ModelStub(BaseHTTPRequestHandler):
 
     @staticmethod
     def requested(text):
-        if text.startswith("tools:"):
-            return json.loads(text.removeprefix("tools:"))
+        if text.startswith(("tools:", "ops:", "ops-hold:")):
+            return json.loads(text.split(":", 1)[1])
         if text == "exhaust model rounds":
             return [["listLibraries", {}]]
         if text == "exhaust tool calls":
@@ -100,9 +100,29 @@ class ModelStub(BaseHTTPRequestHandler):
             chunk({}, "tool_calls", (10, 2))
 
         proposal = json.loads(user.removeprefix("propose:")) if user.startswith("propose:") else None
+        operations = user.startswith(("ops:", "ops-hold:"))
         if user == "upstream failure":
             self.send_error(503)
             return
+        if user == "verify ops history" and any('"daily":' in (item.get("content") or "") for item in messages):
+            self.send_error(400)
+            return
+        if operations:
+            names = {tool["function"]["name"] for tool in body["tools"]}
+            if names != {"getAnalyticsFilters", "queryMetrics", "comparePeriods", "getAnalyticsStatus",
+                         "getWaitlistProcess", "queryTrends"}:
+                self.send_error(400)
+                return
+            if messages[-1]["role"] == "tool":
+                for item in reversed(messages):
+                    if item["role"] != "tool":
+                        break
+                    reply = json.loads(item["content"])
+                    data = reply.get("data", {})
+                    if '"daily":' in json.dumps(data) or '"buckets":' in json.dumps(data) or (
+                            data.get("kind") == "TREND" and "period" in data):
+                        self.send_error(400)
+                        return
         self.stream()
         if proposal is not None:
             args = proposal["query"]
@@ -118,6 +138,10 @@ class ModelStub(BaseHTTPRequestHandler):
                     chunk({"content": "Proposal prepared."}, "stop")
                 else:
                     chunk({"content": "Proposal prepared."}, "stop")
+        elif messages[-1]["role"] == "tool" and operations:
+            if user.startswith("ops-hold:"):
+                time.sleep(2)
+            chunk({"role": "assistant", "content": "MODEL_CLAIM: 999999 imaginary reservations."}, "stop", (20, 4))
         elif messages[-1]["role"] == "tool" and user not in {"exhaust model rounds", "exhaust tool calls"}:
             chunk({"role": "assistant", "content": "Verified "})
             chunk({"content": "answer."}, "stop", (20, 4))
@@ -136,6 +160,8 @@ class ModelStub(BaseHTTPRequestHandler):
         elif user == "verify knowledge history":
             replayed = any("PRIVATE_FIXTURE_REPLY" in (item.get("content") or "") for item in messages)
             chunk({"content": "Leaked reply." if replayed else "History omitted."}, "stop", (5, 3))
+        elif user == "verify ops history":
+            chunk({"content": "Operations history compact."}, "stop", (5, 3))
         elif user == "broken stream":
             chunk({"role": "assistant", "content": "Partial"})
             return

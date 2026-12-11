@@ -1,5 +1,7 @@
 namespace LibSeat.Api;
 
+internal enum AiPurpose { Personal, Analytics }
+
 internal sealed record AiQueryResult(Guid Id, string Type, object Query, DateTimeOffset QueriedAt, object Data);
 internal sealed record AiTurn(string Role, string Content, IReadOnlyList<AiQueryResult> Results, KnowledgeEvidence? Knowledge = null);
 
@@ -14,40 +16,41 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
     private readonly Dictionary<Guid, Conversation> conversations = [];
     private readonly Dictionary<Guid, AiLease> active = [];
 
-    private sealed class Conversation(UserProfileResponse user, DateTimeOffset now)
+    private sealed class Conversation(UserProfileResponse user, DateTimeOffset now, AiPurpose purpose)
     {
         internal Guid Id { get; } = Guid.NewGuid();
         internal Guid Owner { get; } = user.Id;
         internal bool Administrator { get; } = user.Role == "ADMIN";
+        internal AiPurpose Purpose { get; } = purpose;
         internal DateTimeOffset Touched { get; set; } = now;
         internal List<AiTurn> Messages { get; } = [];
         internal AiLease? Lease { get; set; }
         internal bool Closing { get; set; }
     }
 
-    internal AiConversation Create(UserProfileResponse user)
+    internal AiConversation Create(UserProfileResponse user, AiPurpose purpose = AiPurpose.Personal)
     {
         lock (gate)
         {
             Expire();
             if (conversations.Count >= settings.MaxSessions || conversations.Values.Count(value => value.Owner == user.Id) >= settings.MaxSessionsPerUser)
                 throw new AiFailure("C0002", "aiConversations.message2");
-            var conversation = new Conversation(user, clock.GetUtcNow());
+            var conversation = new Conversation(user, clock.GetUtcNow(), purpose);
             conversations.Add(conversation.Id, conversation);
             return View(conversation);
         }
     }
 
-    internal AiConversation Read(UserProfileResponse user, Guid id)
+    internal AiConversation Read(UserProfileResponse user, Guid id, AiPurpose purpose = AiPurpose.Personal)
     {
-        lock (gate) return View(Owned(user, id));
+        lock (gate) return View(Owned(user, id, purpose));
     }
 
-    internal void Delete(UserProfileResponse user, Guid id)
+    internal void Delete(UserProfileResponse user, Guid id, AiPurpose purpose = AiPurpose.Personal)
     {
         lock (gate)
         {
-            var conversation = Owned(user, id);
+            var conversation = Owned(user, id, purpose);
             Remove(conversation);
         }
     }
@@ -74,11 +77,11 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
         }
     }
 
-    internal void Cancel(UserProfileResponse user, Guid id, Guid requestId)
+    internal void Cancel(UserProfileResponse user, Guid id, Guid requestId, AiPurpose purpose = AiPurpose.Personal)
     {
         lock (gate)
         {
-            var conversation = Owned(user, id);
+            var conversation = Owned(user, id, purpose);
             if (conversation.Lease is { } lease && lease.RequestId == requestId)
             {
                 Release(conversation);
@@ -87,17 +90,17 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
         }
     }
 
-    internal AiLease Begin(UserProfileResponse user, Guid id, string message)
+    internal AiLease Begin(UserProfileResponse user, Guid id, string message, AiPurpose purpose = AiPurpose.Personal)
     {
         lock (gate)
         {
-            var conversation = Owned(user, id);
+            var conversation = Owned(user, id, purpose);
             if (active.ContainsKey(user.Id))
                 throw new AiFailure("C0002", "aiRequestLimiter.message", "AI_OWNER_BUSY");
             if (active.Count >= settings.MaxConcurrent)
                 throw new AiFailure("C0002", "aiRequestLimiter.message", "AI_CONCURRENCY_LIMIT");
 
-            var lease = new AiLease(id, user.Id, conversation.Administrator, [.. conversation.Messages, new("user", message, [])]);
+            var lease = new AiLease(id, user.Id, conversation.Administrator, purpose, [.. conversation.Messages, new("user", message, [])]);
             conversation.Lease = lease;
             conversation.Touched = clock.GetUtcNow();
             active.Add(user.Id, lease);
@@ -136,6 +139,13 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
             if (TryMatch(lease, out var conversation)) Remove(conversation);
     }
 
+    internal void InvalidateAnalytics(Guid owner)
+    {
+        lock (gate)
+            foreach (var conversation in conversations.Values.Where(value => value.Owner == owner && value.Purpose == AiPurpose.Analytics).ToArray())
+                Remove(conversation);
+    }
+
     internal void RequireActive(AiLease lease, CancellationToken ct)
     {
         lock (gate)
@@ -149,10 +159,11 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
     private bool TryMatch(AiLease lease, out Conversation conversation) =>
         conversations.TryGetValue(lease.ConversationId, out conversation!) && ReferenceEquals(conversation.Lease, lease);
 
-    private Conversation Owned(UserProfileResponse user, Guid id)
+    private Conversation Owned(UserProfileResponse user, Guid id, AiPurpose purpose = AiPurpose.Personal)
     {
         Expire();
-        if (!conversations.TryGetValue(id, out var conversation) || conversation.Owner != user.Id || conversation.Closing)
+        if (!conversations.TryGetValue(id, out var conversation) || conversation.Owner != user.Id ||
+            conversation.Purpose != purpose || conversation.Closing)
             throw new AiFailure("A0410", "error.A0410");
         if (conversation.Administrator == (user.Role == "ADMIN")) return conversation;
         Remove(conversation);
@@ -185,7 +196,7 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
         new(value.Id, value.Touched + settings.SessionTtl, value.Messages.ToArray(), value.Lease is not null);
 }
 
-internal sealed class AiLease(Guid conversationId, Guid owner, bool administrator, IReadOnlyList<AiTurn> prompt) : IAsyncDisposable
+internal sealed class AiLease(Guid conversationId, Guid owner, bool administrator, AiPurpose purpose, IReadOnlyList<AiTurn> prompt) : IAsyncDisposable
 {
     private readonly CancellationTokenSource stop = new();
     private Task stopped = Task.CompletedTask;
@@ -194,6 +205,7 @@ internal sealed class AiLease(Guid conversationId, Guid owner, bool administrato
     internal Guid RequestId { get; } = Guid.NewGuid();
     internal Guid Owner { get; } = owner;
     internal bool Administrator { get; } = administrator;
+    internal AiPurpose Purpose { get; } = purpose;
     internal IReadOnlyList<AiTurn> Prompt { get; } = prompt;
     internal CancellationToken Token => stop.Token;
 

@@ -7,8 +7,10 @@ using Microsoft.AspNetCore.Http.Features;
 namespace LibSeat.Api;
 
 internal sealed class AiChatService(AiSettings settings, AiConversations conversations, AiModelClient model,
-    AiQueryTools tools, AiActionService actionService, KnowledgeService knowledge, AuthAccounts accounts, TimeProvider clock, ILogger<AiChatService> logger)
+    AiQueryTools tools, AiActionService actionService, AiAnalyticsTools analyticsTools, KnowledgeService knowledge,
+    AuthAccounts accounts, TimeProvider clock, ILogger<AiChatService> logger)
 {
+    private sealed class AiAnalyticsAccessChanged : OperationCanceledException;
     private static readonly Meter Meter = new("LibSeat.Ai");
     private static readonly Counter<long> Requests = Meter.CreateCounter<long>("libseat.ai.requests");
     private static readonly Histogram<double> Duration = Meter.CreateHistogram<double>("libseat.ai.duration", "ms");
@@ -27,6 +29,7 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
         var outcome = "cancelled";
         var inputTokens = 0;
         var outputTokens = 0;
+        var analytics = lease.Purpose == AiPurpose.Analytics;
 
         var response = context.Response;
         response.ContentType = "text/event-stream";
@@ -36,14 +39,16 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
 
         try
         {
+            if (analytics) await VerifyAccountAsync(lease, token);
             await EventAsync(response, "start", new { lease.RequestId, lease.ConversationId }, token);
             var evidence = await knowledge.SearchAsync(lease, english, token);
-            if (evidence.Sources.Count != 0) await VerifyAccountAsync(lease, token);
+            if (analytics || evidence.Sources.Count != 0) await VerifyAccountAsync(lease, token);
             await EventAsync(response, "knowledge_sources", evidence, token);
-            var history = model.CreateHistory(lease.Prompt, english);
-            var instructions = AiText.SystemPrompt(english, clock.GetUtcNow()) + AiText.KnowledgePrompt(english, evidence);
-            var actionTools = new AiActionTools(actionService, conversations, lease, english);
-            AiToolDefinition[] definitions = [.. AiQueryTools.Describe(english), .. AiActionTools.Describe(english)];
+            var history = model.CreateHistory(lease.Prompt, english, analytics);
+            var instructions = AiText.SystemPrompt(english, clock.GetUtcNow(), analytics) + AiText.KnowledgePrompt(english, evidence, analytics);
+            var actionTools = analytics ? null : new AiActionTools(actionService, conversations, lease, english);
+            AiToolDefinition[] definitions = analytics ? AiAnalyticsTools.Describe(english)
+                : [.. AiQueryTools.Describe(english), .. AiActionTools.Describe(english)];
             var results = new List<AiQueryResult>();
             var answer = new StringBuilder();
             var executions = 0;
@@ -59,7 +64,8 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
 
                 if (completion.Calls.Count == 0)
                 {
-                    if (answer.Length == 0)
+                    var text = analytics ? AiAnalyticsAnswer.Render(results, english) ?? answer.ToString() : answer.ToString();
+                    if (text.Length == 0)
                     {
                         outcome = "failed";
                         await ErrorAsync("AI_EMPTY_RESPONSE", "aiService.message4");
@@ -67,7 +73,14 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
                     }
 
                     await VerifyAccountAsync(lease, token);
-                    if (!conversations.Complete(lease, answer.ToString(), results.ToArray(), token, evidence)) return;
+                    if (analytics)
+                    {
+                        if (text.Length > 20_000) throw new InvalidDataException("AI answer too long.");
+                        await EventAsync(response, "delta", new { text }, token);
+                        await VerifyAccountAsync(lease, token);
+                    }
+                    if (!conversations.Complete(lease, text, results.ToArray(), token, evidence)) return;
+                    if (analytics) await VerifyAccountAsync(lease, token);
                     outcome = "succeeded";
                     await EventAsync(response, "done", new { inputTokens, outputTokens, usageKnown = inputTokens > 0 || outputTokens > 0 },
                         context.RequestAborted);
@@ -79,16 +92,20 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
                 {
                     if (++executions > 8) throw new InvalidDataException("AI tool budget exhausted.");
                     await VerifyAccountAsync(lease, token);
-                    using var queryTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    queryTimeout.CancelAfter(TimeSpan.FromSeconds(5));
-                    if (AiActionTools.Handles(call.Name))
+                    using var queryTimeout = analytics ? null : CancellationTokenSource.CreateLinkedTokenSource(token);
+                    queryTimeout?.CancelAfter(TimeSpan.FromSeconds(5));
+                    var queryToken = queryTimeout?.Token ?? token;
+                    if (actionTools is not null && AiActionTools.Handles(call.Name))
                     {
-                        var (proposalReply, proposal) = await actionTools.PrepareAsync(call, results, queryTimeout.Token);
+                        var (proposalReply, proposal) = await actionTools.PrepareAsync(call, results, queryToken);
                         replies.Add(proposalReply);
                         if (proposal is not null) await EventAsync(response, "action_proposed", proposal, token);
                         continue;
                     }
-                    var (reply, result) = await tools.ExecuteAsync(call, lease.Owner, english, queryTimeout.Token);
+                    var (reply, result) = analytics
+                        ? await analyticsTools.ExecuteAsync(call, lease.Owner, english, token)
+                        : await tools.ExecuteAsync(call, lease.Owner, english, queryToken);
+                    if (analytics) await VerifyAccountAsync(lease, token);
                     replies.Add(reply);
                     if (result is null) continue;
                     results.Add(result);
@@ -102,13 +119,15 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
             {
                 if (answer.Length + text.Length > 20_000) throw new InvalidDataException("AI answer too long.");
                 answer.Append(text);
-                await EventAsync(response, "delta", new { text }, ct);
+                if (analytics) await VerifyAccountAsync(lease, ct);
+                else await EventAsync(response, "delta", new { text }, ct);
             }
         }
         catch (Exception) when (context.RequestAborted.IsCancellationRequested || lease.Token.IsCancellationRequested || expiry.IsCancellationRequested)
         {
             if (expiry.IsCancellationRequested) conversations.Invalidate(lease);
         }
+        catch (AiAnalyticsAccessChanged) { }
         catch (Exception) when (timeout.IsCancellationRequested)
         {
             outcome = "timeout";
@@ -117,6 +136,11 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
         catch (IOException) when (outcome == "succeeded")
         {
             // The answer already committed. The client may reload the completed history.
+        }
+        catch (AiAnalyticsToolError error)
+        {
+            outcome = "failed";
+            await ErrorAsync(error.Reason, "online.error." + error.Reason);
         }
         catch (Exception error)
         {
@@ -146,7 +170,9 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
             if (context.RequestAborted.IsCancellationRequested || lease.Token.IsCancellationRequested) return;
             try
             {
-                await EventAsync(response, "error", new { code = "C0002", message = AiText.Message(english, key), reason },
+                if (analytics) await VerifyAccountAsync(lease, context.RequestAborted);
+                var message = AiText.FindMessage(english, key) ?? AiText.Message(english, "aiService.message3");
+                await EventAsync(response, "error", new { code = "C0002", message, reason },
                     context.RequestAborted);
             }
             catch (Exception error) when (error is IOException or OperationCanceledException) { }
@@ -158,6 +184,11 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
         var current = await accounts.FindAsync(lease.Owner, token);
         if (current is null || current.LoginError(clock.GetUtcNow()) is not null || (current.Profile.Role == "ADMIN") != lease.Administrator)
         {
+            if (lease.Purpose == AiPurpose.Analytics)
+            {
+                conversations.InvalidateAnalytics(lease.Owner);
+                throw new AiAnalyticsAccessChanged();
+            }
             try
             {
                 if (current is not null && (current.Profile.Role == "ADMIN") != lease.Administrator)

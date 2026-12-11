@@ -36,6 +36,13 @@ public sealed partial class AnalyticsService
             return new AnalyticsFilters(libraries, locations);
         }, ct);
 
+    internal Task<ApiResult<object>> ProbeAsync(Guid adminId, bool english, CancellationToken ct) =>
+        ReadAsync<object>(adminId, "probe", english, async (transaction, token) =>
+        {
+            await using var command = new NpgsqlCommand("SELECT true", transaction.Connection, transaction);
+            return (await command.ExecuteScalarAsync(token))!;
+        }, ct);
+
     internal Task<ApiResult<AnalyticsDashboard>> DashboardAsync(Guid adminId, AnalyticsQuery query, bool includeHours,
         bool english, CancellationToken ct) =>
         ReadAsync(adminId, "dashboard", english, async (transaction, token) =>
@@ -123,7 +130,7 @@ public sealed partial class AnalyticsService
         command.Bind("area", NpgsqlDbType.Text, query.Area);
     }
 
-    private async Task RequireAdminAsync(Guid id, CancellationToken ct)
+    internal async Task RequireAdminAsync(Guid id, CancellationToken ct)
     {
         var account = await accounts.FindAsync(id, ct);
         if (account is null) throw new AnalyticsFailure("A0410", null);

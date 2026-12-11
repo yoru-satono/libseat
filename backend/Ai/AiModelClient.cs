@@ -14,12 +14,13 @@ internal sealed partial class AiModelClient(HttpClient http, AiSettings settings
 {
     private bool Gemini => settings.Provider == "gemini";
 
-    internal List<object> CreateHistory(IReadOnlyList<AiTurn> prompt, bool english) =>
+    internal List<object> CreateHistory(IReadOnlyList<AiTurn> prompt, bool english, bool analytics = false) =>
         prompt.Select(turn =>
         {
             var text = turn.Knowledge is null ? turn.Content : AiText.Message(english, "springAiGateway.message");
             if (turn.Results.Count != 0)
-                text += AiText.Message(english, "springAiGateway.message2") + JsonSerializer.Serialize(turn.Results, AiText.Wire);
+                text += AiText.Message(english, "springAiGateway.message2") + (analytics
+                    ? AiAnalyticsTools.ForModel(turn.Results)!.ToJsonString() : JsonSerializer.Serialize(turn.Results, AiText.Wire));
             return Gemini ? GeminiContent(turn.Role == "assistant" ? "model" : "user", [new { text }]) : new { role = turn.Role, content = text };
         }).ToList();
 

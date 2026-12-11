@@ -11,6 +11,20 @@ KnowledgeChecks.Catalog();
 if (Environment.GetEnvironmentVariable("LIBSEAT_KNOWLEDGE_CHECKS") == "true")
     await KnowledgeChecks.PublishAsync();
 
+var ties = Enumerable.Range(1, 14).ToArray();
+var trend = new
+{
+    kind = "TREND",
+    period = new { daily = ties },
+    facts = new[] { new { id = "MAXIMUM", dates = ties, spans = ties, samples = ties } }
+};
+var compact = AiAnalyticsTools.ForModel(trend)!;
+var fact = compact["facts"]![0]!;
+Check(compact["period"] is null && fact["id"]!.GetValue<string>() == "MAXIMUM", "analytics compact trend");
+foreach (var field in new[] { "dates", "spans", "samples" })
+    Check(fact[field]!.AsArray().Count == 10 && fact[field + "Total"]!.GetValue<int>() == ties.Length
+        && fact[field + "Truncated"]!.GetValue<bool>(), "analytics truncates long tie lists with metadata");
+
 var clock = new ManualClock(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 var owner = Student();
 var other = Student();

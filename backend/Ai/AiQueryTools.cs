@@ -47,8 +47,9 @@ internal sealed class AiQueryTools(LibraryCatalog libraries, ReservationService 
     internal static IReadOnlyList<AiToolDefinition> Describe(bool english) => Definitions
         .Select(tool => new AiToolDefinition(tool.Name, tool.Schema, AiText.Description(english, tool.Name))).ToArray();
 
-    internal static AiToolDefinition Describe<T>(string name, bool english, string[] required) =>
-        new(name, Define<T>(name, required).Schema, AiText.Description(english, name));
+    internal static AiToolDefinition Describe<T>(string name, bool english, string[]? required = null,
+        params (string Field, string[] Values)[] choices) =>
+        new(name, Define<T>(name, required, choices).Schema, AiText.Description(english, name));
 
     internal async Task<(AiToolReply Reply, AiQueryResult? Result)> ExecuteAsync(AiToolCall call, Guid owner, bool english,
         CancellationToken ct)
