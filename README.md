@@ -56,12 +56,12 @@ ConnectionStrings__LibSeat="Host=127.0.0.1;Port=15442;Database=libseat;Username=
 
 ## 运行契约测试
 
-本地和 GitHub Actions 使用同一个入口。先安装 .NET 10 SDK 与 ASP.NET Core 10.0.16 或更新的 .NET 10 运行时、JDK 25、Maven、Node 24、uv 与 Python 3.14、Docker Compose 和 Poppler。在 `frontend/` 下运行 `pnpm install --frozen-lockfile` 和 `pnpm exec playwright install chromium`，然后回到仓库根目录运行以下命令。
+本地和 GitHub Actions 使用同一个入口。先安装 .NET 10 SDK 与 ASP.NET Core 10.0.16 或更新的 .NET 10 运行时、JDK 25、Maven、Node 24、uv 与 Python 3.14、Docker Compose 和 Poppler。在 `frontend/` 下运行 `corepack enable`、`pnpm install --frozen-lockfile` 和 `pnpm exec playwright install chromium`，然后回到仓库根目录运行以下命令。
 
 ```sh
 scripts/regression.sh java
 scripts/regression.sh dotnet
-# 或者在一个本地临时环境中依次对照两个后端
+# 或者同时启动两个后端并对照
 scripts/regression.sh both
 ```
 
@@ -79,7 +79,7 @@ LIBSEAT_JAVA_BASE_URL=http://127.0.0.1:18081/api/v1 \
   uv run --locked --project test pytest test/tests
 ```
 
-固定时钟验收使用独立的 `15443` 测试库，验证预约状态流转、爽约通知、候补截止和递补、邮件令牌清理及 SMTP 失败时的事务回滚。
+预约固定时钟验收使用独立的 `15443` 测试库。沿用启动测试数据库时设置的 `LIBSEAT_CONTRACT_DB_PASSWORD`。用例覆盖预约状态流转、爽约通知、候补截止和递补、邮件令牌清理及 SMTP 失败时的事务回滚。
 
 ```sh
 docker compose -f compose.contract.yml --profile fixed-clock up -d --wait fixed-clock-db
@@ -88,7 +88,7 @@ dotnet run --project test/ReservationChecks/ReservationChecks.csproj
 
 ## 启用在线分析
 
-在线分析默认关闭。启用时由业务库所有者执行 [只读授权脚本](backend/sql/analytics/01_reader.sql)，创建独立登录并授予 `libseat_analytics_reader`。在 .NET 启动配置中设置 `Analytics__Enabled=true` 和 `ConnectionStrings__Analytics`，连接字符串指向当前业务库并使用该独立登录。连接池按需连接。可通过 `Analytics__SmallSampleThreshold` 设置排名和趋势事实的小样本阈值，默认 20。
+在线分析默认关闭。启用时由业务库所有者执行 [只读授权脚本](backend/sql/analytics/01_reader.sql)，创建独立登录并授予 `libseat_analytics_reader`。两套后端的分析连接都指向各自的业务库，并使用该只读登录。排名和趋势的小样本阈值默认是 20，Java 用 `ANALYTICS_SMALL_SAMPLE_THRESHOLD` 配置，.NET 用 `Analytics__SmallSampleThreshold` 配置。
 
 在临时契约环境中，可为 Java、.NET 和固定时钟数据库配置同一个测试登录。
 
@@ -110,11 +110,11 @@ done
 
 在前面的 Java 启动命令中改用 `ANALYTICS_ENABLED=true`，并设置 `ANALYTICS_URL=jdbc:postgresql://127.0.0.1:15441/libseat`、`ANALYTICS_USER=libseat_contract_reader` 和 `ANALYTICS_PASSWORD="$LIBSEAT_CONTRACT_READER_PASSWORD"`。在 .NET 启动命令中设置 `Analytics__Enabled=true` 和 `ConnectionStrings__Analytics="Host=127.0.0.1;Port=15442;Database=libseat;Username=libseat_contract_reader;Password=$LIBSEAT_CONTRACT_READER_PASSWORD"`。
 
-设置 `LIBSEAT_ANALYTICS_ENABLED=true` 后运行契约测试，覆盖已启用的接口、权限变化和故障恢复。分析固定时钟用例通过 `dotnet run --project test/AnalyticsChecks/AnalyticsChecks.csproj` 验证，夹具及原始预期取自 Java 基线的 `test/fixtures/analytics`。预约和分析两套固定时钟用例共用 `15443`，依次运行。
+运行契约测试时设置 `LIBSEAT_ANALYTICS_ENABLED=true`，覆盖已启用的接口、权限变化和故障恢复。完成上述只读账号配置后，在同一终端运行 `dotnet run --project test/AnalyticsChecks/AnalyticsChecks.csproj`，用 [共享分析夹具](test/fixtures/analytics) 验证固定时钟下的结果。预约和分析两套固定时钟用例共用 `15443`，依次运行。
 
 ## 启用个人 AI 助手
 
-通过部署环境配置 `DEEPSEEK_API_KEY` 或 `GEMINI_API_KEY`。配置两把密钥时默认使用 DeepSeek，可用 `AI_PROVIDER=gemini` 明确选择 Gemini。没有密钥时默认关闭，`AI_ENABLED=false` 可显式关闭。默认模型为 `deepseek-flash` 和 `gemini-3.5-flash-lite`，可分别通过 `DEEPSEEK_MODEL` 和 `GEMINI_MODEL` 覆盖。Gemini 默认以 `MINIMAL` 思考级别运行，可通过 `GEMINI_THINKING_LEVEL` 调整。会话保存在进程内，空闲 30 分钟后过期，最多保留最近 10 轮完整对话。生成超时默认 60 秒。
+配置 `DEEPSEEK_API_KEY` 或 `GEMINI_API_KEY`。通过 Compose 安装时用 `AI_ENABLED=true` 启用聊天。直接启动后端且未设置 `AI_ENABLED` 时，配置模型密钥即可启用。配置两把密钥时默认使用 DeepSeek，也可用 `AI_PROVIDER=gemini` 选择 Gemini。默认模型为 `deepseek-flash` 和 `gemini-3.5-flash-lite`，可分别通过 `DEEPSEEK_MODEL` 和 `GEMINI_MODEL` 覆盖。Gemini 默认以 `MINIMAL` 思考级别运行，可通过 `GEMINI_THINKING_LEVEL` 调整。会话保存在进程内，空闲 30 分钟后过期，最多保留最近 10 轮完整对话。生成超时默认 60 秒。
 
 契约测试使用本机模型替身。启动替身后，在两套后端的启动命令中将 `AI_ENABLED=false` 改为以下配置，Java 保留 `AI_KNOWLEDGE_ENABLED=false`。
 
@@ -133,7 +133,7 @@ AI_ENABLED=true AI_PROVIDER=deepseek DEEPSEEK_API_KEY=local-fixture \
 
 个人助手可以根据真实的空位和本人预约查询准备确认卡。卡片等待确认五分钟，从用户点击时才重查条件并提交预约或取消。连接中断时可用同一个操作编号读取回执或继续确认。
 
-新库的初始化脚本已包含所需表。已有业务库在启动阶段 12 后端前执行 [预约操作迁移](backend/sql/migrations/20261126_ai_actions.sql)。脚本可重复执行，应用到业务库。
+新库的初始化脚本已包含所需表。已有业务库启用预约确认前先执行 [预约操作迁移](backend/sql/migrations/20261126_ai_actions.sql)。脚本可重复执行。
 
 启动模型替身后，运行契约测试时增加 `LIBSEAT_AI_ACTION_CONTRACT_ENABLED=true`，验证预约和取消、并发确认及回执写入故障回滚。
 
@@ -153,7 +153,7 @@ AI_ENABLED=true AI_PROVIDER=deepseek DEEPSEEK_API_KEY=local-fixture \
 
 ## 启用双语规则知识库
 
-知识库默认关闭。启用后，助手按请求语言和当前用户角色检索资料，为回复附上可打开的站内来源。来源页校验活动内容版本和访问权限，超时或服务故障时仍可查询实时馆座规则和个人记录。
+通过 Compose 安装时，两套后端的知识库默认关闭。直接启动后端时，Spring Boot 默认启用知识库，ASP.NET Core 默认关闭。启用后，助手按请求语言和当前角色检索资料并附上站内来源。知识库超时或故障时，实时业务查询仍可用。
 
 在创建本地知识库前生成两把独立凭据，并妥善保存供后续启动使用。以下命令启动独立 pgvector 与 Ollama，并将首个双语索引发布到 pgvector。
 
@@ -165,21 +165,36 @@ docker exec libseat-ollama ollama pull bge-m3:567m
 dotnet run --project tools/KnowledgeIndex -- sync
 ```
 
-使用 Gemini 嵌入时设置 `AI_EMBEDDING_PROVIDER=gemini` 和 `GEMINI_API_KEY`，启动 Compose 时省略 `--profile ollama`，再运行同一个同步命令。默认模型为 `gemini-embedding-001`。发布端与 .NET 应用采用相同的服务商和模型，聊天模型仍由 `AI_PROVIDER` 单独选择。Gemini 嵌入会将目录资料和检索问题发给 Gemini API。
+使用 Gemini 嵌入时设置 `AI_EMBEDDING_PROVIDER=gemini` 和 `GEMINI_API_KEY`，启动 Compose 时省略 `--profile ollama`，再运行同一个同步命令。默认模型为 `gemini-embedding-001`。发布索引和运行两套后端时使用相同的嵌入服务商与模型，聊天模型仍由 `AI_PROVIDER` 单独选择。Gemini 嵌入会将目录资料和检索问题发给 Gemini API。
 
-在 .NET 应用进程设置 `AI_KNOWLEDGE_ENABLED=true` 和 `AI_KNOWLEDGE_READER_PASSWORD`。写账号凭据 `AI_KNOWLEDGE_DB_PASSWORD` 由 Compose 和同步进程使用。知识库默认地址为 `postgresql://localhost:55432/libseat_knowledge`，可用 `AI_KNOWLEDGE_URL` 覆盖，也接受 Java 的 `jdbc:postgresql://` 地址。默认读取账号为 `knowledge_reader`，同步账号为 `knowledge_owner`。`OLLAMA_BASE_URL` 默认 `http://localhost:11434`，`GEMINI_BASE_URL` 可覆盖 Gemini 地址。检索默认 12 秒，相似度阈值为 0.45，可分别用 `AI_KNOWLEDGE_TIMEOUT`（例如 `12s`）和 `AI_KNOWLEDGE_THRESHOLD` 设置。
+直接在宿主机启动任一后端时，设置 `AI_KNOWLEDGE_ENABLED=true`，并使用 `knowledge_reader` 的密码。ASP.NET Core 从 `AI_KNOWLEDGE_READER_PASSWORD` 读取密码，Spring Boot 从 `AI_KNOWLEDGE_DB_PASSWORD` 读取密码。初始化知识库和在宿主机发布索引时，`AI_KNOWLEDGE_DB_PASSWORD` 应取写账号 `knowledge_owner` 的密码。可在 Spring Boot 的启动命令前单独设置只读密码，保留发布索引所用的环境值。容器使用的变量见 [安装指南](deploy/install.md#功能开关和维护)。
 
-修改 [双语目录和 Markdown](backend/dotnet/src/Ai/Knowledge/Corpus) 后运行 `sync`，未变片段会复用现有向量。切换嵌入服务商、模型或切分算法后运行 `dotnet run --project tools/KnowledgeIndex -- rebuild`。新索引准备完整后才切换活动版本，旧来源链接在切换后按活动内容版本校验。常规停止使用 `docker compose -f compose.knowledge.yml --profile ollama stop`，保留资料索引和模型卷。
+两套后端都可用 `AI_KNOWLEDGE_URL=jdbc:postgresql://localhost:55432/libseat_knowledge`，ASP.NET Core 也接受 `postgresql://`。Ollama 在宿主机的默认地址是 `http://localhost:11434`，可用 `OLLAMA_BASE_URL` 覆盖。Gemini 地址可用 `GEMINI_BASE_URL` 覆盖。检索默认 12 秒，相似度阈值为 0.45，可分别用 `AI_KNOWLEDGE_TIMEOUT`（例如 `12s`）和 `AI_KNOWLEDGE_THRESHOLD` 设置。
 
-双后端测试使用独立的空知识库。在模型替身监听 `18090` 时，以 `OLLAMA_BASE_URL=http://127.0.0.1:18090` 运行 `sync`。在两套后端配置同一知识库、同一替身地址、`AI_KNOWLEDGE_ENABLED=true` 和 `AI_KNOWLEDGE_TIMEOUT=1s`，Java 将读取账号的密码传入其 `AI_KNOWLEDGE_DB_PASSWORD`。运行 pytest 时增加 `LIBSEAT_KNOWLEDGE_CONTRACT_ENABLED=true`。可用 `LIBSEAT_KNOWLEDGE_DISABLED_BASE_URL` 和 `LIBSEAT_KNOWLEDGE_OFFLINE_BASE_URL` 指定关闭知识库和连接不到知识库的备用 API 实例。
+更新双语目录和 Markdown 时，同步修改 [.NET 语料](backend/dotnet/src/Ai/Knowledge/Corpus) 和 [Java 语料](backend/java/src/main/resources/ai/knowledge)，再从仓库根目录运行 `dotnet run --project tools/KnowledgeIndex -- sync`。未变片段会复用现有向量。切换嵌入服务商、模型或切分算法后运行 `dotnet run --project tools/KnowledgeIndex -- rebuild`。新索引准备完整后才切换活动版本，旧来源链接在切换后按活动内容版本校验。常规停止使用 `docker compose -f compose.knowledge.yml --profile ollama stop`，保留资料索引和模型卷。
+
+双后端回归脚本会在 `15444` 启动独立 pgvector 库并用模型替身发布索引。手工验收时，先完成测试数据库配置并启动监听 `18090` 的模型替身，再在仓库根目录执行以下命令。
+
+```sh
+export LIBSEAT_CONTRACT_INDEX_PASSWORD="$(openssl rand -hex 24)"
+export LIBSEAT_CONTRACT_KNOWLEDGE_PASSWORD="$(openssl rand -hex 24)"
+docker compose -f compose.contract.yml --profile knowledge up -d --wait knowledge-db
+AI_KNOWLEDGE_URL=jdbc:postgresql://127.0.0.1:15444/libseat_knowledge \
+  AI_KNOWLEDGE_DB_PASSWORD="$LIBSEAT_CONTRACT_INDEX_PASSWORD" \
+  AI_EMBEDDING_PROVIDER=ollama OLLAMA_BASE_URL=http://127.0.0.1:18090 \
+  dotnet run --project tools/KnowledgeIndex -- sync
+```
+
+两套后端都使用上面的测试库地址和嵌入配置，再设置 `AI_KNOWLEDGE_ENABLED=true` 和 `AI_KNOWLEDGE_TIMEOUT=1s`，按各自运行方式传入 `LIBSEAT_CONTRACT_KNOWLEDGE_PASSWORD` 作为只读密码。运行 pytest 时加上 `LIBSEAT_KNOWLEDGE_CONTRACT_ENABLED=true`。用 `LIBSEAT_KNOWLEDGE_DISABLED_BASE_URL` 和 `LIBSEAT_KNOWLEDGE_OFFLINE_BASE_URL` 指向禁用知识库或知识库不可达的备用实例。
 
 索引写入检查使用单独创建的 `libseat_knowledge_checks` 数据库。以写账号执行 [知识库建表 SQL](backend/sql/knowledge/01_knowledge.sql)，为 `knowledge_reader` 授予表的 SELECT 权限，再设置 `LIBSEAT_KNOWLEDGE_CHECKS=true`、`AI_KNOWLEDGE_ENABLED=true` 及相应连接配置，运行 `dotnet run --project test/AiChecks`。验证真实嵌入时用 `dotnet run --project test/AiChecks -- --embedding-probe`，探针仅发送两条公开示例文本。
 
-## 验证现有 Vue 前端
+## 验证共用的 Vue 前端
 
 在本仓库的 `frontend/` 安装依赖及浏览器后，在两个终端分别进入 `frontend/` 运行 Vite。两个 Vite 实例使用同一份前端源码。
 
 ```sh
+corepack enable
 pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
 ```
@@ -206,4 +221,4 @@ VITE_API_PROXY_TARGET=http://127.0.0.1:18082 pnpm exec vite --host 127.0.0.1 --p
 | `node test/browser/ai-reports-smoke.mjs` | 验证周报生成、轮询、刷新后的 PDF 下载及删除 |
 | `node test/browser/knowledge-smoke.mjs` | 启用知识夹具后验证来源链接、正文和过期版本提示 |
 
-验收后按 `Ctrl+C` 停止 Vite 和后端，再运行 `docker compose -f compose.contract.yml --profile fixed-clock down` 清理本次测试数据库。
+验收后按 `Ctrl+C` 停止 Vite 和后端，再运行 `docker compose -f compose.contract.yml --profile fixed-clock --profile knowledge down` 清理本次测试数据库。
