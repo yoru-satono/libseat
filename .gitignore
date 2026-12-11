@@ -4,3 +4,13 @@
 **/.pytest_cache/
 **/__pycache__/
 .env
+.env.*
+!.env.example
+/springboot/target/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/dist-ssr/
+/frontend/*.tsbuildinfo
+/frontend/coverage/
+/frontend/test-results/
+/frontend/playwright-report/

@@ -5,12 +5,6 @@ case "${1:-both}" in
     *) printf 'Usage: %s [java|dotnet|both]\n' "$0" >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/.."
-export LIBSEAT_BASELINE_DIR="$(cd "${LIBSEAT_BASELINE_DIR:-../libseat}" && pwd)"
-baseline='86ea67f67c5c9d44f7c400984aa4026e0ef992c4'
-if [[ "$(git -C "$LIBSEAT_BASELINE_DIR" rev-parse HEAD)" != "$baseline" ]]; then
-    printf 'Expected Java/Vue baseline %s\n' "$baseline" >&2
-    exit 2
-fi
 if [[ -n "$(docker ps -aq --filter label=com.docker.compose.project=libseat-contract)" ]]; then
     printf 'The libseat-contract fixture is already in use. Stop the existing fixture before starting this run.\n' >&2
     exit 2
@@ -99,7 +93,7 @@ start_java() {
         export JWT_SECRET="$(openssl rand -base64 32)" APP_JWT_ACCESS_TOKEN_EXPIRATION=8 APP_JWT_REFRESH_TOKEN_EXPIRATION=20
         export SPRING_MAIL_HOST=127.0.0.1 SPRING_MAIL_PORT=11025 FRONTEND_BASE_URL="$LIBSEAT_JAVA_FRONTEND_URL"
         export SERVER_PORT=18081 SERVER_ADDRESS=127.0.0.1
-        exec java -jar "$LIBSEAT_BASELINE_DIR/backend/target/backend-0.0.1-SNAPSHOT.jar"
+        exec java -jar springboot/target/backend-0.0.1-SNAPSHOT.jar
     ) > "$logs/java-$enabled-$database.log" 2>&1 &
     java_pid=$!
     pids+=("$java_pid")
@@ -129,7 +123,7 @@ start_dotnet() {
 start_vue() {
     local port=$1 target=$2
     (
-        cd "$LIBSEAT_BASELINE_DIR/frontend"
+        cd frontend
         export VITE_API_PROXY_TARGET="$target"
         exec node node_modules/vite/bin/vite.js --host 127.0.0.1 --port "$port" --strictPort
     ) > "$logs/vite-$port.log" 2>&1 &
@@ -150,7 +144,7 @@ AI_EMBEDDING_PROVIDER=ollama AI_KNOWLEDGE_URL=postgresql://127.0.0.1:15444/libse
     "$runtime" tools/KnowledgeIndex/bin/Debug/net10.0/KnowledgeIndex.dll sync
 if "$has_java"; then
     prepare_reader libseat-contract-java-db libseat
-    mvn -B -f "$LIBSEAT_BASELINE_DIR/backend/pom.xml" -DskipTests package > "$logs/maven.log" 2>&1
+    mvn -B -f springboot/pom.xml -DskipTests package > "$logs/maven.log" 2>&1
     start_java true
     start_vue 15171 http://127.0.0.1:18081
 fi

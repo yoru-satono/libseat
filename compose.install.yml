@@ -22,8 +22,6 @@ services:
     build:
       context: .
       dockerfile: deploy/${LIBSEAT_INSTALL_BACKEND:?Use scripts/install.sh}.Dockerfile
-      additional_contexts:
-        java-source: ${LIBSEAT_BASELINE_DIR:-../libseat}/backend
     depends_on:
       db:
         condition: service_healthy
@@ -84,13 +82,10 @@ services:
       AI_KNOWLEDGE_THRESHOLD: ${AI_KNOWLEDGE_THRESHOLD:-0.45}
 
   frontend:
-    image: libseat-install-vue:86ea67f
     container_name: ${LIBSEAT_INSTALL_NAME:?Use scripts/install.sh}-frontend
     build:
       context: .
       dockerfile: deploy/frontend.Dockerfile
-      additional_contexts:
-        vue-source: ${LIBSEAT_BASELINE_DIR:-../libseat}/frontend
     depends_on:
       backend:
         condition: service_started

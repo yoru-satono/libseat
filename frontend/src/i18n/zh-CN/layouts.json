@@ -1,0 +1,33 @@
+{
+  "AdminLayout": {
+    "label": "仪表盘",
+    "label2": "运营分析",
+    "label3": "AI 运营助手",
+    "label4": "运营周报",
+    "label5": "用户管理",
+    "label6": "预约管理",
+    "label7": "信息修改申请",
+    "label8": "图书馆管理",
+    "label9": "座位管理",
+    "label10": "系统规则",
+    "label11": "审计日志",
+    "span": "LibSeat 管理后台",
+    "button": "退出登录",
+    "span2": "管理后台"
+  },
+  "AuthLayout": {
+    "p": "图书馆座位预约管理系统"
+  },
+  "UserLayout": {
+    "label": "首页",
+    "label2": "找座位",
+    "label3": "我的预约",
+    "label4": "等待队列",
+    "label5": "AI 助手",
+    "label6": "我的",
+    "RouterLink": "管理后台",
+    "title": "退出登录",
+    "RouterLink2": "登录",
+    "RouterLink3": "注册"
+  }
+}

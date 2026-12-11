@@ -1,0 +1,13 @@
+{
+  "ai": {
+    "message": "AI 服务暂时不可用",
+    "message2": "回答数据格式异常",
+    "message3": "连接已中断，回答未完成，请重试",
+    "message4": "回答超时，请重试",
+    "message5": "无法连接 AI 服务，请稍后重试"
+  },
+  "http": {
+    "message": "请重新登录",
+    "networkUnavailable": "无法连接服务器，请稍后重试"
+  }
+}

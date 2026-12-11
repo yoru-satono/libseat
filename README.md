@@ -1,8 +1,10 @@
-# LibSeat ASP.NET Core
+# LibSeat
 
-LibSeat 的 .NET 10 后端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel。在线分析支持八项指标、周期比较、馆级排名、候补过程及明细下钻。个人 AI 助手支持 DeepSeek 和 Gemini，可查询馆座、规则及本人的预约和候补。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
+LibSeat 提供 ASP.NET Core 和 Spring Boot 两套后端，共用一套 Vue 前端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel。在线分析支持八项指标、周期比较、馆级排名、候补过程及明细下钻。个人 AI 助手支持 DeepSeek 和 Gemini，可查询馆座、规则及本人的预约和候补。
 
-后端项目文件为 `backend/LibSeat.Api.csproj`。源码和嵌入资源位于 `backend/src/`，启动入口为 `backend/src/Program.cs`。`Accounts` 管理账号、个人资料和邮件，`Catalog` 管理馆座，`Reservations` 管理预约、候补和导出，`Rules`、`Notifications`、`Audit` 和 `Analytics` 分别维护规则、通知、审计和分析。管理员接口随所属业务模块放置。`Ai` 下按对话、模型接入、操作、运营助手、知识库和周报划分，共用的 HTTP 和数据库、时区代码分别在 `Http` 和 `Infrastructure`。
+- [backend/](backend) 是 ASP.NET Core 项目，源码在 `backend/src/`，入口为 `backend/src/Program.cs`。账号、馆座、预约、规则、通知、审计、分析和 AI 按业务分目录。
+- [springboot/](springboot) 是 Spring Boot Maven 项目，[frontend/](frontend) 是共用的 Vue 项目。两者从原 LibSeat 的 `86ea67f` 导入。
+- [backend/sql/](backend/sql) 存放两套后端共用的数据库脚本。[test/](test) 存放双后端 HTTP 契约及浏览器回归。
 
 ## 容器安装
 
@@ -21,11 +23,10 @@ docker compose -f compose.contract.yml up -d --wait
 
 ## 启动两个后端
 
-在一个终端构建并运行 Java 基线。相邻 `../libseat` 工作区应对应提交 `86ea67f`。
+在仓库根目录构建并运行 Spring Boot 后端。
 
 ```sh
-cd ../libseat/backend
-mvn -B -DskipTests package
+mvn -B -f springboot/pom.xml -DskipTests package
 SPRING_DOCKER_COMPOSE_ENABLED=false APP_SCHEDULING_ENABLED=false \
   ANALYTICS_ENABLED=false AI_ENABLED=false AI_KNOWLEDGE_ENABLED=false \
   DB_HOST=127.0.0.1 DB_PORT=15441 DB_NAME=libseat DB_USER=libseat \
@@ -33,7 +34,7 @@ SPRING_DOCKER_COMPOSE_ENABLED=false APP_SCHEDULING_ENABLED=false \
   APP_JWT_ACCESS_TOKEN_EXPIRATION=8 APP_JWT_REFRESH_TOKEN_EXPIRATION=20 \
   SPRING_MAIL_HOST=127.0.0.1 SPRING_MAIL_PORT=11025 FRONTEND_BASE_URL=http://localhost:15171 \
   SERVER_PORT=18081 SERVER_ADDRESS=127.0.0.1 \
-  java -jar target/backend-0.0.1-SNAPSHOT.jar
+  java -jar springboot/target/backend-0.0.1-SNAPSHOT.jar
 ```
 
 在另一个终端从 `libseat-cs` 根目录构建并运行 .NET 后端。
@@ -55,7 +56,7 @@ ConnectionStrings__LibSeat="Host=127.0.0.1;Port=15442;Database=libseat;Username=
 
 ## 运行契约测试
 
-本地和 GitHub Actions 使用同一个入口。先安装 .NET 10 SDK 与 ASP.NET Core 10.0.16 或更新的 .NET 10 运行时、JDK 25、Maven、Node 24、uv 与 Python 3.14、Docker Compose 和 Poppler，并在固定版本的 Vue 工作区运行 `pnpm install --frozen-lockfile` 和 `pnpm exec playwright install chromium`。如仓库位置不同，设置 `LIBSEAT_BASELINE_DIR`。
+本地和 GitHub Actions 使用同一个入口。先安装 .NET 10 SDK 与 ASP.NET Core 10.0.16 或更新的 .NET 10 运行时、JDK 25、Maven、Node 24、uv 与 Python 3.14、Docker Compose 和 Poppler。在 `frontend/` 下运行 `pnpm install --frozen-lockfile` 和 `pnpm exec playwright install chromium`，然后回到仓库根目录运行以下命令。
 
 ```sh
 scripts/regression.sh java
@@ -66,7 +67,7 @@ scripts/regression.sh both
 
 入口创建临时数据库、Mailpit、模型替身和知识夹具，运行 HTTP 契约、Vue 浏览器、报告重启恢复、旧业务库升级和容器首装检查。.NET 任务还运行预约、分析和 AI 固定夹具。日志目录由脚本打印，也可用 `LIBSEAT_REGRESSION_LOG_DIR` 指定。CI 为每个后端上传各自日志，并列出条件性跳过的原因。[GitHub Actions 工作流](.github/workflows/contracts.yml)
 
-共享 HTTP 契约维护在 [test/tests](test/tests)，浏览器验收维护在 [test/browser](test/browser)。新装及契约库使用 [业务初始化 SQL](backend/sql/init/01_schema.sql)，契约库另载入开发种子数据。已有业务库使用 [迁移脚本](backend/sql/migrations)。修改这些契约或 SQL 时，同步对照 Java `86ea67f`；更新基线版本时同时更新安装入口、回归入口和 CI 检出版本。
+新装及契约库使用 [业务初始化 SQL](backend/sql/init/01_schema.sql)，契约库另载入开发种子数据。已有业务库使用 [迁移脚本](backend/sql/migrations)。Spring Boot 测试还会读取 [Java 旧库迁移](springboot/sql/migrations)。
 
 以下命令适用于已手工启动的测试环境。
 
@@ -176,7 +177,7 @@ dotnet run --project tools/KnowledgeIndex -- sync
 
 ## 验证现有 Vue 前端
 
-在 `../libseat/frontend` 安装依赖及浏览器后，在两个终端分别运行以下 Vite 命令。两个 Vite 实例使用同一份前端源码。
+在本仓库的 `frontend/` 安装依赖及浏览器后，在两个终端分别进入 `frontend/` 运行 Vite。两个 Vite 实例使用同一份前端源码。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -188,7 +189,7 @@ VITE_API_PROXY_TARGET=http://127.0.0.1:18081 pnpm exec vite --host 127.0.0.1 --p
 VITE_API_PROXY_TARGET=http://127.0.0.1:18082 pnpm exec vite --host 127.0.0.1 --port 15172 --strictPort
 ```
 
-在 `libseat-cs` 根目录运行以下浏览器用例。用例通过 `localhost` 打开 Vite，以满足 Java 基线的来源配置，并写入两套临时测试数据库。可以通过 `CHROMIUM_EXECUTABLE_PATH` 使用本机已有的 Chromium。
+在仓库根目录运行以下浏览器用例。用例通过 `localhost` 打开 Vite，以满足 Spring Boot 的来源配置，并写入两套临时测试数据库。可以通过 `CHROMIUM_EXECUTABLE_PATH` 使用本机已有的 Chromium。
 
 | 命令 | 验收内容 |
 | --- | --- |

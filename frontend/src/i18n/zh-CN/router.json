@@ -1,0 +1,16 @@
+{
+  "index": {
+    "weeklyReports": "运营周报",
+    "aiAnalytics": "AI 运营助手",
+    "dashboard": "仪表盘",
+    "analytics": "运营分析",
+    "users": "用户管理",
+    "userDetail": "用户详情",
+    "reservations": "预约管理",
+    "changeRequests": "信息修改申请",
+    "libraries": "图书馆管理",
+    "seats": "座位管理",
+    "systemRules": "系统规则",
+    "auditLogs": "审计日志"
+  }
+}

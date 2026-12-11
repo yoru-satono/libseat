@@ -1,0 +1,24 @@
+{
+  "ReservationCard": {
+    "QUIET": "安静区",
+    "DISCUSSION": "讨论区",
+    "COMPUTER": "电脑区",
+    "AppButton": "签到",
+    "AppButton2": "续约",
+    "AppButton3": "签退",
+    "AppButton4": "取消"
+  },
+  "ReserveModal": {
+    "message": "已加入候补，空位释放后将通知您",
+    "message2": "加入候补失败",
+    "message3": "预约成功！",
+    "message4": "预约失败，请重试",
+    "label": "预约日期",
+    "label2": "开始时间",
+    "label3": "结束时间",
+    "AppButton": "取消",
+    "AppButton2": "加入候补",
+    "AppButton3": "确认预约",
+    "title": "预约座位"
+  }
+}

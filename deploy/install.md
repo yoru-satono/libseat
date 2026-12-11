@@ -1,6 +1,6 @@
 # 全新业务库安装
 
-`scripts/install.sh java` 和 `scripts/install.sh dotnet` 使用同一个 Compose 配置和同源 Vue 地址。准备 Docker Compose、BuildKit 和相邻的 LibSeat Java/Vue 源码，源码版本固定为 `86ea67f67c5c9d44f7c400984aa4026e0ef992c4`。其他目录可通过 `LIBSEAT_BASELINE_DIR` 指定。每种后端有独立的 Compose 项目及数据库卷。
+`scripts/install.sh java` 和 `scripts/install.sh dotnet` 使用同一个 Compose 配置和同源 Vue 地址。准备 Docker Compose 和 BuildKit，然后在仓库根目录运行安装命令。两种后端和 Vue 前端都从本仓库构建。每种后端有独立的 Compose 项目及数据库卷。
 
 在各自的环境文件中设置以下变量。数据库及分析密码可使用 `openssl rand -hex 24`，签名密钥可使用 `openssl rand -base64 32`。将环境文件保存在版本控制之外。
 
@@ -30,7 +30,7 @@ UPDATE users SET role='ADMIN' WHERE user_no=:'admin_no' AND status='ACTIVE' RETU
 SQL
 ```
 
-确认返回一条记录，再重新登录管理界面。一次性演示使用 `scripts/install-smoke.sh java` 或 `scripts/install-smoke.sh dotnet`，由脚本建立随机命名的临时库、Mailpit 和本机模型替身。需要 UV、Node、已安装锁文件依赖的 Vue 源码和 Playwright Chromium。
+确认返回一条记录，再重新登录管理界面。一次性演示使用 `scripts/install-smoke.sh java` 或 `scripts/install-smoke.sh dotnet`，由脚本建立随机命名的临时库、Mailpit 和本机模型替身。需要 uv、Node、在 `frontend/` 按锁文件安装好的依赖及 Playwright Chromium。
 
 ## 功能开关和维护
 

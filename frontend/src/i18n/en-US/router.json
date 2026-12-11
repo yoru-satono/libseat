@@ -1,0 +1,16 @@
+{
+  "index": {
+    "weeklyReports": "Weekly Reports",
+    "aiAnalytics": "AI Analytics",
+    "dashboard": "Dashboard",
+    "analytics": "Operations Analytics",
+    "users": "Users",
+    "userDetail": "User Details",
+    "reservations": "Reservations",
+    "changeRequests": "Profile Requests",
+    "libraries": "Libraries",
+    "seats": "Seats",
+    "systemRules": "System Rules",
+    "auditLogs": "Audit Log"
+  }
+}

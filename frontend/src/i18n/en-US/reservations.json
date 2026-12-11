@@ -1,0 +1,24 @@
+{
+  "ReservationCard": {
+    "QUIET": "Quiet area",
+    "DISCUSSION": "Discussion area",
+    "COMPUTER": "Computer area",
+    "AppButton": "Check in",
+    "AppButton2": "Extend",
+    "AppButton3": "Check out",
+    "AppButton4": "Cancel"
+  },
+  "ReserveModal": {
+    "message": "Joined the waitlist. We will notify you if a slot opens.",
+    "message2": "Could not join the waitlist",
+    "message3": "Reservation confirmed",
+    "message4": "Could not reserve this seat. Try again.",
+    "label": "Reservation date",
+    "label2": "Start time",
+    "label3": "End time",
+    "AppButton": "Cancel",
+    "AppButton2": "Join waitlist",
+    "AppButton3": "Confirm reservation",
+    "title": "Reserve a seat"
+  }
+}

@@ -1,0 +1,717 @@
+{
+  "id": "2abb1ed8-173c-4215-8e20-931ec4a5ba8d",
+  "query": {
+    "requestId": "bd23a65f-8507-4a9c-9d08-0270e4e78c96",
+    "weekStart": "2026-11-16",
+    "libraryId": null,
+    "floor": null,
+    "area": null
+  },
+  "status": "READY",
+  "document": {
+    "evidence": {
+      "metadata": {
+        "contractVersion": "online-v1",
+        "metricVersion": "2.0",
+        "source": "BUSINESS_DB",
+        "timezone": "Asia/Shanghai",
+        "asOf": "2026-11-23T02:00:00Z",
+        "queriedAt": "2026-11-23T02:00:01Z"
+      },
+      "filter": {
+        "libraryId": null,
+        "libraryName": null,
+        "floor": null,
+        "area": null
+      },
+      "comparable": true,
+      "queriedAt": "2026-11-23T02:00:01Z",
+      "current": {
+        "dateFrom": "2026-11-19",
+        "dateTo": "2026-11-19",
+        "periodStatus": "COMPLETE",
+        "dataStatus": "HAS_RECORDS",
+        "quality": {
+          "status": "PASS",
+          "issues": []
+        },
+        "summary": {
+          "checkedInUserCount": 1,
+          "usageMinutesPerCheckedInUser": 60,
+          "rootCancellationNumerator": 0,
+          "rootCancellationDenominator": 1,
+          "rootCancellationRate": 0,
+          "rootReservationCount": 1,
+          "checkedRootCount": 1,
+          "noShowRootCount": 0,
+          "activeRootCount": 0,
+          "cancelledRootCount": 0,
+          "usageSeconds": 3600,
+          "usageMinutes": 60,
+          "convertedWaitlistCount": 0,
+          "expiredWaitlistCount": 0,
+          "pendingWaitlistCount": 0,
+          "checkinNumerator": 1,
+          "checkinDenominator": 1,
+          "checkinRate": 1,
+          "noShowNumerator": 0,
+          "noShowDenominator": 1,
+          "noShowRate": 0,
+          "waitlistNumerator": 0,
+          "waitlistDenominator": 0,
+          "waitlistConversionRate": null
+        },
+        "daily": [
+          {
+            "businessDate": "2026-11-19",
+            "periodStatus": "COMPLETE",
+            "dataStatus": "HAS_RECORDS",
+            "metrics": {
+              "checkedInUserCount": 1,
+              "usageMinutesPerCheckedInUser": 60,
+              "rootCancellationNumerator": 0,
+              "rootCancellationDenominator": 1,
+              "rootCancellationRate": 0,
+              "rootReservationCount": 1,
+              "checkedRootCount": 1,
+              "noShowRootCount": 0,
+              "activeRootCount": 0,
+              "cancelledRootCount": 0,
+              "usageSeconds": 3600,
+              "usageMinutes": 60,
+              "convertedWaitlistCount": 0,
+              "expiredWaitlistCount": 0,
+              "pendingWaitlistCount": 0,
+              "checkinNumerator": 1,
+              "checkinDenominator": 1,
+              "checkinRate": 1,
+              "noShowNumerator": 0,
+              "noShowDenominator": 1,
+              "noShowRate": 0,
+              "waitlistNumerator": 0,
+              "waitlistDenominator": 0,
+              "waitlistConversionRate": null
+            }
+          }
+        ]
+      },
+      "previous": {
+        "dateFrom": "2026-11-12",
+        "dateTo": "2026-11-12",
+        "periodStatus": "COMPLETE",
+        "dataStatus": "HAS_RECORDS",
+        "quality": {
+          "status": "PASS",
+          "issues": []
+        },
+        "summary": {
+          "checkedInUserCount": 1,
+          "usageMinutesPerCheckedInUser": 60,
+          "rootCancellationNumerator": 0,
+          "rootCancellationDenominator": 1,
+          "rootCancellationRate": 0,
+          "rootReservationCount": 1,
+          "checkedRootCount": 1,
+          "noShowRootCount": 0,
+          "activeRootCount": 0,
+          "cancelledRootCount": 0,
+          "usageSeconds": 3600,
+          "usageMinutes": 60,
+          "convertedWaitlistCount": 0,
+          "expiredWaitlistCount": 0,
+          "pendingWaitlistCount": 0,
+          "checkinNumerator": 1,
+          "checkinDenominator": 1,
+          "checkinRate": 1,
+          "noShowNumerator": 0,
+          "noShowDenominator": 1,
+          "noShowRate": 0,
+          "waitlistNumerator": 0,
+          "waitlistDenominator": 0,
+          "waitlistConversionRate": null
+        },
+        "daily": [
+          {
+            "businessDate": "2026-11-19",
+            "periodStatus": "COMPLETE",
+            "dataStatus": "HAS_RECORDS",
+            "metrics": {
+              "checkedInUserCount": 1,
+              "usageMinutesPerCheckedInUser": 60,
+              "rootCancellationNumerator": 0,
+              "rootCancellationDenominator": 1,
+              "rootCancellationRate": 0,
+              "rootReservationCount": 1,
+              "checkedRootCount": 1,
+              "noShowRootCount": 0,
+              "activeRootCount": 0,
+              "cancelledRootCount": 0,
+              "usageSeconds": 3600,
+              "usageMinutes": 60,
+              "convertedWaitlistCount": 0,
+              "expiredWaitlistCount": 0,
+              "pendingWaitlistCount": 0,
+              "checkinNumerator": 1,
+              "checkinDenominator": 1,
+              "checkinRate": 1,
+              "noShowNumerator": 0,
+              "noShowDenominator": 1,
+              "noShowRate": 0,
+              "waitlistNumerator": 0,
+              "waitlistDenominator": 0,
+              "waitlistConversionRate": null
+            }
+          }
+        ]
+      },
+      "reportId": "2abb1ed8-173c-4215-8e20-931ec4a5ba8d",
+      "currentTrends": [
+        {
+          "kind": "TREND",
+          "trendVersion": "trend-v1",
+          "metadata": {
+            "contractVersion": "online-v1",
+            "metricVersion": "2.0",
+            "source": "BUSINESS_DB",
+            "timezone": "Asia/Shanghai",
+            "asOf": "2026-11-23T02:00:00Z",
+            "queriedAt": "2026-11-23T02:00:01Z"
+          },
+          "filter": {
+            "libraryId": null,
+            "libraryName": "Fixture Library",
+            "floor": 0,
+            "area": "QUIET"
+          },
+          "metric": "ROOT_RESERVATIONS",
+          "period": {
+            "dateFrom": "2026-11-19",
+            "dateTo": "2026-11-19",
+            "periodStatus": "COMPLETE",
+            "dataStatus": "HAS_RECORDS",
+            "quality": {
+              "status": "PASS",
+              "issues": []
+            },
+            "summary": {
+              "checkedInUserCount": 1,
+              "usageMinutesPerCheckedInUser": 60,
+              "rootCancellationNumerator": 0,
+              "rootCancellationDenominator": 1,
+              "rootCancellationRate": 0,
+              "rootReservationCount": 1,
+              "checkedRootCount": 1,
+              "noShowRootCount": 0,
+              "activeRootCount": 0,
+              "cancelledRootCount": 0,
+              "usageSeconds": 3600,
+              "usageMinutes": 60,
+              "convertedWaitlistCount": 0,
+              "expiredWaitlistCount": 0,
+              "pendingWaitlistCount": 0,
+              "checkinNumerator": 1,
+              "checkinDenominator": 1,
+              "checkinRate": 1,
+              "noShowNumerator": 0,
+              "noShowDenominator": 1,
+              "noShowRate": 0,
+              "waitlistNumerator": 0,
+              "waitlistDenominator": 0,
+              "waitlistConversionRate": null
+            },
+            "daily": [
+              {
+                "businessDate": "2026-11-19",
+                "periodStatus": "COMPLETE",
+                "dataStatus": "HAS_RECORDS",
+                "metrics": {
+                  "checkedInUserCount": 1,
+                  "usageMinutesPerCheckedInUser": 60,
+                  "rootCancellationNumerator": 0,
+                  "rootCancellationDenominator": 1,
+                  "rootCancellationRate": 0,
+                  "rootReservationCount": 1,
+                  "checkedRootCount": 1,
+                  "noShowRootCount": 0,
+                  "activeRootCount": 0,
+                  "cancelledRootCount": 0,
+                  "usageSeconds": 3600,
+                  "usageMinutes": 60,
+                  "convertedWaitlistCount": 0,
+                  "expiredWaitlistCount": 0,
+                  "pendingWaitlistCount": 0,
+                  "checkinNumerator": 1,
+                  "checkinDenominator": 1,
+                  "checkinRate": 1,
+                  "noShowNumerator": 0,
+                  "noShowDenominator": 1,
+                  "noShowRate": 0,
+                  "waitlistNumerator": 0,
+                  "waitlistDenominator": 0,
+                  "waitlistConversionRate": null
+                }
+              }
+            ]
+          },
+          "dateFrom": "2026-11-19",
+          "dateTo": "2026-11-19",
+          "periodStatus": "COMPLETE",
+          "dataStatus": "HAS_RECORDS",
+          "quality": {
+            "status": "PASS",
+            "issues": []
+          },
+          "smallSampleThreshold": 20,
+          "validSampleCount": 1,
+          "excludedDates": [],
+          "reasonCodes": [],
+          "facts": [
+            {
+              "id": "T_ROOT_RESERVATIONS_MAXIMUM",
+              "type": "MAXIMUM",
+              "value": 1,
+              "dates": [
+                "2026-11-19"
+              ],
+              "spans": [],
+              "samples": [
+                {
+                  "date": "2026-11-19",
+                  "value": 1,
+                  "numerator": null,
+                  "denominator": null,
+                  "smallSample": false
+                }
+              ],
+              "text": "Maximum / 最高值: 1 · 2026-11-19 · Ties / 并列: 1"
+            }
+          ]
+        }
+      ],
+      "previousTrends": [
+        {
+          "kind": "TREND",
+          "trendVersion": "trend-v1",
+          "metadata": {
+            "contractVersion": "online-v1",
+            "metricVersion": "2.0",
+            "source": "BUSINESS_DB",
+            "timezone": "Asia/Shanghai",
+            "asOf": "2026-11-23T02:00:00Z",
+            "queriedAt": "2026-11-23T02:00:01Z"
+          },
+          "filter": {
+            "libraryId": null,
+            "libraryName": "Fixture Library",
+            "floor": 0,
+            "area": "QUIET"
+          },
+          "metric": "ROOT_RESERVATIONS",
+          "period": {
+            "dateFrom": "2026-11-19",
+            "dateTo": "2026-11-19",
+            "periodStatus": "COMPLETE",
+            "dataStatus": "HAS_RECORDS",
+            "quality": {
+              "status": "PASS",
+              "issues": []
+            },
+            "summary": {
+              "checkedInUserCount": 1,
+              "usageMinutesPerCheckedInUser": 60,
+              "rootCancellationNumerator": 0,
+              "rootCancellationDenominator": 1,
+              "rootCancellationRate": 0,
+              "rootReservationCount": 1,
+              "checkedRootCount": 1,
+              "noShowRootCount": 0,
+              "activeRootCount": 0,
+              "cancelledRootCount": 0,
+              "usageSeconds": 3600,
+              "usageMinutes": 60,
+              "convertedWaitlistCount": 0,
+              "expiredWaitlistCount": 0,
+              "pendingWaitlistCount": 0,
+              "checkinNumerator": 1,
+              "checkinDenominator": 1,
+              "checkinRate": 1,
+              "noShowNumerator": 0,
+              "noShowDenominator": 1,
+              "noShowRate": 0,
+              "waitlistNumerator": 0,
+              "waitlistDenominator": 0,
+              "waitlistConversionRate": null
+            },
+            "daily": [
+              {
+                "businessDate": "2026-11-19",
+                "periodStatus": "COMPLETE",
+                "dataStatus": "HAS_RECORDS",
+                "metrics": {
+                  "checkedInUserCount": 1,
+                  "usageMinutesPerCheckedInUser": 60,
+                  "rootCancellationNumerator": 0,
+                  "rootCancellationDenominator": 1,
+                  "rootCancellationRate": 0,
+                  "rootReservationCount": 1,
+                  "checkedRootCount": 1,
+                  "noShowRootCount": 0,
+                  "activeRootCount": 0,
+                  "cancelledRootCount": 0,
+                  "usageSeconds": 3600,
+                  "usageMinutes": 60,
+                  "convertedWaitlistCount": 0,
+                  "expiredWaitlistCount": 0,
+                  "pendingWaitlistCount": 0,
+                  "checkinNumerator": 1,
+                  "checkinDenominator": 1,
+                  "checkinRate": 1,
+                  "noShowNumerator": 0,
+                  "noShowDenominator": 1,
+                  "noShowRate": 0,
+                  "waitlistNumerator": 0,
+                  "waitlistDenominator": 0,
+                  "waitlistConversionRate": null
+                }
+              }
+            ]
+          },
+          "dateFrom": "2026-11-19",
+          "dateTo": "2026-11-19",
+          "periodStatus": "COMPLETE",
+          "dataStatus": "HAS_RECORDS",
+          "quality": {
+            "status": "PASS",
+            "issues": []
+          },
+          "smallSampleThreshold": 20,
+          "validSampleCount": 1,
+          "excludedDates": [],
+          "reasonCodes": [],
+          "facts": [
+            {
+              "id": "T_ROOT_RESERVATIONS_MAXIMUM",
+              "type": "MAXIMUM",
+              "value": 1,
+              "dates": [
+                "2026-11-19"
+              ],
+              "spans": [],
+              "samples": [
+                {
+                  "date": "2026-11-19",
+                  "value": 1,
+                  "numerator": null,
+                  "denominator": null,
+                  "smallSample": false
+                }
+              ],
+              "text": "Maximum / 最高值: 1 · 2026-11-19 · Ties / 并列: 1"
+            }
+          ]
+        }
+      ],
+      "currentWaitlist": {
+        "kind": "WAITLIST_PROCESS",
+        "metadata": {
+          "contractVersion": "online-v1",
+          "metricVersion": "2.0",
+          "source": "BUSINESS_DB",
+          "timezone": "Asia/Shanghai",
+          "asOf": "2026-11-23T02:00:00Z",
+          "queriedAt": "2026-11-23T02:00:01Z"
+        },
+        "filter": {
+          "libraryId": null,
+          "libraryName": null,
+          "floor": null,
+          "area": null
+        },
+        "dateFrom": "2026-11-19",
+        "dateTo": "2026-11-19",
+        "periodStatus": "COMPLETE",
+        "coverage": {
+          "collectionStartedAt": "2026-11-20T00:00:00+08:00",
+          "completeCount": 4,
+          "incompleteCount": 2,
+          "status": "INSUFFICIENT",
+          "reasonCodes": [
+            "BEFORE_COLLECTION",
+            "INCOMPLETE_PROCESS"
+          ]
+        },
+        "terminalReasons": [
+          {
+            "reason": "CONVERTED",
+            "count": 2
+          },
+          {
+            "reason": "CANCELLED",
+            "count": 1
+          }
+        ],
+        "notifiedConversion": {
+          "numerator": 2,
+          "denominator": 3,
+          "rate": 0.66666667,
+          "sources": {
+            "waitlistConfirm": 1,
+            "reservationMatch": 1
+          }
+        },
+        "pendingNotifiedCount": 1,
+        "creationToTermination": {
+          "averageMinutes": 20,
+          "sampleCount": 3
+        },
+        "creationToConversion": {
+          "averageMinutes": 15,
+          "sampleCount": 2
+        }
+      },
+      "previousWaitlist": {
+        "kind": "WAITLIST_PROCESS",
+        "metadata": {
+          "contractVersion": "online-v1",
+          "metricVersion": "2.0",
+          "source": "BUSINESS_DB",
+          "timezone": "Asia/Shanghai",
+          "asOf": "2026-11-23T02:00:00Z",
+          "queriedAt": "2026-11-23T02:00:01Z"
+        },
+        "filter": {
+          "libraryId": null,
+          "libraryName": null,
+          "floor": null,
+          "area": null
+        },
+        "dateFrom": "2026-11-12",
+        "dateTo": "2026-11-12",
+        "periodStatus": "COMPLETE",
+        "coverage": {
+          "collectionStartedAt": "2026-11-20T00:00:00+08:00",
+          "completeCount": 4,
+          "incompleteCount": 2,
+          "status": "INSUFFICIENT",
+          "reasonCodes": [
+            "BEFORE_COLLECTION",
+            "INCOMPLETE_PROCESS"
+          ]
+        },
+        "terminalReasons": [
+          {
+            "reason": "CONVERTED",
+            "count": 2
+          },
+          {
+            "reason": "CANCELLED",
+            "count": 1
+          }
+        ],
+        "notifiedConversion": {
+          "numerator": 2,
+          "denominator": 3,
+          "rate": 0.66666667,
+          "sources": {
+            "waitlistConfirm": 1,
+            "reservationMatch": 1
+          }
+        },
+        "pendingNotifiedCount": 1,
+        "creationToTermination": {
+          "averageMinutes": 20,
+          "sampleCount": 3
+        },
+        "creationToConversion": {
+          "averageMinutes": 15,
+          "sampleCount": 2
+        }
+      }
+    },
+    "metrics": [
+      {
+        "metric": "ROOT_RESERVATIONS",
+        "label": "根预约数",
+        "current": "1",
+        "previous": "1",
+        "numeratorDenominator": "",
+        "previousNumeratorDenominator": "",
+        "change": "0"
+      },
+      {
+        "metric": "CHECKIN_RATE",
+        "label": "签到率",
+        "current": "100%",
+        "previous": "100%",
+        "numeratorDenominator": "1 / 1",
+        "previousNumeratorDenominator": "1 / 1",
+        "change": "0"
+      },
+      {
+        "metric": "NO_SHOW_RATE",
+        "label": "爽约率",
+        "current": "0%",
+        "previous": "0%",
+        "numeratorDenominator": "0 / 1",
+        "previousNumeratorDenominator": "0 / 1",
+        "change": "0"
+      },
+      {
+        "metric": "USAGE_MINUTES",
+        "label": "系统记录使用分钟数",
+        "current": "60",
+        "previous": "60",
+        "numeratorDenominator": "",
+        "previousNumeratorDenominator": "",
+        "change": "0"
+      },
+      {
+        "metric": "WAITLIST_CONVERSION_RATE",
+        "label": "候补记录转化率",
+        "current": "—",
+        "previous": "—",
+        "numeratorDenominator": "0 / 0",
+        "previousNumeratorDenominator": "0 / 0",
+        "change": "—"
+      },
+      {
+        "metric": "CHECKED_IN_USERS",
+        "label": "CHECKED_IN_USERS",
+        "current": "1",
+        "previous": "1",
+        "numeratorDenominator": "",
+        "previousNumeratorDenominator": "",
+        "change": "0"
+      },
+      {
+        "metric": "USAGE_MINUTES_PER_CHECKED_IN_USER",
+        "label": "USAGE_MINUTES_PER_CHECKED_IN_USER",
+        "current": "1",
+        "previous": "1",
+        "numeratorDenominator": "",
+        "previousNumeratorDenominator": "",
+        "change": "0"
+      },
+      {
+        "metric": "ROOT_CANCELLATION_RATE",
+        "label": "ROOT_CANCELLATION_RATE",
+        "current": "1",
+        "previous": "1",
+        "numeratorDenominator": "",
+        "previousNumeratorDenominator": "",
+        "change": "0"
+      }
+    ],
+    "facts": [
+      {
+        "id": "M01",
+        "text": "根预约数 1 / Root reservations 1"
+      },
+      {
+        "id": "T_current_ROOT_MAXIMUM_report",
+        "text": "Maximum / 最高值: 1 · 2026-11-19 · Ties / 并列: 1"
+      }
+    ],
+    "trends": [
+      {
+        "title": "Roots",
+        "unit": "",
+        "current": [
+          {
+            "date": "2026-11-19",
+            "value": 1
+          }
+        ],
+        "previous": [
+          {
+            "date": "2026-11-12",
+            "value": null
+          }
+        ]
+      },
+      {
+        "title": "No show",
+        "unit": "",
+        "current": [
+          {
+            "date": "2026-11-19",
+            "value": 1
+          }
+        ],
+        "previous": [
+          {
+            "date": "2026-11-12",
+            "value": null
+          }
+        ]
+      },
+      {
+        "title": "Checked-in users",
+        "unit": "",
+        "current": [
+          {
+            "date": "2026-11-19",
+            "value": 1
+          }
+        ],
+        "previous": [
+          {
+            "date": "2026-11-12",
+            "value": null
+          }
+        ]
+      },
+      {
+        "title": "Cancellation",
+        "unit": "",
+        "current": [
+          {
+            "date": "2026-11-19",
+            "value": 1
+          }
+        ],
+        "previous": [
+          {
+            "date": "2026-11-12",
+            "value": null
+          }
+        ]
+      }
+    ],
+    "allowedSuggestions": [
+      "CHECK_RESERVATIONS",
+      "CHECK_NOSHOW",
+      "CHECK_WAITLIST",
+      "REVIEW_DATA_QUALITY"
+    ]
+  },
+  "selection": {
+    "summaryFactIds": [
+      "F01",
+      "M01"
+    ],
+    "changeFactIds": [
+      "D01"
+    ],
+    "suggestions": [
+      "REVIEW_DATA_QUALITY"
+    ]
+  },
+  "provider": "deepseek",
+  "model": "fixture-model",
+  "promptVersion": "weekly-select-v2",
+  "templateVersion": "weekly-online-v2",
+  "inputTokens": 100,
+  "outputTokens": 20,
+  "usageKnown": true,
+  "durationMs": 131,
+  "failureCode": null,
+  "failureMessage": null,
+  "createdAt": "2026-11-23T02:00:00Z",
+  "completedAt": "2026-11-23T02:00:00Z",
+  "summary": [
+    "[M01] 根预约数 1 / Root reservations 1"
+  ],
+  "highlights": [],
+  "suggestions": []
+}

@@ -1,0 +1,33 @@
+{
+  "SeatCard": {
+    "QUIET": "安静区",
+    "DISCUSSION": "讨论区",
+    "COMPUTER": "电脑区",
+    "span": "电脑",
+    "title": "有电脑",
+    "span2": "电源",
+    "title2": "有电源",
+    "span3": "靠窗",
+    "text": "候补",
+    "text2": "预约",
+    "div": "暂不可预约"
+  },
+  "SeatFilterFields": {
+    "label": "全部图书馆",
+    "label2": "全部区域",
+    "label3": "安静区",
+    "label4": "讨论区",
+    "label5": "电脑区",
+    "p": "图书馆",
+    "p2": "区域类型",
+    "label6": "楼层",
+    "placeholder": "不限",
+    "label7": "有电脑",
+    "label8": "有电源",
+    "label9": "靠窗",
+    "label10": "仅显示可预约座位（关闭可加入候补）",
+    "label11": "预约日期",
+    "label12": "开始时间",
+    "label13": "结束时间"
+  }
+}

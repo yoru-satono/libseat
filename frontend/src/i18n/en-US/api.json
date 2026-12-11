@@ -1,0 +1,13 @@
+{
+  "ai": {
+    "message": "AI service is temporarily unavailable",
+    "message2": "Invalid response format",
+    "message3": "Connection lost before the response finished. Try again.",
+    "message4": "The response timed out. Try again.",
+    "message5": "Could not connect to the AI service. Try again later."
+  },
+  "http": {
+    "message": "Sign in again",
+    "networkUnavailable": "Could not connect to the server. Try again later."
+  }
+}

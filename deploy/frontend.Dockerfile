@@ -1,11 +1,11 @@
 FROM node:24.18.0-alpine AS build
 WORKDIR /app
 RUN corepack enable
-COPY --from=vue-source package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
-COPY --from=vue-source index.html env.d.ts tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts ./
-COPY --from=vue-source public/ public/
-COPY --from=vue-source src/ src/
+COPY frontend/index.html frontend/env.d.ts frontend/tsconfig.json frontend/tsconfig.app.json frontend/tsconfig.node.json frontend/vite.config.ts ./
+COPY frontend/public/ public/
+COPY frontend/src/ src/
 ENV VITE_API_BASE_URL=/api/v1
 RUN pnpm run build-only
 

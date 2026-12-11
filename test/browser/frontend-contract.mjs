@@ -1,9 +1,6 @@
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
 
-const require = createRequire(process.env.LIBSEAT_BASELINE_DIR
-  ? resolve(process.env.LIBSEAT_BASELINE_DIR, 'frontend/package.json')
-  : new URL('../../../libseat/frontend/package.json', import.meta.url));
+const require = createRequire(new URL('../../frontend/package.json', import.meta.url));
 const { chromium } = require('@playwright/test');
 
 export const frontends = [

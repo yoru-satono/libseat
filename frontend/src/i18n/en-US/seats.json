@@ -1,0 +1,33 @@
+{
+  "SeatCard": {
+    "QUIET": "Quiet area",
+    "DISCUSSION": "Discussion area",
+    "COMPUTER": "Computer area",
+    "span": "Computer",
+    "title": "Computer",
+    "span2": "Power",
+    "title2": "Power outlet",
+    "span3": "Window seat",
+    "text": "Join waitlist",
+    "text2": "Reserve",
+    "div": "Unavailable"
+  },
+  "SeatFilterFields": {
+    "label": "All libraries",
+    "label2": "All areas",
+    "label3": "Quiet area",
+    "label4": "Discussion area",
+    "label5": "Computer area",
+    "p": "Library",
+    "p2": "Area",
+    "label6": "Floor",
+    "placeholder": "Any floor",
+    "label7": "Computer",
+    "label8": "Power outlet",
+    "label9": "Window seat",
+    "label10": "Show available seats only (turn off to join a waitlist)",
+    "label11": "Reservation date",
+    "label12": "Start time",
+    "label13": "End time"
+  }
+}

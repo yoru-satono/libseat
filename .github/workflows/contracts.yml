@@ -17,15 +17,8 @@ jobs:
     timeout-minutes: 40
     env:
       LIBSEAT_REGRESSION_LOG_DIR: ${{ runner.temp }}/libseat-logs
-      LIBSEAT_BASELINE_DIR: ${{ github.workspace }}/baseline
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: yoru-satono/libseat
-          ref: 86ea67f67c5c9d44f7c400984aa4026e0ef992c4
-          path: baseline
-          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -41,8 +34,8 @@ jobs:
           python-version: '3.14'
       - name: Install PDF inspection tools
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
-      - name: Install the pinned frontend
-        working-directory: baseline/frontend
+      - name: Install frontend dependencies
+        working-directory: frontend
         run: |
           corepack enable
           pnpm install --frozen-lockfile
