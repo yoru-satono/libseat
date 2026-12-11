@@ -121,6 +121,14 @@ AI_ENABLED=true AI_PROVIDER=deepseek DEEPSEEK_API_KEY=local-fixture \
 
 使用同一模型替身和在线分析夹具，运行契约测试时增加 `LIBSEAT_AI_ANALYTICS_CONTRACT_ENABLED=true`。可启动一套关闭分析、保留 AI 的 .NET 后端，并用 `LIBSEAT_AI_ANALYTICS_DISABLED_BASE_URL` 指向其 `/api/v1`，验证禁用时的错误与会话恢复。
 
+## 启用运营周报
+
+同时启用 AI 聊天和在线分析后，管理员可从 `/admin/ai/reports` 生成已结束周的报告。请求编号可用于恢复同一次生成，报告和 PDF 使用首次选择的语言。当前格式的已保存报告在生成服务关闭后仍可打开和导出。每个业务库运行一个后端实例，重启会将遗留的生成任务标为 `INTERRUPTED`。
+
+新库已包含周报表。已有业务库先核对并应用 [周报表迁移](backend/sql/migrations/20261127_ai_reports.sql) 和 [语言字段迁移](backend/sql/migrations/20261201_i18n.sql)。启用周报还需要 [候补过程迁移](backend/sql/migrations/20261207_waitlist_process.sql)、[分析索引迁移](backend/sql/migrations/20261207_online_analytics_indexes.sql) 与在线分析只读授权。迁移在业务库执行，保留现有报告。
+
+运行模型替身和分析夹具后，用 `LIBSEAT_AI_REPORT_CONTRACT_ENABLED=true` 启用报告契约。PDF 契约使用 Poppler 的 `pdfinfo`、`pdffonts` 和 `pdftotext`，覆盖 Java 保存的中英文快照。
+
 ## 启用双语规则知识库
 
 知识库默认关闭。启用后，助手按请求语言和当前用户角色检索资料，为回复附上可打开的站内来源。来源页校验活动内容版本和访问权限，超时或服务故障时仍可查询实时馆座规则和个人记录。
@@ -173,6 +181,7 @@ VITE_API_PROXY_TARGET=http://127.0.0.1:18082 pnpm exec vite --host 127.0.0.1 --p
 | `node test/browser/ai-chat-smoke.mjs` | 使用模型替身验证增量回答、查询卡片、停止生成和刷新后恢复会话 |
 | `node test/browser/ai-actions-smoke.mjs` | 验证准备预约、点击确认和刷新后恢复回执 |
 | `node test/browser/ai-analytics-smoke.mjs` | 验证运营事实卡片、历史恢复和独立个人会话 |
+| `node test/browser/ai-reports-smoke.mjs` | 验证周报生成、轮询、刷新后的 PDF 下载及删除 |
 | `node test/browser/knowledge-smoke.mjs` | 启用知识夹具后验证来源链接、正文和过期版本提示 |
 
 验收后按 `Ctrl+C` 停止 Vite 和后端，再运行 `docker compose -f compose.contract.yml --profile fixed-clock down` 清理本次测试数据库。

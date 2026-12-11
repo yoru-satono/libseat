@@ -15,6 +15,7 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
     private readonly object gate = new();
     private readonly Dictionary<Guid, Conversation> conversations = [];
     private readonly Dictionary<Guid, AiLease> active = [];
+    private readonly HashSet<Guid> reports = [];
 
     private sealed class Conversation(UserProfileResponse user, DateTimeOffset now, AiPurpose purpose)
     {
@@ -95,16 +96,42 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
         lock (gate)
         {
             var conversation = Owned(user, id, purpose);
-            if (active.ContainsKey(user.Id))
-                throw new AiFailure("C0002", "aiRequestLimiter.message", "AI_OWNER_BUSY");
-            if (active.Count >= settings.MaxConcurrent)
-                throw new AiFailure("C0002", "aiRequestLimiter.message", "AI_CONCURRENCY_LIMIT");
+            CheckAdmission(user.Id);
 
             var lease = new AiLease(id, user.Id, conversation.Administrator, purpose, [.. conversation.Messages, new("user", message, [])]);
             conversation.Lease = lease;
             conversation.Touched = clock.GetUtcNow();
             active.Add(user.Id, lease);
             return lease;
+        }
+    }
+
+    internal IDisposable AcquireReport(Guid owner)
+    {
+        lock (gate)
+        {
+            CheckAdmission(owner);
+            reports.Add(owner);
+            return new ReportPermit(this, owner);
+        }
+    }
+
+    private void CheckAdmission(Guid owner)
+    {
+        if (active.ContainsKey(owner) || reports.Contains(owner))
+            throw new AiFailure("C0002", "aiRequestLimiter.message", "AI_OWNER_BUSY");
+        if (active.Count + reports.Count >= settings.MaxConcurrent)
+            throw new AiFailure("C0002", "aiRequestLimiter.message", "AI_CONCURRENCY_LIMIT");
+    }
+
+    private sealed class ReportPermit(AiConversations room, Guid owner) : IDisposable
+    {
+        private AiConversations? held = room;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref held, null) is not { } current) return;
+            lock (current.gate) current.reports.Remove(owner);
         }
     }
 

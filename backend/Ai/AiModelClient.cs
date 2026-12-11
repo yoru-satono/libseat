@@ -14,6 +14,22 @@ internal sealed partial class AiModelClient(HttpClient http, AiSettings settings
 {
     private bool Gemini => settings.Provider == "gemini";
 
+    internal async Task<(AiReportSelection Selection, AiUsage Usage)> SelectReportAsync(AiReportDocument document, bool english, CancellationToken ct)
+    {
+        var payload = JsonSerializer.Serialize(new { document.Facts, document.AllowedSuggestions }, AiText.Wire);
+        var history = CreateHistory([new("user", payload, [])], english);
+        var body = new StringBuilder();
+        var reply = await ReadRoundAsync(history, AiText.ReportPrompt(english), [], (part, _) =>
+        {
+            if (body.Length + part.Length > 12_000) throw new AiReportInvalidOutput();
+            body.Append(part);
+            return Task.CompletedTask;
+        }, ct);
+        if (reply.Calls.Count != 0) throw new AiReportInvalidOutput();
+        try { return (AiReportContent.Validate(body.ToString(), document), reply.Usage ?? new(0, 0)); }
+        catch (Exception error) when (error is JsonException or InvalidDataException) { throw new AiReportInvalidOutput(); }
+    }
+
     internal List<object> CreateHistory(IReadOnlyList<AiTurn> prompt, bool english, bool analytics = false) =>
         prompt.Select(turn =>
         {
@@ -78,5 +94,11 @@ internal sealed partial class AiModelClient(HttpClient http, AiSettings settings
         // A frame without its terminating blank line is incomplete.
     }
 
-    private static JsonContent Payload(object value) => JsonContent.Create(value, options: AiText.Wire);
+    private static readonly JsonSerializerOptions OmitNull = new(AiText.Wire)
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    };
+
+    private static JsonContent Payload(object value, bool omitNull = false) =>
+        JsonContent.Create(value, options: omitNull ? OmitNull : AiText.Wire);
 }

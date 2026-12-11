@@ -62,6 +62,26 @@ class ModelStub(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     @staticmethod
+    def report_selection(user):
+        if not user.startswith("{"):
+            return None
+        try:
+            payload = json.loads(user)
+        except json.JSONDecodeError:
+            return None
+        if "facts" not in payload or "allowedSuggestions" not in payload:
+            return None
+        facts = payload["facts"]
+        if "2026-01-12" in facts[0]["text"]:
+            time.sleep(9)
+        elif "2026-01-19" in facts[0]["text"]:
+            time.sleep(2)
+        changes = [fact["id"] for fact in facts if fact["id"].startswith("D")][:1]
+        summary = "unknown_fact" if "2026-01-05" in facts[0]["text"] else facts[0]["id"]
+        return json.dumps({"summaryFactIds": [summary], "changeFactIds": changes,
+                           "suggestions": payload["allowedSuggestions"][:1]})
+
+    @staticmethod
     def embedding(text, scale=1):
         if "slow embeddings" in text:
             time.sleep(3)
@@ -124,7 +144,10 @@ class ModelStub(BaseHTTPRequestHandler):
                         self.send_error(400)
                         return
         self.stream()
-        if proposal is not None:
+        report = self.report_selection(user)
+        if report is not None:
+            chunk({"role": "assistant", "content": report}, "stop", (18, 5))
+        elif proposal is not None:
             args = proposal["query"]
             if messages[-1]["role"] != "tool":
                 tool_call("searchAvailableSeats", args, "initial")
@@ -179,7 +202,11 @@ class ModelStub(BaseHTTPRequestHandler):
                     for part in item["parts"] if "text" in part)
         tool_reply = any("functionResponse" in part for part in contents[-1]["parts"])
         self.stream()
-        if tool_reply:
+        report = self.report_selection(user)
+        if report is not None:
+            parts = [{"text": report}]
+            usage = (18, 5, 0)
+        elif tool_reply:
             signatures = [part.get("thoughtSignature") for part in contents[-2]["parts"] if "functionCall" in part]
             response_ids = [part["functionResponse"].get("id") for part in contents[-1]["parts"]]
             verified = bool(signatures and all(item == "c2lnLTE=" for item in signatures)

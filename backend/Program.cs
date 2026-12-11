@@ -28,6 +28,10 @@ builder.Services.AddSingleton<AiConversations>();
 builder.Services.AddScoped<AiQueryTools>();
 builder.Services.AddScoped<AiActionService>();
 builder.Services.AddScoped<AiAnalyticsTools>();
+builder.Services.AddScoped<AiReportService>();
+builder.Services.AddSingleton<AiReportStore>();
+builder.Services.AddSingleton<AiReportWorker>();
+builder.Services.AddHostedService(services => services.GetRequiredService<AiReportWorker>());
 builder.Services.AddScoped<AiChatService>();
 builder.Services.AddHttpClient("knowledge", client => client.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })

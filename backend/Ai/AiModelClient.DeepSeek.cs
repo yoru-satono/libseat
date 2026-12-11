@@ -19,12 +19,12 @@ internal sealed partial class AiModelClient
                 stream_options = new { include_usage = true },
                 max_tokens = settings.MaxOutputTokens,
                 thinking = new { type = "disabled" },
-                tools = tools.Select(tool => new
+                tools = tools.Count == 0 ? null : tools.Select(tool => new
                 {
                     type = "function",
                     function = new { name = tool.Name, description = tool.Description, parameters = tool.schema }
                 })
-            })
+            }, omitNull: true)
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.Key);
         return request;

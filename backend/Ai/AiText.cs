@@ -12,6 +12,7 @@ internal static class AiText
 
     internal static string Message(bool english, string key) => (english ? English : Chinese).Messages[key];
     internal static string? FindMessage(bool english, string key) => (english ? English : Chinese).Messages.GetValueOrDefault(key);
+    internal static string ReportPrompt(bool english) => (english ? English : Chinese).Report;
     internal static string Description(bool english, string name) => (english ? English : Chinese).Tools[name];
     internal static string KnowledgePrompt(bool english, KnowledgeEvidence evidence, bool analytics = false) =>
         "\n\n" + (english ? English : Chinese).Knowledge + "\n" +
@@ -31,6 +32,7 @@ internal static class AiText
         internal string Prompt { get; } = Read(locale);
         internal string Analytics { get; } = Read("analytics-" + locale);
         internal string Knowledge { get; } = Read("knowledge-" + locale);
+        internal string Report { get; } = Read("report-" + locale);
         internal Dictionary<string, string> Tools { get; } = Properties("tools-" + locale);
         internal Dictionary<string, string> Messages { get; } = Properties("messages-" + locale);
     }

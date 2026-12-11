@@ -42,40 +42,46 @@ public sealed partial class AnalyticsService
         ReadAsync(adminId, "waitlistProcess", english, async (transaction, token) =>
         {
             var scope = await ReadScopeAsync(transaction, query, token, missingLibraryReason: null);
-            await using var command = new NpgsqlCommand(ProcessSql, transaction.Connection, transaction);
-            BindScope(command, query);
-            command.Bind("asOf", NpgsqlDbType.TimestampTz, scope.AsOf);
-            using var document = JsonDocument.Parse((string)(await command.ExecuteScalarAsync(token))!);
-            var facts = document.RootElement;
-            var started = facts.GetProperty("startedAt");
-            var startedAt = started.ValueKind == JsonValueKind.Null ? (DateTimeOffset?)null : started.GetDateTimeOffset().ToUniversalTime();
-            var complete = Count("complete");
-            var incomplete = Count("incomplete");
-            var reasons = new List<string>();
-            var startOfDay = TimeZoneInfo.ConvertTimeToUtc(query.From.ToDateTime(TimeOnly.MinValue), BusinessZone);
-            if (startedAt is null || startOfDay < startedAt.Value) reasons.Add("BEFORE_COLLECTION");
-            if (incomplete != 0) reasons.Add("INCOMPLETE_PROCESS");
-            if (complete == 0) reasons.Add("NO_COMPLETE_SAMPLES");
-            var coverage = new AnalyticsProcessCoverage(startedAt, complete, incomplete,
-                reasons.Count == 0 ? "SUFFICIENT" : "INSUFFICIENT", reasons);
-            var distribution = facts.GetProperty("reasons");
-            AnalyticsReasonCount[] terminalReasons = complete == 0 ? [] : TerminalReasons.Select(reason =>
-                new AnalyticsReasonCount(reason, distribution.TryGetProperty(reason, out _) ? AnalyticsProjection.Number(distribution, reason) : 0)).ToArray();
-            var numerator = Count("convertedNotified");
-            var denominator = Count("terminalNotified");
-            return new AnalyticsWaitlistProcess("WAITLIST_PROCESS", Metadata(scope.AsOf), scope.Filter, query.From, query.To,
-                AnalyticsProjection.Status(query.To, scope.Today), coverage, terminalReasons,
-                new(numerator, denominator, AnalyticsProjection.Divide(numerator, denominator), new(Count("confirm"), Count("match"))),
-                Count("pendingNotified"), Duration("terminationMinutes", "terminalSamples"), Duration("conversionMinutes", "conversionSamples"));
-
-            long Count(string name) => AnalyticsProjection.Number(facts, name);
-            AnalyticsWaitingDuration Duration(string minutes, string samples)
-            {
-                var value = facts.GetProperty(minutes);
-                return new(value.ValueKind == JsonValueKind.Null ? null : Math.Round(value.GetDecimal(), 8, MidpointRounding.AwayFromZero),
-                    Count(samples));
-            }
+            return await ReadWaitlistProcessAsync(transaction, query, scope, Metadata(scope.AsOf), token);
         }, ct);
+
+    private static async Task<AnalyticsWaitlistProcess> ReadWaitlistProcessAsync(NpgsqlTransaction transaction,
+        AnalyticsQuery query, AnalyticsScope scope, AnalyticsMetadata metadata, CancellationToken token)
+    {
+        await using var command = new NpgsqlCommand(ProcessSql, transaction.Connection, transaction);
+        BindScope(command, query);
+        command.Bind("asOf", NpgsqlDbType.TimestampTz, scope.AsOf);
+        using var document = JsonDocument.Parse((string)(await command.ExecuteScalarAsync(token))!);
+        var facts = document.RootElement;
+        var started = facts.GetProperty("startedAt");
+        var startedAt = started.ValueKind == JsonValueKind.Null ? (DateTimeOffset?)null : started.GetDateTimeOffset().ToUniversalTime();
+        var complete = Count("complete");
+        var incomplete = Count("incomplete");
+        var reasons = new List<string>();
+        var startOfDay = TimeZoneInfo.ConvertTimeToUtc(query.From.ToDateTime(TimeOnly.MinValue), BusinessZone);
+        if (startedAt is null || startOfDay < startedAt.Value) reasons.Add("BEFORE_COLLECTION");
+        if (incomplete != 0) reasons.Add("INCOMPLETE_PROCESS");
+        if (complete == 0) reasons.Add("NO_COMPLETE_SAMPLES");
+        var coverage = new AnalyticsProcessCoverage(startedAt, complete, incomplete,
+            reasons.Count == 0 ? "SUFFICIENT" : "INSUFFICIENT", reasons);
+        var distribution = facts.GetProperty("reasons");
+        AnalyticsReasonCount[] terminalReasons = complete == 0 ? [] : TerminalReasons.Select(reason =>
+            new AnalyticsReasonCount(reason, distribution.TryGetProperty(reason, out _) ? AnalyticsProjection.Number(distribution, reason) : 0)).ToArray();
+        var numerator = Count("convertedNotified");
+        var denominator = Count("terminalNotified");
+        return new AnalyticsWaitlistProcess("WAITLIST_PROCESS", metadata, scope.Filter, query.From, query.To,
+            AnalyticsProjection.Status(query.To, scope.Today), coverage, terminalReasons,
+            new(numerator, denominator, AnalyticsProjection.Divide(numerator, denominator), new(Count("confirm"), Count("match"))),
+            Count("pendingNotified"), Duration("terminationMinutes", "terminalSamples"), Duration("conversionMinutes", "conversionSamples"));
+
+        long Count(string name) => AnalyticsProjection.Number(facts, name);
+        AnalyticsWaitingDuration Duration(string minutes, string samples)
+        {
+            var value = facts.GetProperty(minutes);
+            return new(value.ValueKind == JsonValueKind.Null ? null : Math.Round(value.GetDecimal(), 8, MidpointRounding.AwayFromZero),
+                Count(samples));
+        }
+    }
 
     internal Task<ApiResult<AnalyticsRecords>> ReservationRecordsAsync(Guid adminId, AnalyticsQuery query,
         AnalyticsReservationCohort cohort, int page, int pageSize, bool english, CancellationToken ct) =>

@@ -19,13 +19,13 @@ internal sealed partial class AiModelClient
                 contents = history,
                 systemInstruction = new { parts = new[] { new { text = system } } },
                 generationConfig = generation,
-                tools = new[] { new { functionDeclarations = tools.Select(tool => new
+                tools = tools.Count == 0 ? null : new[] { new { functionDeclarations = tools.Select(tool => new
                 {
                     name = tool.Name,
                     description = tool.Description,
                     parametersJsonSchema = tool.schema
                 }) } }
-            })
+            }, omitNull: true)
         };
         request.Headers.Add("x-goog-api-key", settings.Key);
         return request;

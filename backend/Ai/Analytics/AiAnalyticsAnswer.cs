@@ -83,7 +83,7 @@ internal static class AiAnalyticsAnswer
         return output.Append(Text("online.factNote")).ToString();
     }
 
-    private static string Process(AnalyticsWaitlistProcess data, bool english)
+    internal static string Process(AnalyticsWaitlistProcess data, bool english)
     {
         string Text(string key) => AiText.Message(english, "online." + key);
         string Count(decimal? value) => Number(value, false, english);

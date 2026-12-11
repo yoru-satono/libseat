@@ -12,6 +12,8 @@
     <!-- JwtBearer's transitive minimum predates the GHSA-jhxf-6qff-p2jg fix. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
+    <PackageReference Include="PDFsharp" Version="6.2.4" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ReservationChecks" />
@@ -19,6 +21,7 @@
     <InternalsVisibleTo Include="AiChecks" />
     <InternalsVisibleTo Include="KnowledgeIndex" />
     <EmbeddedResource Include="Ai/Knowledge/Corpus/*" LogicalName="LibSeat.Knowledge.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Ai/Reports/Fonts/LibSeatReportSC-Regular.ttf" LogicalName="LibSeat.Ai.ReportFont.ttf" />
     <EmbeddedResource Include="Analytics/*.sql" LogicalName="LibSeat.Analytics.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Ai/Prompts/*.txt" LogicalName="LibSeat.Ai.%(Filename)%(Extension)" />
   </ItemGroup>
