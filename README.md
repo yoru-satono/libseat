@@ -53,6 +53,21 @@ ConnectionStrings__LibSeat="Host=127.0.0.1;Port=15442;Database=libseat;Username=
 
 ## 运行契约测试
 
+本地和 GitHub Actions 使用同一个入口。先安装 .NET 10 SDK 与 ASP.NET Core 10.0.16 或更新的 .NET 10 运行时、JDK 25、Maven、Node 24、uv 与 Python 3.14、Docker Compose 和 Poppler，并在固定版本的 Vue 工作区运行 `pnpm install --frozen-lockfile` 和 `pnpm exec playwright install chromium`。如仓库位置不同，设置 `LIBSEAT_BASELINE_DIR`。
+
+```sh
+scripts/regression.sh java
+scripts/regression.sh dotnet
+# 或者在一个本地临时环境中依次对照两个后端
+scripts/regression.sh both
+```
+
+入口创建临时数据库、Mailpit、模型替身和知识夹具，运行 HTTP 契约、Vue 浏览器、报告重启恢复、旧业务库升级和容器首装检查。.NET 任务还运行预约、分析和 AI 固定夹具。日志目录由脚本打印，也可用 `LIBSEAT_REGRESSION_LOG_DIR` 指定。CI 为每个后端上传各自日志，并列出条件性跳过的原因。[GitHub Actions 工作流](.github/workflows/contracts.yml)
+
+共享 HTTP 契约维护在 [test/tests](test/tests)，浏览器验收维护在 [test/browser](test/browser)。新装及契约库使用 [业务初始化 SQL](backend/sql/init/01_schema.sql)，契约库另载入开发种子数据。已有业务库使用 [迁移脚本](backend/sql/migrations)。修改这些契约或 SQL 时，同步对照 Java `86ea67f`；更新基线版本时同时更新安装入口、回归入口和 CI 检出版本。
+
+以下命令适用于已手工启动的测试环境。
+
 两个后端都已监听各自的端口后，从 `libseat-cs` 根目录执行以下命令。契约用例对照 Java 和 .NET，覆盖馆座查询、鉴权、预约、候补、通知、账号邮件、管理端和 Excel 导出。用例会修改 Compose 创建的临时测试库。可以通过 `MAILPIT_BASE_URL` 指定收件箱地址。
 
 ```sh

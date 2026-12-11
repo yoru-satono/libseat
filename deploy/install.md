@@ -21,7 +21,7 @@ scripts/install.sh java --env-file /path/to/java.env up -d --build --wait
 scripts/install.sh dotnet --env-file /path/to/dotnet.env up -d --build --wait
 ```
 
-仅 Nginx 的回环端口对宿主机可见。对外服务时通过 HTTPS 反向代理暴露该入口。初始化只创建空业务结构和全局规则。通过页面注册、激活并确认账号归属后，由业务库操作员提升该账号。以 .NET 安装为例。
+仅 Nginx 的回环端口对宿主机可见。本安装方式按同源回环地址验收。使用正式域名时还需核对 HTTPS 代理和 Java 基线的请求来源配置。初始化只创建空业务结构和全局规则。通过页面注册、激活并确认账号归属后，由业务库操作员提升该账号。以 .NET 安装为例。
 
 ```sh
 scripts/install.sh dotnet --env-file /path/to/dotnet.env exec -T db \

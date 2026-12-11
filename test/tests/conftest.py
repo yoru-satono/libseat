@@ -8,7 +8,14 @@ import httpx
 import pytest
 
 
-@pytest.fixture(scope="module", params=["java", "dotnet"])
+def selected_backends():
+    selected = os.getenv("LIBSEAT_CONTRACT_BACKEND", "both")
+    if selected not in ("both", "java", "dotnet"):
+        raise pytest.UsageError("LIBSEAT_CONTRACT_BACKEND must be java, dotnet, or both")
+    return ["java", "dotnet"] if selected == "both" else [selected]
+
+
+@pytest.fixture(scope="module", params=selected_backends())
 def backend(request):
     return request.param
 
