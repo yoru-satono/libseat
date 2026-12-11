@@ -1,6 +1,6 @@
 # LibSeat ASP.NET Core
 
-LibSeat 的 .NET 10 后端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
+LibSeat 的 .NET 10 后端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel，管理员还可查看在线分析的八项指标。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
 
 ## 启动测试数据库
 
@@ -62,6 +62,32 @@ LIBSEAT_JAVA_BASE_URL=http://127.0.0.1:18081/api/v1 \
 docker compose -f compose.contract.yml --profile fixed-clock up -d --wait fixed-clock-db
 dotnet run --project test/ReservationChecks/ReservationChecks.csproj
 ```
+
+## 启用在线分析
+
+在线分析默认关闭。启用时由业务库所有者执行 [只读授权脚本](backend/sql/analytics/01_reader.sql)，创建独立登录并授予 `libseat_analytics_reader`。在 .NET 启动配置中设置 `Analytics__Enabled=true` 和 `ConnectionStrings__Analytics`，连接字符串指向当前业务库并使用该独立登录。连接池按需连接。管理端提供 `GET /api/v1/admin/analytics/filters` 和 `GET /api/v1/admin/analytics/dashboard`。
+
+在临时契约环境中，可为 Java、.NET 和固定时钟数据库配置同一个测试登录。
+
+```sh
+export LIBSEAT_CONTRACT_READER_PASSWORD="$(openssl rand -hex 24)"
+docker compose -f compose.contract.yml --profile fixed-clock up -d --wait
+for backend in java dotnet fixed-clock; do
+  container="libseat-contract-${backend}-db"
+  docker exec -i "$container" psql -U libseat -d libseat -Xq -v ON_ERROR_STOP=1 \
+    < backend/sql/analytics/01_reader.sql
+  docker exec -i -e LIBSEAT_CONTRACT_READER_PASSWORD "$container" \
+    psql -U libseat -d libseat -Xq -v ON_ERROR_STOP=1 <<'SQL'
+\getenv password LIBSEAT_CONTRACT_READER_PASSWORD
+CREATE ROLE libseat_contract_reader LOGIN PASSWORD :'password';
+GRANT libseat_analytics_reader TO libseat_contract_reader;
+SQL
+done
+```
+
+在前面的 Java 启动命令中改用 `ANALYTICS_ENABLED=true`，并设置 `ANALYTICS_URL=jdbc:postgresql://127.0.0.1:15441/libseat`、`ANALYTICS_USER=libseat_contract_reader` 和 `ANALYTICS_PASSWORD="$LIBSEAT_CONTRACT_READER_PASSWORD"`。在 .NET 启动命令中设置 `Analytics__Enabled=true` 和 `ConnectionStrings__Analytics="Host=127.0.0.1;Port=15442;Database=libseat;Username=libseat_contract_reader;Password=$LIBSEAT_CONTRACT_READER_PASSWORD"`。
+
+设置 `LIBSEAT_ANALYTICS_ENABLED=true` 后运行契约测试，覆盖已启用的接口、权限变化和故障恢复。分析固定时钟用例通过 `dotnet run --project test/AnalyticsChecks/AnalyticsChecks.csproj` 验证，夹具及原始预期取自 Java 基线的 `test/fixtures/analytics`。预约和分析两套固定时钟用例共用 `15443`，依次运行。
 
 ## 验证现有 Vue 前端
 

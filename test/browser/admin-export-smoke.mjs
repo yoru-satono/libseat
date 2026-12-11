@@ -42,7 +42,12 @@ async function checkFrontend(browser, name, baseURL) {
   try {
     const page = await adminContext.newPage();
     page.on('dialog', dialog => dialog.accept());
-    await signIn(page, 'A000001', '/admin');
+    await Promise.all([
+      waitForResult(page, 'GET', '/admin/users'),
+      waitForResult(page, 'GET', '/admin/reservations'),
+      waitForResult(page, 'GET', '/admin/change-requests'),
+      signIn(page, 'A000001', '/admin'),
+    ]);
     await page.getByRole('heading', { name: 'Dashboard' }).waitFor();
 
     await action(page, 'GET', '/admin/users', () => page.goto('/admin/users'));
