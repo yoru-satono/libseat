@@ -1,6 +1,6 @@
 # LibSeat ASP.NET Core
 
-LibSeat 的 .NET 10 后端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel，管理员还可查看在线分析的八项指标。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
+LibSeat 的 .NET 10 后端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel。在线分析支持八项指标、周期比较、馆级排名、候补过程及明细下钻。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
 
 ## 启动测试数据库
 
@@ -65,7 +65,7 @@ dotnet run --project test/ReservationChecks/ReservationChecks.csproj
 
 ## 启用在线分析
 
-在线分析默认关闭。启用时由业务库所有者执行 [只读授权脚本](backend/sql/analytics/01_reader.sql)，创建独立登录并授予 `libseat_analytics_reader`。在 .NET 启动配置中设置 `Analytics__Enabled=true` 和 `ConnectionStrings__Analytics`，连接字符串指向当前业务库并使用该独立登录。连接池按需连接。管理端提供 `GET /api/v1/admin/analytics/filters` 和 `GET /api/v1/admin/analytics/dashboard`。
+在线分析默认关闭。启用时由业务库所有者执行 [只读授权脚本](backend/sql/analytics/01_reader.sql)，创建独立登录并授予 `libseat_analytics_reader`。在 .NET 启动配置中设置 `Analytics__Enabled=true` 和 `ConnectionStrings__Analytics`，连接字符串指向当前业务库并使用该独立登录。连接池按需连接。可通过 `Analytics__SmallSampleThreshold` 设置排名和趋势事实的小样本阈值，默认 20。
 
 在临时契约环境中，可为 Java、.NET 和固定时钟数据库配置同一个测试登录。
 
@@ -113,5 +113,6 @@ VITE_API_PROXY_TARGET=http://127.0.0.1:18082 pnpm exec vite --host 127.0.0.1 --p
 | `node test/browser/waitlist-notification-smoke.mjs` | 候补确认和通知未读数 |
 | `node test/browser/account-mail-smoke.mjs` | 从 Mailpit 打开真实链接，激活账号、重置密码并确认新邮箱 |
 | `node test/browser/admin-export-smoke.mjs` | 管理页面、管理操作、本人及管理员 Excel 下载 |
+| `node test/browser/analytics-exploration-smoke.mjs` | 启用分析后验证看板筛选、比较、排名、两类 CSV 和明细下钻 |
 
 验收后按 `Ctrl+C` 停止 Vite 和后端，再运行 `docker compose -f compose.contract.yml --profile fixed-clock down` 清理本次测试数据库。

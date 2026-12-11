@@ -16,6 +16,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ReservationChecks" />
     <InternalsVisibleTo Include="AnalyticsChecks" />
-    <EmbeddedResource Include="Analytics/online.sql" LogicalName="LibSeat.Analytics.OnlineSql" />
+    <EmbeddedResource Include="Analytics/*.sql" LogicalName="LibSeat.Analytics.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -96,6 +96,7 @@ var libraryId = Guid.NewGuid();
 var seatId = Guid.NewGuid();
 var studentId = Guid.Parse("b0000000-0000-0000-0000-000000000011");
 var bookingId = Guid.NewGuid();
+var waitlistId = Guid.NewGuid();
 try
 {
     await WriteAsync("""
@@ -122,26 +123,57 @@ try
     Check(month.Period.Buckets.Select(bucket => bucket.Metrics.CheckedInUserCount).SequenceEqual(new long[] { 1, 0 }) &&
         month.Period.Buckets.Select(bucket => bucket.DateTo.Day).SequenceEqual(new[] { 30, 1 }), "month boundaries and distinct users");
 
+    var options = new AnalyticsComparisonQuery(null, null, AnalyticsMetric.ROOT_CANCELLATION_RATE, true, true, true, false);
+    var ongoing = RequireData(await service.CompareAsync(admin, query, options, true, ct), "ongoing comparison");
+    Check(!ongoing.Comparable && ongoing.Ranking.Count == 0 && ongoing.Changes.Values.All(change => change is null),
+        "ongoing period suppresses differences and comparative ranking");
+    var ranking = RequireData(await service.CompareAsync(admin, query, options with { Compare = false }, true, ct), "current ranking");
+    Check(ranking.Ranking.Single().Value == 0.2m && ranking.Previous is null, "current-only ranking includes the ongoing period");
+    var trend = RequireData(await service.TrendsAsync(admin, query, AnalyticsMetric.ROOT_RESERVATIONS, true, ct), "daily trend");
+    Check(trend.Metadata.AsOf == clock.Now && trend.ExcludedDates.SequenceEqual(new[] { query.To }) &&
+        trend.ValidSampleCount == 3 && trend.Facts.All(fact => fact.Dates.Count == 3), "trends exclude the ongoing day");
+
+    await WriteAsync("""
+        INSERT INTO waitlists (waitlist_id,user_id,seat_id,date,start_time,end_time,status,expires_at)
+        VALUES (@wait,@student,@seat,'2026-12-01','09:00','10:00','CONVERTED','2026-12-02 00:00+08');
+        INSERT INTO waitlist_events (waitlist_id,occurred_at,to_status,event_type)
+        VALUES (@wait,'2026-12-01 20:00+08','WAITING','CREATED');
+        INSERT INTO waitlist_events (waitlist_id,occurred_at,from_status,to_status,event_type,offered_start_time,offered_end_time,notification_deadline)
+        VALUES (@wait,'2026-12-01 21:00+08','WAITING','NOTIFIED','NOTIFIED','09:00','10:00','2026-12-01 21:05+08');
+        INSERT INTO waitlist_events (waitlist_id,occurred_at,from_status,to_status,event_type,terminal_reason,conversion_source)
+        VALUES (@wait,'2026-12-01 21:01+08','NOTIFIED','CONVERTED','TERMINATED','CONVERTED','RESERVATION_MATCH');
+        """, ("wait", waitlistId), ("seat", seatId), ("student", studentId));
+    var timeline = RequireData(await service.WaitlistEventsAsync(admin, waitlistId, 2, 1, true, ct), "timeline cutoff");
+    var process = RequireData(await service.WaitlistProcessAsync(admin, query, true, ct), "process cutoff");
+    Check(timeline.Metadata.AsOf == process.Metadata.AsOf && timeline.Complete && timeline.Total == 2 &&
+        timeline.Items.Single().GetProperty("type").GetString() == "NOTIFIED" && process.PendingNotifiedCount == 1,
+        "event at cutoff is included; future termination stays pending");
+    AnalyticsTrendChecks.Verify(trend, Check);
+
+    clock.Now = clock.Now.AddDays(1);
     clock.OnCutoff = () =>
     {
         using var update = writer.CreateCommand("UPDATE reservations SET status = 'CANCELLED' WHERE reservation_id = @booking");
         update.Parameters.AddWithValue("booking", bookingId);
         update.ExecuteNonQuery();
     };
-    var snapshot = RequireData(await service.DashboardAsync(admin, query, false, true, ct), "read snapshot");
+    var snapshot = RequireData(await service.CompareAsync(admin, query, options, true, ct), "comparison snapshot");
     var updated = RequireData(await service.DashboardAsync(admin, query, false, true, ct), "after snapshot");
-    Check(snapshot.Period.Summary.ActiveRootCount == 1 && updated.Period.Summary.ActiveRootCount == 0 &&
-        updated.Period.Summary.RootCancellationRate == 0.4m, "concurrent writer stays outside the established snapshot");
+    Check(snapshot.Metadata.AsOf == clock.Now && snapshot.Current.Summary.ActiveRootCount == 1 && updated.Period.Summary.ActiveRootCount == 0 &&
+        snapshot.Previous!.Summary.RootReservationCount == 0 && snapshot.Changes["ROOT_CANCELLATION_RATE"]!.ReasonCode == "ZERO_DENOMINATOR" &&
+        snapshot.Ranking.Single().Value == 0.2m && updated.Period.Summary.RootCancellationRate == 0.4m,
+        "comparison and ranking share a snapshot isolated from a concurrent writer");
 }
 finally
 {
     await WriteAsync("""
+        DELETE FROM waitlists WHERE seat_id = @seat;
         DELETE FROM reservations WHERE seat_id = @seat;
         DELETE FROM seats WHERE seat_id = @seat;
         DELETE FROM libraries WHERE library_id = @library;
         """, ("seat", seatId), ("library", libraryId));
 }
-Console.WriteLine("Analytics grouping, quality errors, and concurrent writer isolation passed.");
+Console.WriteLine("Analytics grouping, comparison, daily trends, event cutoff, and concurrent writer isolation passed.");
 
 foreach (var sql in new[] { "UPDATE reservations SET status = 'ACTIVE'", "SELECT email FROM users",
                              "SELECT qr_token FROM seats", "CREATE TABLE public.no_analytics_write(id int)" })

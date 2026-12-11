@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace LibSeat.Api;
 
-internal static class AnalyticsProjection
+internal sealed class AnalyticsProjection
 {
     private const long MaxSafeInteger = 9_007_199_254_740_991;
 
@@ -28,31 +28,53 @@ internal static class AnalyticsProjection
         }
     }
 
-    internal static (AnalyticsPeriod Period, IReadOnlyList<AnalyticsHour> Hours) Dashboard(string json,
-        AnalyticsQuery query, DateOnly today, bool includeHours)
+    private readonly Dictionary<DateOnly, Counts> counts = [];
+    private readonly Dictionary<Guid, Dictionary<DateOnly, Counts>> byLibrary = [];
+    private readonly Dictionary<(DateOnly From, DateOnly To, Guid? Library, DateOnly? Day, DateOnly? Bucket), long> users = [];
+    private readonly List<(DateOnly Date, string Code, long Count)> warnings = [];
+    private readonly Dictionary<(DateOnly Date, int Hour), long> hours = [];
+
+    internal AnalyticsProjection(string json)
     {
         using var document = JsonDocument.Parse(json);
         var facts = document.RootElement;
-        var quality = ReadQuality(facts.GetProperty("issues"));
-        var counts = new Dictionary<DateOnly, Counts>();
+        ReadQuality(facts.GetProperty("issues"));
         foreach (var row in facts.GetProperty("daily").EnumerateArray())
         {
             var day = ReadDate(row, "date");
+            var library = row.GetProperty("library_id").GetGuid();
             var values = new Counts(Number(row, "roots"), Number(row, "checked"), Number(row, "no_show"),
                 Number(row, "active"), Number(row, "cancelled"), Number(row, "seconds"), Number(row, "converted"),
                 Number(row, "expired"), Number(row, "pending"));
             counts[day] = counts.GetValueOrDefault(day).Add(values);
+            if (!byLibrary.TryGetValue(library, out var daily)) byLibrary.Add(library, daily = []);
+            daily.Add(day, values);
         }
 
-        // Null library_id denotes the SQL grouping across all libraries in the filtered data.
-        // Distinct people are computed for each grouping by PostgreSQL, never by adding daily counts.
-        var users = new Dictionary<(DateOnly? Day, DateOnly? Bucket), long>();
+        // PostgreSQL computes distinct people independently for every period and grouping.
         foreach (var row in facts.GetProperty("userCounts").EnumerateArray())
         {
-            if (row.GetProperty("library_id").ValueKind != JsonValueKind.Null) continue;
-            users.Add((OptionalDate(row, "date"), OptionalDate(row, "bucket_date")), Number(row, "users"));
+            var library = row.GetProperty("library_id");
+            users.Add((ReadDate(row, "from_day"), ReadDate(row, "to_day"),
+                library.ValueKind == JsonValueKind.Null ? null : library.GetGuid(),
+                OptionalDate(row, "date"), OptionalDate(row, "bucket_date")), Number(row, "users"));
         }
 
+        foreach (var row in facts.GetProperty("hours").EnumerateArray())
+        {
+            var key = (ReadDate(row, "date"), row.GetProperty("slot").GetInt32());
+            hours[key] = Safe(hours.GetValueOrDefault(key) + Number(row, "seconds"));
+        }
+    }
+
+    internal AnalyticsPeriod Period(AnalyticsQuery query, DateOnly today)
+    {
+        var issues = warnings.Where(warning => warning.Date >= query.From && warning.Date <= query.To)
+            .GroupBy(warning => warning.Code, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => new AnalyticsIssue(group.Key, group.Aggregate(0L, (total, issue) => Safe(total + issue.Count))))
+            .ToArray();
+        var quality = new AnalyticsQuality(issues.Length == 0 ? "PASS" : "WARN", issues);
         var daily = new List<AnalyticsDay>();
         var buckets = new List<AnalyticsBucket>();
         var total = new Counts();
@@ -63,49 +85,55 @@ internal static class AnalyticsProjection
             for (var day = start; ; day = day.AddDays(1))
             {
                 var item = counts.GetValueOrDefault(day);
-                daily.Add(new(day, Status(day, today), item.DataStatus, item.Metrics(users.GetValueOrDefault((day, null)))));
+                daily.Add(new(day, Status(day, today), item.DataStatus, item.Metrics(users.GetValueOrDefault((query.From, query.To, null, day, null)))));
                 total = total.Add(item);
                 bucket = bucket.Add(item);
                 if (day == end) break;
             }
-            buckets.Add(new(start, end, Status(end, today), bucket.DataStatus, bucket.Metrics(users.GetValueOrDefault((null, boundary)))));
+            buckets.Add(new(start, end, Status(end, today), bucket.DataStatus, bucket.Metrics(users.GetValueOrDefault((query.From, query.To, null, null, boundary)))));
             if (end == query.To) break;
             start = end.AddDays(1);
         }
-        var period = new AnalyticsPeriod(query.From, query.To, Status(query.To, today), total.DataStatus, quality,
-            total.Metrics(users.GetValueOrDefault((null, null))), daily, query.Granularity, buckets);
-        return (period, includeHours ? ReadHours(facts.GetProperty("hours"), daily) : []);
+        return new(query.From, query.To, Status(query.To, today), total.DataStatus, quality,
+            total.Metrics(users.GetValueOrDefault((query.From, query.To, null, null, null))), daily, query.Granularity, buckets);
     }
 
-    private static AnalyticsQuality ReadQuality(JsonElement issues)
+    internal AnalyticsMetrics LibrarySummary(AnalyticsQuery query, Guid library)
+    {
+        var total = new Counts();
+        if (byLibrary.TryGetValue(library, out var daily))
+        {
+            foreach (var (date, values) in daily)
+                if (date >= query.From && date <= query.To) total = total.Add(values);
+        }
+        return total.Metrics(users.GetValueOrDefault((query.From, query.To, library, null, null)));
+    }
+
+    private void ReadQuality(JsonElement issues)
     {
         var errors = new SortedDictionary<string, long>(StringComparer.Ordinal);
-        var warnings = new SortedDictionary<string, long>(StringComparer.Ordinal);
         foreach (var row in issues.EnumerateArray())
         {
-            var target = row.GetProperty("severity").GetString() == "ERROR" ? errors : warnings;
             var code = row.GetProperty("code").GetString()!;
-            target.TryGetValue(code, out var count);
-            target[code] = Safe(count + Number(row, "count"));
+            var count = Number(row, "count");
+            if (row.GetProperty("severity").GetString() == "ERROR")
+            {
+                errors.TryGetValue(code, out var current);
+                errors[code] = Safe(current + count);
+            }
+            else warnings.Add((ReadDate(row, "date"), code, count));
         }
         if (errors.Count != 0)
             throw new AnalyticsFailure("C0002", "ANALYTICS_DATA_INVALID", new Dictionary<string, object> { ["issues"] = errors });
-        return new(warnings.Count == 0 ? "PASS" : "WARN", warnings.Select(issue => new AnalyticsIssue(issue.Key, issue.Value)).ToArray());
     }
 
-    private static List<AnalyticsHour> ReadHours(JsonElement hours, List<AnalyticsDay> days)
+    internal IReadOnlyList<AnalyticsHour> Hours(IReadOnlyList<AnalyticsDay> days)
     {
-        var values = new Dictionary<(DateOnly, int), long>();
-        foreach (var row in hours.EnumerateArray())
-        {
-            var key = (ReadDate(row, "date"), row.GetProperty("slot").GetInt32());
-            values[key] = Safe(values.GetValueOrDefault(key) + Number(row, "seconds"));
-        }
         var result = new List<AnalyticsHour>(days.Count * 24);
         foreach (var day in days)
         {
             for (var hour = 0; hour < 24; hour++)
-                result.Add(new(day.BusinessDate, hour, values.GetValueOrDefault((day.BusinessDate, hour))));
+                result.Add(new(day.BusinessDate, hour, hours.GetValueOrDefault((day.BusinessDate, hour))));
         }
         return result;
     }
@@ -133,14 +161,14 @@ internal static class AnalyticsProjection
     private static DateOnly? OptionalDate(JsonElement row, string name) =>
         row.GetProperty(name).ValueKind == JsonValueKind.Null ? null : ReadDate(row, name);
 
-    private static string Status(DateOnly end, DateOnly today) => end == today ? "IN_PROGRESS" : "COMPLETE";
+    internal static string Status(DateOnly end, DateOnly today) => end == today ? "IN_PROGRESS" : "COMPLETE";
 
-    private static long Number(JsonElement row, string name) => row.GetProperty(name).TryGetInt64(out var number)
+    internal static long Number(JsonElement row, string name) => row.GetProperty(name).TryGetInt64(out var number)
         ? Safe(number) : throw AnalyticsFailure.Unavailable("ANALYTICS_NUMERIC_OVERFLOW");
 
-    private static long Safe(long value) => value is >= 0 and <= MaxSafeInteger
+    internal static long Safe(long value) => value is >= 0 and <= MaxSafeInteger
         ? value : throw AnalyticsFailure.Unavailable("ANALYTICS_NUMERIC_OVERFLOW");
 
-    private static decimal? Divide(long numerator, decimal denominator) =>
+    internal static decimal? Divide(long numerator, decimal denominator) =>
         denominator == 0 ? null : Math.Round(numerator / denominator, 8, MidpointRounding.AwayFromZero);
 }

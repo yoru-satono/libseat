@@ -6,13 +6,17 @@ var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("LibSeat")
     ?? throw new InvalidOperationException("Set ConnectionStrings__LibSeat to the LibSeat database connection string.");
 var analyticsConnectionString = AnalyticsConnection.GetConnectionString(builder.Configuration, connectionString);
+var analyticsSmallSampleThreshold = builder.Configuration.GetValue("Analytics:SmallSampleThreshold", 20);
+if (analyticsConnectionString is not null)
+    ArgumentOutOfRangeException.ThrowIfLessThan(analyticsSmallSampleThreshold, 1, "Analytics:SmallSampleThreshold");
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(services => new AnalyticsConnection(analyticsConnectionString,
     services.GetRequiredService<ILogger<AnalyticsConnection>>()));
 builder.Services.AddScoped(services => new AnalyticsService(services.GetRequiredService<AnalyticsConnection>(),
-    services.GetRequiredService<AuthAccounts>(), services.GetRequiredService<TimeProvider>()));
+    services.GetRequiredService<AuthAccounts>(), services.GetRequiredService<TimeProvider>(),
+    analyticsConnectionString is null ? 20 : analyticsSmallSampleThreshold));
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<AccountWorkflow>();
