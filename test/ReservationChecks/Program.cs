@@ -1,5 +1,6 @@
 using LibSeat.Api;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 var password = Environment.GetEnvironmentVariable("LIBSEAT_CONTRACT_DB_PASSWORD")
@@ -138,6 +139,72 @@ Check((string?)(await ExecuteAsync("SELECT conversion_source FROM waitlist_event
     "confirmation records the conversion source");
 Console.WriteLine("Fixed-clock waitlist deadlines, offer succession, and elapsed offer starts passed.");
 
+var mail = new AccountMail(Options.Create(new MailOptions { Host = "127.0.0.1", Port = 1, StartTls = false }),
+    NullLogger<AccountMail>.Instance);
+var accounts = new AccountWorkflow(database, mail, clock);
+clock.Now = At(3, 0);
+Check(EmailTokenCleanupWorker.NextRun(clock.GetUtcNow().AddTicks(-10)) == clock.Now, "cleanup scheduled at Shanghai 03:00");
+Check(EmailTokenCleanupWorker.NextRun(clock.GetUtcNow()) == clock.Now.AddDays(1), "next daily cleanup");
+var mailOwner = await UserAsync();
+var expired = await EmailTokenAsync(mailOwner, clock.Now.AddTicks(-10), used: false);
+var boundary = await EmailTokenAsync(mailOwner, clock.Now, used: false);
+var alreadyUsed = await EmailTokenAsync(mailOwner, clock.Now.AddDays(-1), used: true);
+var future = await EmailTokenAsync(mailOwner, clock.Now.AddHours(1), used: false);
+Code(await accounts.ConsumeAsync(expired, EmailTokenType.ACTIVATION, null, true, ct), "A0201", "email token just expired");
+await EmailTokenCleanupWorker.DeleteExpiredAsync(database, clock.GetUtcNow(), ct);
+Check(!await EmailTokenExistsAsync(expired), "expired unused token removed");
+Check(await EmailTokenExistsAsync(boundary) && await EmailTokenExistsAsync(alreadyUsed) && await EmailTokenExistsAsync(future),
+    "cleanup retains exact expiry, used and future tokens");
+Code(await accounts.ConsumeAsync(boundary, EmailTokenType.ACTIVATION, null, true, ct), "00000", "token valid at exact expiry");
+Code(await accounts.ConsumeAsync(boundary, EmailTokenType.ACTIVATION, null, true, ct), "A0202", "consumed token rejected");
+
+var rollbackNumber = Guid.NewGuid().ToString("N")[..20];
+var rollbackEmail = $"{rollbackNumber}@example.test";
+Code(await accounts.RegisterAsync(new(rollbackNumber, "SMTP Rollback", "testPassword1", rollbackEmail, null, null),
+    true, ct), "C0001", "registration SMTP failure");
+Check(!(bool)(await ExecuteAsync("SELECT EXISTS (SELECT 1 FROM users WHERE user_no = $1)", rollbackNumber))!,
+    "registration rolls back account on SMTP failure");
+
+var registeredEmail = (string)(await ExecuteAsync("SELECT email FROM users WHERE user_id = $1", mailOwner))!;
+Code(await accounts.RequestResetAsync(registeredEmail, true, ct), "00000", "SMTP outage conceals known address");
+Code(await accounts.RequestResetAsync(rollbackEmail, true, ct), "00000", "SMTP outage conceals unknown address");
+Check(!(bool)(await ExecuteAsync("""
+    SELECT EXISTS (SELECT 1 FROM email_tokens WHERE user_id = $1 AND type = 'PASSWORD_RESET')
+    """, mailOwner))!, "password reset rolls back token on SMTP failure");
+
+var pendingEmail = $"pending-{rollbackEmail}";
+await ExecuteAsync("UPDATE users SET pending_email = $2 WHERE user_id = $1", mailOwner, pendingEmail);
+var pendingToken = await EmailTokenAsync(mailOwner, clock.Now.AddHours(1), used: false, pendingEmail);
+Code(await accounts.UpdateProfileAsync(mailOwner, new(rollbackEmail, "12345", "en-US", null, null), true, ct),
+    "C0001", "profile SMTP failure");
+Check((bool)(await ExecuteAsync("""
+    SELECT pending_email = $2 AND phone IS NULL AND preferred_locale IS NULL FROM users WHERE user_id = $1
+    """, mailOwner, pendingEmail))!, "profile and pending address roll back on SMTP failure");
+Check((bool)(await ExecuteAsync("""
+    SELECT count(*) = 1 AND bool_and(token = $2::bpchar AND used_at IS NULL) FROM email_tokens
+    WHERE user_id = $1 AND type = 'EMAIL_CHANGE'
+    """, mailOwner, pendingToken))!, "profile rollback preserves previous confirmation token");
+Console.WriteLine("Fixed-clock email token expiry, cleanup, and SMTP rollback passed.");
+
+async Task<string> EmailTokenAsync(Guid id, DateTimeOffset expiresAt, bool used, string? targetEmail = null)
+{
+    var token = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
+    if (targetEmail is null)
+        await ExecuteAsync("""
+            INSERT INTO email_tokens (user_id, token, type, expires_at, used_at)
+            VALUES ($1, $2, 'ACTIVATION', $3, CASE WHEN $4 THEN $3 ELSE NULL END)
+            """, id, token, expiresAt.ToUniversalTime(), used);
+    else
+        await ExecuteAsync("""
+            INSERT INTO email_tokens (user_id, token, type, expires_at, target_email)
+            VALUES ($1, $2, 'EMAIL_CHANGE', $3, $4)
+            """, id, token, expiresAt.ToUniversalTime(), targetEmail);
+    return token;
+}
+
+async Task<bool> EmailTokenExistsAsync(string token) =>
+    (bool)(await ExecuteAsync("SELECT EXISTS (SELECT 1 FROM email_tokens WHERE token = $1::bpchar)", token))!;
+
 DateTimeOffset At(int hour, int minute) => new(day.ToDateTime(new TimeOnly(hour, minute)), TimeSpan.FromHours(8));
 
 async Task<object?> ExecuteAsync(string sql, params object[] values)
@@ -184,7 +251,7 @@ async Task<string> WaitlistTerminalAsync(Guid id) =>
 
 static string Qr(Guid id) => id.ToString("N").PadRight(64, '0');
 
-static void Code(ApiResult<ReservationResponse> result, string expected, string scenario) =>
+static void Code<T>(ApiResult<T> result, string expected, string scenario) where T : class =>
     Check(result.Code == expected, $"{scenario}: expected {expected}, got {result.Code} ({result.Message})");
 
 static void Check(bool success, string scenario)

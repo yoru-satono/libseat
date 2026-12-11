@@ -27,7 +27,7 @@ public sealed class AuthAccounts(NpgsqlDataSource dataSource)
 {
     private const int MaxFailedAttempts = 5;
     private const int LockMinutes = 30;
-    private const string AccountColumns = """
+    internal const string AccountColumns = """
         user_id, user_no, real_name, email, phone, department, role::text, status::text,
         no_show_count, last_login_at, created_at, preferred_locale, locked_until
         """;
@@ -103,7 +103,7 @@ public sealed class AuthAccounts(NpgsqlDataSource dataSource)
         return (account, null);
     }
 
-    private static AuthAccount ReadAccount(NpgsqlDataReader reader)
+    internal static AuthAccount ReadAccount(NpgsqlDataReader reader)
     {
         var profile = new UserProfileResponse(
             reader.GetGuid(0), reader.GetString(1), reader.GetString(2),

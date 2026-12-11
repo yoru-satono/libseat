@@ -37,3 +37,10 @@ services:
     container_name: libseat-contract-fixed-clock-db
     ports:
       - "127.0.0.1:15443:5432"
+
+  mailpit:
+    image: axllent/mailpit:v1.30.5
+    container_name: libseat-contract-mailpit
+    ports:
+      - "127.0.0.1:11025:1025"
+      - "127.0.0.1:18025:8025"

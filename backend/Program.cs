@@ -10,6 +10,15 @@ builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddScoped<NotificationService>();
+builder.Services.AddScoped<AccountWorkflow>();
+builder.Services.AddSingleton<AccountMail>();
+builder.Services.AddOptions<MailOptions>().BindConfiguration("Mail")
+    .Validate(options => options.TokenExpiryHours > 0, "Mail:TokenExpiryHours must be positive.")
+    .ValidateOnStart();
+if (builder.Configuration.GetValue("Mail:CleanupEnabled", true))
+{
+    builder.Services.AddHostedService<EmailTokenCleanupWorker>();
+}
 if (builder.Configuration.GetValue("Reservations:ExpiryEnabled", true) || builder.Configuration.GetValue("Waitlists:ExpiryEnabled", true))
 {
     builder.Services.AddHostedService<ReservationExpiryWorker>();
