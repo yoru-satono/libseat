@@ -11,6 +11,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<AccountWorkflow>();
+builder.Services.AddScoped<LibraryCatalog>();
 builder.Services.AddSingleton<AccountMail>();
 builder.Services.AddOptions<MailOptions>().BindConfiguration("Mail")
     .Validate(options => options.TokenExpiryHours > 0, "Mail:TokenExpiryHours must be positive.")

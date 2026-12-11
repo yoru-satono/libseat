@@ -14,7 +14,7 @@ public sealed record PageResult<T>(IReadOnlyList<T> Items, long Total, int Page,
 
 [ApiController]
 [Route("api/v1/seats")]
-public sealed class SeatController(NpgsqlDataSource dataSource) : ControllerBase
+public sealed partial class SeatController(NpgsqlDataSource dataSource) : ControllerBase
 {
     private const string SeatColumns = """
         s.seat_id, s.library_id, l.name AS library_name, s.seat_no, s.floor, s.area::text AS area,
@@ -60,11 +60,21 @@ public sealed class SeatController(NpgsqlDataSource dataSource) : ControllerBase
 
         var page = query.Page ?? 1;
         var pageSize = query.PageSize ?? 20;
-        if (page < 1 || pageSize is < 1 or > 100)
+        if (!ApiQuery.ValidPage(page, pageSize))
         {
-            return ApiResult<PageResult<SeatResponse>>.Failure("A0400", "page >= 1, 1 <= pageSize <= 100");
+            return ApiResult<PageResult<SeatResponse>>.Failure("A0400", ApiQuery.InvalidPageMessage);
         }
 
+        return await ListSeatsAsync(dataSource, query.LibraryId, "AVAILABLE", page, pageSize, cancellationToken,
+            query.Floor, query.Area, hasComputer, hasPower, hasWindow, availableOnly ?? true,
+            validDate ? date : null, validStart ? start : null, validEnd ? end : null);
+    }
+
+    internal static async Task<ApiResult<PageResult<SeatResponse>>> ListSeatsAsync(NpgsqlDataSource dataSource,
+        Guid? libraryId, string? status, int page, int pageSize, CancellationToken ct, short? floor = null,
+        string? area = null, bool? hasComputer = null, bool? hasPower = null, bool? hasWindow = null,
+        bool availableOnly = false, DateOnly? date = null, TimeOnly? start = null, TimeOnly? end = null)
+    {
         await using var command = dataSource.CreateCommand($"""
             WITH filtered AS (
                 SELECT {SeatColumns}, CASE WHEN @date IS NOT NULL THEN NOT EXISTS (
@@ -74,7 +84,7 @@ public sealed class SeatController(NpgsqlDataSource dataSource) : ControllerBase
                       AND r.status IN ('ACTIVE', 'CHECKED_IN', 'IN_USE')
                 ) END AS available_for_period
                 FROM seats s JOIN libraries l ON l.library_id = s.library_id
-                WHERE s.status = 'AVAILABLE'
+                WHERE (@status IS NULL OR s.status = CAST(@status AS seat_status_t))
                   AND (@library IS NULL OR s.library_id = @library)
                   AND (@floor IS NULL OR s.floor = @floor)
                   AND (@area IS NULL OR s.area = CAST(@area AS seat_area))
@@ -92,41 +102,24 @@ public sealed class SeatController(NpgsqlDataSource dataSource) : ControllerBase
             ORDER BY p.floor, p.seat_no, p.seat_id
             """);
 
-        void Add(string name, NpgsqlDbType type, object? value) =>
-            command.Parameters.Add(new NpgsqlParameter(name, type) { Value = value ?? DBNull.Value });
-
-        Add("library", NpgsqlDbType.Uuid, query.LibraryId);
-        Add("floor", NpgsqlDbType.Smallint, query.Floor);
-        Add("area", NpgsqlDbType.Text, query.Area);
-        Add("computer", NpgsqlDbType.Boolean, hasComputer);
-        Add("power", NpgsqlDbType.Boolean, hasPower);
-        Add("window", NpgsqlDbType.Boolean, hasWindow);
-        Add("date", NpgsqlDbType.Date, validDate ? date : null);
-        Add("start", NpgsqlDbType.Time, validStart ? start : null);
-        Add("end", NpgsqlDbType.Time, validEnd ? end : null);
-        Add("only_available", NpgsqlDbType.Boolean, availableOnly ?? true);
-        Add("limit", NpgsqlDbType.Integer, pageSize);
-        Add("offset", NpgsqlDbType.Bigint, (long)(page - 1) * pageSize);
-
-        var items = new List<SeatResponse>();
-        long total = 0;
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-        {
-            total = reader.GetInt64(13);
-            if (!reader.IsDBNull(0))
-            {
-                items.Add(ReadSeat(reader));
-            }
-        }
-
-        return ApiResult<PageResult<SeatResponse>>.Success(new(items, total, page, pageSize, (total + pageSize - 1) / pageSize));
+        command.Bind("library", NpgsqlDbType.Uuid, libraryId);
+        command.Bind("status", NpgsqlDbType.Text, status);
+        command.Bind("floor", NpgsqlDbType.Smallint, floor);
+        command.Bind("area", NpgsqlDbType.Text, area);
+        command.Bind("computer", NpgsqlDbType.Boolean, hasComputer);
+        command.Bind("power", NpgsqlDbType.Boolean, hasPower);
+        command.Bind("window", NpgsqlDbType.Boolean, hasWindow);
+        command.Bind("date", NpgsqlDbType.Date, date);
+        command.Bind("start", NpgsqlDbType.Time, start);
+        command.Bind("end", NpgsqlDbType.Time, end);
+        command.Bind("only_available", NpgsqlDbType.Boolean, availableOnly);
+        return await command.ReadPageAsync(page, pageSize, ReadSeat, ct);
     }
 
     [HttpGet("{seatId}")]
     public async Task<ApiResult<SeatResponse>> Get([FromRoute] string seatId, CancellationToken cancellationToken)
     {
-        if (seatId.Length != 36 || !Guid.TryParseExact(seatId, "D", out var id))
+        if (!ApiQuery.TryId(seatId, out var id))
         {
             return ApiResult<SeatResponse>.InvalidFormat(Request);
         }

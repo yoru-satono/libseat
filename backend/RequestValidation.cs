@@ -14,7 +14,7 @@ public sealed record UpdateProfileRequest(string? Email, string? Phone, string? 
     string? NewPassword);
 public sealed record CreateChangeRequest(string? FieldName, string? NewValue);
 
-internal sealed partial class AccountValidation(bool english)
+internal sealed partial class RequestValidation(bool english)
 {
     private readonly List<FieldIssue> errors = [];
 
@@ -27,6 +27,24 @@ internal sealed partial class AccountValidation(bool english)
         if (IsBlank(value))
             errors.Add(new FieldIssue(field, "REQUIRED", english ? "must not be blank" : "不能为空白"));
     }
+
+    internal void NotNull(string field, object? value)
+    {
+        if (value is null)
+            errors.Add(new FieldIssue(field, "REQUIRED", english ? "must not be null" : "不能为空"));
+    }
+
+    internal void Range(string field, short? value, short min, short? max = null)
+    {
+        NotNull(field, value);
+        if (value < min)
+            InvalidValue(field, $"must be greater than or equal to {min}", $"不得小于 {min}");
+        if (value > max)
+            InvalidValue(field, $"must be less than or equal to {max}", $"不得大于 {max}");
+    }
+
+    internal void InvalidValue(string field, string englishMessage, string chineseMessage) =>
+        errors.Add(new FieldIssue(field, "INVALID_VALUE", english ? englishMessage : chineseMessage));
 
     internal static bool IsBlank([NotNullWhen(false)] string? value) => value is null || value.All(character =>
         character is >= '\t' and <= '\r' or >= '\u001C' and <= ' ' or '\u1680' or

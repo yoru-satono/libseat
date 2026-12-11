@@ -13,7 +13,7 @@ public sealed class AuthController(AuthAccounts accounts, JwtTokens tokens, Acco
     [HttpPost("register")]
     public Task<ApiResult<object>> Register(RegisterAccountRequest request, CancellationToken cancellationToken)
     {
-        var validation = new AccountValidation(English);
+        var validation = new RequestValidation(English);
         validation.Required("userNo", request.UserNo);
         validation.Size("userNo", request.UserNo, 20);
         validation.Required("realName", request.RealName);
@@ -41,7 +41,7 @@ public sealed class AuthController(AuthAccounts accounts, JwtTokens tokens, Acco
     [HttpPost("password/reset-request")]
     public Task<ApiResult<object>> RequestPasswordReset(PasswordResetEmailRequest request, CancellationToken cancellationToken)
     {
-        var validation = new AccountValidation(English);
+        var validation = new RequestValidation(English);
         validation.Required("email", request.Email);
         validation.Email(request.Email);
         return validation.Result<object>() is { } error
@@ -52,7 +52,7 @@ public sealed class AuthController(AuthAccounts accounts, JwtTokens tokens, Acco
     [HttpPost("password/reset")]
     public Task<ApiResult<object>> ResetPassword(PasswordResetRequest request, CancellationToken cancellationToken)
     {
-        var validation = new AccountValidation(English);
+        var validation = new RequestValidation(English);
         validation.Required("token", request.Token);
         validation.Required("newPassword", request.NewPassword);
         validation.Password("newPassword", request.NewPassword);
@@ -62,7 +62,7 @@ public sealed class AuthController(AuthAccounts accounts, JwtTokens tokens, Acco
     }
 
     private Task<ApiResult<object>> Consume(string? token, EmailTokenType type, CancellationToken cancellationToken) =>
-        AccountValidation.IsBlank(token)
+        RequestValidation.IsBlank(token)
             ? Task.FromResult(ApiResult<object>.MissingFields(Request, ["token"]))
             : workflow.ConsumeAsync(token, type, null, English, cancellationToken);
 
@@ -122,7 +122,7 @@ public sealed class CurrentUserController(AccountWorkflow workflow) : Controller
     [HttpPatch]
     public Task<ApiResult<UserProfileResponse>> Update(UpdateProfileRequest request, CancellationToken cancellationToken)
     {
-        var validation = new AccountValidation(English);
+        var validation = new RequestValidation(English);
         validation.Email(request.Email);
         validation.Size("email", request.Email, 100);
         validation.Size("phone", request.Phone, 20);
@@ -136,7 +136,7 @@ public sealed class CurrentUserController(AccountWorkflow workflow) : Controller
     [HttpPost("change-requests")]
     public Task<ApiResult<ChangeRequestResponse>> CreateRequest(CreateChangeRequest request, CancellationToken cancellationToken)
     {
-        var validation = new AccountValidation(English);
+        var validation = new RequestValidation(English);
         validation.Required("fieldName", request.FieldName);
         validation.Size("fieldName", request.FieldName, 50);
         validation.Required("newValue", request.NewValue);

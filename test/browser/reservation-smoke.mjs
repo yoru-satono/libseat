@@ -13,6 +13,7 @@ async function checkFrontend(name, baseURL) {
     await page.locator('#password').fill('password');
     const [signedIn] = await Promise.all([
       waitForResult(page, 'POST', '/auth/login'),
+      waitForResult(page, 'GET', '/reservations'),
       page.locator('button[type="submit"]').click(),
     ]);
     const token = (await signedIn.json()).data.accessToken;

@@ -11,6 +11,16 @@ public sealed class AdminSeatController(NpgsqlDataSource dataSource) : Controlle
 {
     public sealed record SeatQrToken(string QrToken);
 
+    [HttpGet]
+    public async Task<ApiResult<PageResult<SeatResponse>>> List([FromQuery] Guid? libraryId, [FromQuery] string? status,
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+    {
+        if (!SeatController.ValidStatus(status)) return ApiResult<PageResult<SeatResponse>>.InvalidFormat(Request);
+        if (!ApiQuery.ValidPage(page, pageSize))
+            return ApiResult<PageResult<SeatResponse>>.Failure("A0400", ApiQuery.InvalidPageMessage);
+        return await SeatController.ListSeatsAsync(dataSource, libraryId, status, page, pageSize, ct);
+    }
+
     [HttpGet("{id}/qr-token")]
     public async Task<ApiResult<SeatQrToken>> GetQrToken([FromRoute] string id, CancellationToken cancellationToken)
     {

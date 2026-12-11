@@ -1,6 +1,6 @@
 # LibSeat ASP.NET Core
 
-LibSeat 的 .NET 10 后端。目前支持账号注册和激活、密码重置、个人资料与邮箱变更、资料变更申请、请求鉴权、馆座查询、本人预约与状态流转、候补、站内通知和管理员座位二维码查询。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
+LibSeat 的 .NET 10 后端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
 
 ## 启动测试数据库
 
@@ -48,7 +48,7 @@ ConnectionStrings__LibSeat="Host=127.0.0.1;Port=15442;Database=libseat;Username=
 
 ## 运行契约测试
 
-两个后端都已监听各自的端口后，从 `libseat-cs` 根目录执行以下命令。每条用例分别请求 Java 和 .NET，覆盖馆座查询、鉴权、预约、候补、通知及账号邮件。用例会修改 Compose 创建的临时测试库。可以通过 `MAILPIT_BASE_URL` 指定收件箱地址。
+两个后端都已监听各自的端口后，从 `libseat-cs` 根目录执行以下命令。契约用例对照 Java 和 .NET，覆盖馆座查询、鉴权、预约、候补、通知、账号邮件、管理端和 Excel 导出。用例会修改 Compose 创建的临时测试库。可以通过 `MAILPIT_BASE_URL` 指定收件箱地址。
 
 ```sh
 LIBSEAT_JAVA_BASE_URL=http://127.0.0.1:18081/api/v1 \
@@ -77,6 +77,15 @@ VITE_API_PROXY_TARGET=http://127.0.0.1:18081 pnpm exec vite --host 127.0.0.1 --p
 VITE_API_PROXY_TARGET=http://127.0.0.1:18082 pnpm exec vite --host 127.0.0.1 --port 15172 --strictPort
 ```
 
-在 `libseat-cs` 根目录运行 `node test/browser/auth-smoke.mjs` 验证登录及令牌刷新，运行 `node test/browser/booking-smoke.mjs` 验证座位筛选和创建，运行 `node test/browser/reservation-smoke.mjs` 验证预约列表、详情、取消和状态刷新，运行 `node test/browser/waitlist-notification-smoke.mjs` 验证候补确认和通知未读数，运行 `node test/browser/account-mail-smoke.mjs` 从 Mailpit 打开真实链接来激活账号、重置密码并确认新邮箱。浏览器用例会写入两个临时库，从空测试库开始可重复验证。浏览器通过 `localhost` 打开 Vite，以满足 Java 基线的来源配置。可以通过 `CHROMIUM_EXECUTABLE_PATH` 使用本机已有的 Chromium。
+在 `libseat-cs` 根目录运行以下浏览器用例。用例通过 `localhost` 打开 Vite，以满足 Java 基线的来源配置，并写入两套临时测试数据库。可以通过 `CHROMIUM_EXECUTABLE_PATH` 使用本机已有的 Chromium。
+
+| 命令 | 验收内容 |
+| --- | --- |
+| `node test/browser/auth-smoke.mjs` | 登录及令牌刷新 |
+| `node test/browser/booking-smoke.mjs` | 座位筛选和创建 |
+| `node test/browser/reservation-smoke.mjs` | 预约列表、详情、取消和状态刷新 |
+| `node test/browser/waitlist-notification-smoke.mjs` | 候补确认和通知未读数 |
+| `node test/browser/account-mail-smoke.mjs` | 从 Mailpit 打开真实链接，激活账号、重置密码并确认新邮箱 |
+| `node test/browser/admin-export-smoke.mjs` | 管理页面、管理操作、本人及管理员 Excel 下载 |
 
 验收后按 `Ctrl+C` 停止 Vite 和后端，再运行 `docker compose -f compose.contract.yml --profile fixed-clock down` 清理本次测试数据库。

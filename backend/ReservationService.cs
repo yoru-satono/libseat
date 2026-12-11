@@ -95,7 +95,7 @@ public sealed partial class ReservationService(NpgsqlDataSource dataSource, Time
 
     private static DateTime LocalTimeAt(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, BusinessZone).DateTime;
 
-    private static DateTimeOffset AtBusinessTime(DateTime local) => new(local, BusinessZone.GetUtcOffset(local));
+    internal static DateTimeOffset AtBusinessTime(DateTime local) => new(local, BusinessZone.GetUtcOffset(local));
 
     private static ApiResult<ReservationResponse> MissingRules(bool english) =>
         Failure("C0001", "系统规则未配置", "Reservation rules are not configured.", english);

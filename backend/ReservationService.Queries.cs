@@ -12,6 +12,13 @@ public sealed partial class ReservationService
 
     private const string OccupyingStates = "'ACTIVE', 'CHECKED_IN', 'IN_USE'";
 
+    private const string BookingConditions = """
+        (@owner IS NULL OR user_id = @owner)
+        AND (@id IS NULL OR reservation_id = @id)
+        AND (@status IS NULL OR status = CAST(@status AS reservation_status))
+        AND (@from_date IS NULL OR date >= @from_date) AND (@to_date IS NULL OR date <= @to_date)
+        """;
+
     private sealed record Booking(Guid Id, Guid UserId, ReservationSlot Slot, string Status, Guid? ParentId,
         DateTimeOffset? CheckinAt, DateTimeOffset? CancelledAt, string? CancelReason, DateTimeOffset CreatedAt,
         DateTimeOffset? CompletedAt, string? CancelReasonType)
@@ -61,10 +68,7 @@ public sealed partial class ReservationService
         var localNow = LocalTimeAt(now);
         await using var command = Command(connection, transaction, $"""
             WITH matching AS (
-                SELECT * FROM reservations WHERE user_id = @owner
-                  AND (@id IS NULL OR reservation_id = @id)
-                  AND (@status IS NULL OR status = CAST(@status AS reservation_status))
-                  AND (@from_date IS NULL OR date >= @from_date) AND (@to_date IS NULL OR date <= @to_date)
+                SELECT * FROM reservations WHERE {BookingConditions}
             )
             SELECT {BookingColumns}, s.library_id, s.seat_no, s.floor, s.area::text, s.status::text, l.name,
                 u.status::text, u.locked_until, u.suspended_until,
@@ -91,17 +95,10 @@ public sealed partial class ReservationService
             ORDER BY r.created_at DESC, r.reservation_id
             """);
 
-        void Add(string name, NpgsqlDbType type, object? value) =>
-            command.Parameters.Add(new NpgsqlParameter(name, type) { Value = value ?? DBNull.Value });
-
-        Add("owner", NpgsqlDbType.Uuid, filter.OwnerId);
-        Add("id", NpgsqlDbType.Uuid, filter.ReservationId);
-        Add("status", NpgsqlDbType.Text, filter.Status);
-        Add("from_date", NpgsqlDbType.Date, filter.From);
-        Add("to_date", NpgsqlDbType.Date, filter.To);
-        Add("limit", NpgsqlDbType.Integer, filter.PageSize);
-        Add("offset", NpgsqlDbType.Bigint, (long)(filter.Page - 1) * filter.PageSize);
-        Add("local_now", NpgsqlDbType.Timestamp, localNow);
+        BindBookingFilter(command, filter.OwnerId, filter.ReservationId, filter.Status, filter.From, filter.To);
+        command.Bind("limit", NpgsqlDbType.Integer, filter.PageSize);
+        command.Bind("offset", NpgsqlDbType.Bigint, (long)(filter.Page - 1) * filter.PageSize);
+        command.Bind("local_now", NpgsqlDbType.Timestamp, localNow);
 
         var items = new List<ReservationResponse>();
         long total = 0;
@@ -155,12 +152,7 @@ public sealed partial class ReservationService
         bool occupiedChild, bool activeChild, DateTime localNow, bool english) => new(
         booking.Id, booking.Slot.SeatId, seat.Number, seat.LibraryName, seat.Floor, seat.Area, booking.Slot.Date,
         booking.Slot.Start, booking.Slot.End, booking.Status, booking.CheckinAt, booking.CancelledAt,
-        booking.CancelReasonType switch
-        {
-            "ADMIN" => english ? "Canceled by an administrator" : "管理员取消",
-            "CHECKOUT_UNUSED_RENEWAL" => UnusedExtensionReason(english),
-            _ => booking.CancelReason
-        },
+        CancelReason(booking, english),
         booking.CreatedAt, booking.CompletedAt, booking.ParentId, CanCancel(booking, localNow), CanCheckin(booking, rules, localNow),
         CanRenew(booking, seat, eligible, occupiedChild, localNow), CanCheckout(booking, activeChild, localNow), booking.CancelReasonType);
 
@@ -182,6 +174,24 @@ public sealed partial class ReservationService
 
     private static string UnusedExtensionReason(bool english) => english
         ? "Unused extension canceled on checkout" : "签退取消未使用续约";
+
+    private static string AdminCancelReason(bool english) => english ? "Canceled by an administrator" : "管理员取消";
+
+    private static string? CancelReason(Booking booking, bool english) => booking.CancelReasonType switch
+    {
+        "ADMIN" => AdminCancelReason(english),
+        "CHECKOUT_UNUSED_RENEWAL" => UnusedExtensionReason(english),
+        _ => booking.CancelReason
+    };
+
+    private static void BindBookingFilter(NpgsqlCommand command, Guid? owner, Guid? id, string? status, DateOnly? from, DateOnly? to)
+    {
+        command.Bind("owner", NpgsqlDbType.Uuid, owner);
+        command.Bind("id", NpgsqlDbType.Uuid, id);
+        command.Bind("status", NpgsqlDbType.Text, status);
+        command.Bind("from_date", NpgsqlDbType.Date, from);
+        command.Bind("to_date", NpgsqlDbType.Date, to);
+    }
 
     private static ApiResult<ReservationResponse> NotFound(bool english) =>
         Failure("A0410", "预约不存在", "Reservation not found", english);

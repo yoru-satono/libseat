@@ -113,10 +113,10 @@ public sealed class AuthAccounts(NpgsqlDataSource dataSource)
         return new AuthAccount(profile, ReadTime(reader, 12));
     }
 
-    private static string? ReadText(NpgsqlDataReader reader, int column) =>
+    internal static string? ReadText(NpgsqlDataReader reader, int column) =>
         reader.IsDBNull(column) ? null : reader.GetString(column);
 
-    private static DateTimeOffset? ReadTime(NpgsqlDataReader reader, int column) =>
+    internal static DateTimeOffset? ReadTime(NpgsqlDataReader reader, int column) =>
         reader.IsDBNull(column) ? null : reader.GetFieldValue<DateTimeOffset>(column);
 
     private static Task InsertLockNotificationAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,

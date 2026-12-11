@@ -19,13 +19,14 @@ public sealed partial class AccountWorkflow
         var user = await LockAsync(transaction, id, ct);
         if (user is null) return Failure<ChangeRequestResponse>("A0410", english);
         var profile = user.Account.Profile;
-        var (oldValue, maxLength) = field switch
+        var oldValue = field switch
         {
-            "userNo" => (profile.UserNo, 20),
-            "realName" => (profile.RealName, 50),
-            "department" => (profile.Department, 100),
-            _ => (null, 0)
+            "userNo" => profile.UserNo,
+            "realName" => profile.RealName,
+            "department" => profile.Department,
+            _ => null
         };
+        var (_, maxLength) = EditableField(field);
         if (maxLength == 0)
             return ApiResult<ChangeRequestResponse>.Failure("A0402",
                 (english ? "This field cannot be edited: " : "不支持修改该字段：") + field);
@@ -35,7 +36,7 @@ public sealed partial class AccountWorkflow
             """, id, field);
         if ((bool)(await pending.ExecuteScalarAsync(ct))!) return AlreadyPending(english);
         if (value.Length > maxLength)
-            return ApiResult<ChangeRequestResponse>.Failure("A0400", english ? "Invalid field length or value" : "字段长度或内容不合法");
+            return InvalidFieldValue<ChangeRequestResponse>(english);
 
         await using var insert = Command(transaction, $"""
             INSERT INTO user_change_requests (user_id, field_name, old_value, new_value)
@@ -80,6 +81,17 @@ public sealed partial class AccountWorkflow
         new(reader.GetGuid(0), reader.GetString(1), Text(reader, 2), reader.GetString(3), reader.GetString(4),
             Text(reader, 5), reader.GetFieldValue<DateTimeOffset>(6),
             reader.IsDBNull(7) ? null : reader.GetFieldValue<DateTimeOffset>(7));
+
+    private static (string Column, int MaxLength) EditableField(string field) => field switch
+    {
+        "userNo" => ("user_no", 20),
+        "realName" => ("real_name", 50),
+        "department" => ("department", 100),
+        _ => ("", 0)
+    };
+
+    private static ApiResult<T> InvalidFieldValue<T>(bool english) where T : class =>
+        ApiResult<T>.Failure("A0400", english ? "Invalid field length or value" : "字段长度或内容不合法");
 
     private static ApiResult<ChangeRequestResponse> AlreadyPending(bool english) =>
         ApiResult<ChangeRequestResponse>.Failure("A0400", english

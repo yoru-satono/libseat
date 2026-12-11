@@ -90,9 +90,10 @@ public sealed class NotificationService(NpgsqlDataSource dataSource, TimeProvide
     }
 
     internal static async Task WriteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid userId,
-        string type, Guid? relatedId, string? locale, Dictionary<string, string> arguments, CancellationToken cancellationToken)
+        string type, Guid? relatedId, string? locale, Dictionary<string, string> arguments, CancellationToken cancellationToken,
+        string? templateId = null)
     {
-        var templateId = type + ":v1";
+        templateId ??= type + ":v1";
         var (title, content) = NotificationText.Prepare(templateId, arguments, locale == "en-US");
         await using var command = new NpgsqlCommand("""
             INSERT INTO notifications (user_id, type, title, content, related_id, template_id, template_args)

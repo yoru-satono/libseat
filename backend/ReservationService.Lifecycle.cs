@@ -13,7 +13,13 @@ public sealed partial class ReservationService
     }
 
     public Task<ApiResult<ReservationResponse>> CancelAsync(Guid userId, Guid id, string? reason, bool english,
-        CancellationToken cancellationToken) => MutateAsync(userId, id, english, async change =>
+        CancellationToken cancellationToken) => CancelAsync(userId, id, reason, null, english, cancellationToken);
+
+    internal Task<ApiResult<ReservationResponse>> AdminCancelAsync(AdminActor admin, Guid id, bool english, CancellationToken ct) =>
+        CancelAsync(null, id, null, admin, english, ct);
+
+    private Task<ApiResult<ReservationResponse>> CancelAsync(Guid? userId, Guid id, string? reason, AdminActor? admin,
+        bool english, CancellationToken cancellationToken) => MutateAsync(userId, id, english, async change =>
     {
         var booking = change.Booking;
         if (booking.Status != "ACTIVE")
@@ -21,17 +27,28 @@ public sealed partial class ReservationService
             return Failure("B0300", "预约已开始，不可取消", "This reservation can no longer be canceled", english);
         }
 
-        if (!CanCancel(booking, change.LocalNow))
+        if (admin is null && !CanCancel(booking, change.LocalNow))
         {
             return Failure("B0301", "预约开始前30分钟内不可取消", "You cannot cancel less than 30 minutes before the start", english);
         }
 
         await PersistAsync(change, booking with
         {
-            Status = "CANCELLED", CancelledAt = change.Now, CancelReasonType = "USER", CancelReason = reason ?? booking.CancelReason
+            Status = "CANCELLED", CancelledAt = change.Now, CancelReasonType = admin is null ? "USER" : "ADMIN",
+            CancelReason = admin is null ? reason ?? booking.CancelReason : AdminCancelReason(english)
         });
-        await NotifyChangeAsync(change, "RESERVATION_CANCELLED", booking.Id, booking.Slot.End);
+        if (admin is null)
+        {
+            await NotifyChangeAsync(change, "RESERVATION_CANCELLED", booking.Id, booking.Slot.End);
+        }
+        else
+        {
+            await NotificationService.WriteAsync(change.Connection, change.Transaction, booking.UserId, "RESERVATION_CANCELLED",
+                booking.Id, change.Account.Locale, [], change.Token, "ADMIN_CANCELLED:v1");
+        }
         await OfferReleasedSlotAsync(change, booking.Slot.Start, booking.Slot.End);
+        if (admin is not null)
+            await admin.AuditAsync(change.Transaction, "CANCEL_RESERVATION", "reservation", id.ToString(), new { cancelledBy = "admin" }, change.Token);
         return ApiResult<ReservationResponse>.Success(null);
     }, cancellationToken);
 
