@@ -71,7 +71,7 @@ internal sealed class AiQueryTools(LibraryCatalog libraries, ReservationService 
             };
             ct.ThrowIfCancellationRequested();
             var result = new AiQueryResult(Guid.NewGuid(), tool.Name, answer.Query,
-                TimeZoneInfo.ConvertTime(clock.GetUtcNow(), AiText.Zone), answer.Data);
+                BusinessTime.ToLocal(clock.GetUtcNow()), answer.Data);
             return (new(call, JsonSerializer.Serialize(result, AiText.Wire)), result);
         }
         catch (JsonException)
@@ -104,7 +104,7 @@ internal sealed class AiQueryTools(LibraryCatalog libraries, ReservationService 
         if (start >= end) throw Invalid(english, "aiQueryTools.message2");
         if (start.Ticks % TimeSpan.TicksPerMinute != 0 || end.Ticks % TimeSpan.TicksPerMinute != 0)
             throw Invalid(english, "aiQueryTools.message3");
-        if (date.ToDateTime(start) < TimeZoneInfo.ConvertTime(clock.GetUtcNow(), AiText.Zone).DateTime)
+        if (date.ToDateTime(start) < BusinessTime.ToLocal(clock.GetUtcNow()).DateTime)
             throw Invalid(english, "aiQueryTools.message4");
 
         if (query.LibraryId is { } id) Data(await libraries.GetAsync(id, english, ct));

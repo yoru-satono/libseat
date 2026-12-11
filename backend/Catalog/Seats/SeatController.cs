@@ -10,8 +10,6 @@ public sealed record SeatResponse(
     bool HasComputer, bool HasPower, bool HasWindow, string Status, decimal? PosX, decimal? PosY,
     bool? AvailableForPeriod);
 
-public sealed record PageResult<T>(IReadOnlyList<T> Items, long Total, int Page, int PageSize, long TotalPages);
-
 [ApiController]
 [Route("api/v1/seats")]
 public sealed partial class SeatController(NpgsqlDataSource dataSource) : ControllerBase

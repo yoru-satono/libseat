@@ -58,7 +58,7 @@ public sealed partial class AnalyticsService
         var complete = Count("complete");
         var incomplete = Count("incomplete");
         var reasons = new List<string>();
-        var startOfDay = TimeZoneInfo.ConvertTimeToUtc(query.From.ToDateTime(TimeOnly.MinValue), BusinessZone);
+        var startOfDay = TimeZoneInfo.ConvertTimeToUtc(query.From.ToDateTime(TimeOnly.MinValue), BusinessTime.Zone);
         if (startedAt is null || startOfDay < startedAt.Value) reasons.Add("BEFORE_COLLECTION");
         if (incomplete != 0) reasons.Add("INCOMPLETE_PROCESS");
         if (complete == 0) reasons.Add("NO_COMPLETE_SAMPLES");

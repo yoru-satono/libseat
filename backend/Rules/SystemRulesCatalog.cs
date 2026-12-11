@@ -33,7 +33,7 @@ internal static class SystemRulesCatalog
     }
 
     internal static SystemRulesResponse ReadRules(NpgsqlDataReader reader) =>
-        new(reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetGuid(1), AuthAccounts.ReadText(reader, 2),
+        new(reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetGuid(1), reader.ReadNullableText(2),
             reader.GetFieldValue<TimeOnly>(3), reader.GetFieldValue<TimeOnly>(4), reader.GetInt16(5), reader.GetInt16(6),
             reader.GetInt16(7), reader.GetInt16(8), reader.GetInt16(9), reader.GetInt16(10), reader.GetInt16(11), reader.GetInt16(12),
             reader.GetFieldValue<DateTimeOffset>(13));

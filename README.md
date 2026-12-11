@@ -2,6 +2,8 @@
 
 LibSeat 的 .NET 10 后端。支持账号和邮件流程、馆座查询、预约和候补、站内通知，以及管理员的用户、馆座、预约、资料审核、系统规则和审计操作。本人和管理员可将预约记录导出为 Excel。在线分析支持八项指标、周期比较、馆级排名、候补过程及明细下钻。个人 AI 助手支持 DeepSeek 和 Gemini，可查询馆座、规则及本人的预约和候补。路径参数使用标准的带连字符 UUID。同一套 HTTP 契约用例对照 Java `86ea67f` 和 ASP.NET Core 两套实现。
 
+后端是一个 `backend/LibSeat.Api.csproj` 项目，启动入口为 `Program.cs`。`Accounts` 管理账号、个人资料和邮件，`Catalog` 管理馆座，`Reservations` 管理预约、候补和导出，`Rules`、`Notifications`、`Audit` 和 `Analytics` 分别维护规则、通知、审计和分析。管理员接口随所属业务模块放置。`Ai` 下按对话、模型接入、操作、运营助手、知识库和周报划分，共用的 HTTP 和数据库、时区代码分别在 `Http` 和 `Infrastructure`。
+
 ## 容器安装
 
 选择 Java 或 .NET 作为同一份 Vue 前端的 API 上游。首次安装、管理员初始化、功能开关和备份步骤见 [容器安装指南](deploy/install.md)。

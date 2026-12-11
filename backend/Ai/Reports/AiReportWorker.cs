@@ -5,7 +5,6 @@ using Npgsql;
 
 namespace LibSeat.Api;
 
-internal sealed class AiReportInvalidOutput : Exception;
 internal sealed record AiReportWork(Guid Owner, Guid Id, AiReportQuery Query, bool English, long Started, IDisposable Permit);
 
 internal sealed class AiReportWorker(AiReportStore store, AiSettings settings, IServiceScopeFactory scopes,
@@ -47,13 +46,15 @@ internal sealed class AiReportWorker(AiReportStore store, AiSettings settings, I
                 await using var scope = scopes.CreateAsyncScope();
                 var analytics = scope.ServiceProvider.GetRequiredService<AnalyticsService>();
                 await analytics.RequireAdminAsync(job.Owner, ct);
-                var result = await analytics.WeeklyEvidenceAsync(job.Owner, job.Id, job.Query, job.English, ct);
+                var query = new AnalyticsQuery(job.Query.WeekStart, job.Query.WeekStart.AddDays(6),
+                    job.Query.LibraryId, job.Query.Floor, job.Query.Area);
+                var result = await analytics.WeeklyEvidenceAsync(job.Owner, job.Id, query, job.English, ct);
                 if (result.Data is not { } evidence) throw new AnalyticsFailure(result.Code, result.Reason);
                 var document = AiReportContent.Build(evidence, job.English);
                 await store.SaveDocumentAsync(job.Id, document, ct);
                 await analytics.RequireAdminAsync(job.Owner, ct);
                 var model = scope.ServiceProvider.GetRequiredService<AiModelClient>();
-                var (selection, usage) = await model.SelectReportAsync(document, job.English, ct);
+                var (selection, usage) = await AiReportWriter.SelectAsync(model, document, job.English, ct);
                 await store.CompleteAsync(job.Id, job.Owner, selection, usage, Elapsed(job), clock, ct);
                 outcome = "succeeded";
             }

@@ -8,6 +8,9 @@ internal static class DbQuery
     internal static void Bind(this NpgsqlCommand command, string name, NpgsqlDbType type, object? value) =>
         command.Parameters.Add(new NpgsqlParameter(name, type) { Value = value ?? DBNull.Value });
 
+    internal static string? ReadNullableText(this NpgsqlDataReader reader, int column) =>
+        reader.IsDBNull(column) ? null : reader.GetString(column);
+
     internal static async Task<ApiResult<PageResult<T>>> ReadPageAsync<T>(this NpgsqlCommand command,
         int page, int size, Func<NpgsqlDataReader, T> read, CancellationToken ct)
     {

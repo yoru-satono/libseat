@@ -107,14 +107,11 @@ public sealed class AuthAccounts(NpgsqlDataSource dataSource)
     {
         var profile = new UserProfileResponse(
             reader.GetGuid(0), reader.GetString(1), reader.GetString(2),
-            ReadText(reader, 3), ReadText(reader, 4), ReadText(reader, 5),
+            reader.ReadNullableText(3), reader.ReadNullableText(4), reader.ReadNullableText(5),
             reader.GetString(6), reader.GetString(7), reader.GetInt16(8),
-            ReadTime(reader, 9), reader.GetFieldValue<DateTimeOffset>(10), ReadText(reader, 11));
+            ReadTime(reader, 9), reader.GetFieldValue<DateTimeOffset>(10), reader.ReadNullableText(11));
         return new AuthAccount(profile, ReadTime(reader, 12));
     }
-
-    internal static string? ReadText(NpgsqlDataReader reader, int column) =>
-        reader.IsDBNull(column) ? null : reader.GetString(column);
 
     internal static DateTimeOffset? ReadTime(NpgsqlDataReader reader, int column) =>
         reader.IsDBNull(column) ? null : reader.GetFieldValue<DateTimeOffset>(column);

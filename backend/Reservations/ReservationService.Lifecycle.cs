@@ -9,7 +9,7 @@ public sealed partial class ReservationService
     private sealed record Mutation(NpgsqlConnection Connection, NpgsqlTransaction Transaction, Booking Booking,
         Account Account, Seat Seat, DateTimeOffset Now, CancellationToken Token)
     {
-        public DateTime LocalNow => LocalTimeAt(Now);
+        public DateTime LocalNow => BusinessTime.ToLocal(Now).DateTime;
     }
 
     public Task<ApiResult<ReservationResponse>> CancelAsync(Guid userId, Guid id, string? reason, bool english,
@@ -250,7 +250,7 @@ public sealed partial class ReservationService
         command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = type, Value = value ?? DBNull.Value });
 
     private static DateTimeOffset CompletedAt(Booking booking, DateTimeOffset now) =>
-        LocalTimeAt(now) < booking.EndsAt ? now : AtBusinessTime(booking.EndsAt);
+        BusinessTime.ToLocal(now).DateTime < booking.EndsAt ? now : BusinessTime.AtLocal(booking.EndsAt);
 
     private static ApiResult<ReservationResponse> CheckinClosed(bool english) =>
         Failure("B0400", "不在签到时间窗口内", "You are outside the check-in window", english);

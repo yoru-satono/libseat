@@ -76,7 +76,6 @@ public sealed class AccountMail(IOptions<MailOptions> options, ILogger<AccountMa
 public sealed class EmailTokenCleanupWorker(
     NpgsqlDataSource dataSource, TimeProvider clock, ILogger<EmailTokenCleanupWorker> logger) : BackgroundService
 {
-    private static readonly TimeZoneInfo Shanghai = TimeZoneInfo.FindSystemTimeZoneById("Asia/Shanghai");
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -97,11 +96,11 @@ public sealed class EmailTokenCleanupWorker(
 
     internal static DateTimeOffset NextRun(DateTimeOffset now)
     {
-        var local = TimeZoneInfo.ConvertTime(now, Shanghai);
+        var local = BusinessTime.ToLocal(now);
         var next = local.Date.AddHours(3);
         if (next <= local.DateTime)
             next = next.AddDays(1);
-        return TimeZoneInfo.ConvertTimeToUtc(next, Shanghai);
+        return TimeZoneInfo.ConvertTimeToUtc(next, BusinessTime.Zone);
     }
 
     internal static async Task<int> DeleteExpiredAsync(NpgsqlDataSource dataSource, DateTimeOffset now,

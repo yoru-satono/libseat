@@ -1,24 +1,9 @@
-using Microsoft.AspNetCore.Mvc;
 using Npgsql;
 using NpgsqlTypes;
 
 namespace LibSeat.Api;
 
 public sealed record LibraryResponse(Guid Id, string Name, string? Address, string? LogoUrl, DateTimeOffset CreatedAt);
-
-[ApiController]
-[Route("api/v1/libraries")]
-public sealed class LibraryController(LibraryCatalog catalog) : ControllerBase
-{
-    [HttpGet]
-    public Task<ApiResult<List<LibraryResponse>>> List(CancellationToken ct) => catalog.ListAsync(ct);
-
-    [HttpGet("{id}")]
-    public async Task<ApiResult<LibraryResponse>> Get(string id, CancellationToken ct) =>
-        ApiQuery.TryId(id, out var libraryId)
-            ? await catalog.GetAsync(libraryId, ApiLanguage.PreferEnglish(Request), ct)
-            : ApiResult<LibraryResponse>.InvalidFormat(Request);
-}
 
 public sealed record WriteLibraryRequest(string? Name, string? Address, string? LogoUrl);
 
@@ -128,5 +113,5 @@ public sealed class LibraryCatalog(NpgsqlDataSource dataSource)
     }
 
     private static LibraryResponse ReadLibrary(NpgsqlDataReader reader) => new(reader.GetGuid(0), reader.GetString(1),
-        AuthAccounts.ReadText(reader, 2), AuthAccounts.ReadText(reader, 3), reader.GetFieldValue<DateTimeOffset>(4));
+        reader.ReadNullableText(2), reader.ReadNullableText(3), reader.GetFieldValue<DateTimeOffset>(4));
 }

@@ -5,7 +5,6 @@ namespace LibSeat.Api;
 
 internal static class AiText
 {
-    internal static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Shanghai");
     internal static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
     private static readonly Language Chinese = new("zh-CN");
     private static readonly Language English = new("en-US");
@@ -24,7 +23,7 @@ internal static class AiText
         var language = english ? English : Chinese;
         return Message(english, "springAiGateway.message3")
             .Replace("{instructions}", analytics ? language.Analytics : language.Prompt, StringComparison.Ordinal)
-            .Replace("{now}", TimeZoneInfo.ConvertTime(now, Zone).ToString("O", CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            .Replace("{now}", BusinessTime.ToLocal(now).ToString("O", CultureInfo.InvariantCulture), StringComparison.Ordinal);
     }
 
     private sealed class Language(string locale)

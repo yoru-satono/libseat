@@ -48,7 +48,7 @@ internal static class AdminAudit
         {
             if (!ApiQuery.TryOptionalDate(value, out var date) || (end && date == DateOnly.MaxValue)) return false;
             var day = date!.Value.ToDateTime(TimeOnly.MinValue);
-            boundary = ReservationService.AtBusinessTime(end ? day.AddDays(1) : day).ToUniversalTime();
+            boundary = BusinessTime.AtLocal(end ? day.AddDays(1) : day).ToUniversalTime();
             exclusive = end;
             return true;
         }

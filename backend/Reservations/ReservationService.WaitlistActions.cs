@@ -38,7 +38,7 @@ public sealed partial class ReservationService
         if (seat.Status != "AVAILABLE")
             return ApiResult<WaitlistResponse>.Failure("B0100", english ? "Seat unavailable" : "座位不可用");
 
-        var localNow = LocalTimeAt(now);
+        var localNow = BusinessTime.ToLocal(now).DateTime;
         if (ValidateSlotTime(slot, localNow, english, separateOrderError: false) is { } timeError)
             return ApiResult<WaitlistResponse>.Failure(timeError.Code, timeError.Message);
         var rules = await LoadRulesAsync(connection, transaction, seat.LibraryId, cancellationToken);
@@ -61,7 +61,7 @@ public sealed partial class ReservationService
                 ? "You are already on the waitlist for this time slot" : "已在该时段等待队列中");
         }
 
-        var expires = AtBusinessTime(slot.Date.ToDateTime(slot.End).AddMinutes(-rules.MinimumMinutes)).ToUniversalTime();
+        var expires = BusinessTime.AtLocal(slot.Date.ToDateTime(slot.End).AddMinutes(-rules.MinimumMinutes)).ToUniversalTime();
         await using var insert = Command(connection, transaction, """
             WITH joined AS (
                 INSERT INTO waitlists (user_id, seat_id, date, start_time, end_time, expires_at)
@@ -131,7 +131,7 @@ public sealed partial class ReservationService
             return Failure("A0400", "候补通知已失效", "This waitlist offer has expired.", english);
 
         var start = row.Slot.Date.ToDateTime(row.OfferedStart.Value);
-        var earliest = RoundUpMinute(LocalTimeAt(change.Now));
+        var earliest = RoundUpMinute(BusinessTime.ToLocal(change.Now).DateTime);
         if (earliest > start) start = earliest;
         var slot = change.Slot with { Start = TimeOnly.FromDateTime(start) };
         return await CreateLockedAsync(change.Connection, change.Transaction, userId, account, change.Seat, slot, english, id, change.Token);

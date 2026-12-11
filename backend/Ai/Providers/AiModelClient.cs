@@ -14,31 +14,10 @@ internal sealed partial class AiModelClient(HttpClient http, AiSettings settings
 {
     private bool Gemini => settings.Provider == "gemini";
 
-    internal async Task<(AiReportSelection Selection, AiUsage Usage)> SelectReportAsync(AiReportDocument document, bool english, CancellationToken ct)
-    {
-        var payload = JsonSerializer.Serialize(new { document.Facts, document.AllowedSuggestions }, AiText.Wire);
-        var history = CreateHistory([new("user", payload, [])], english);
-        var body = new StringBuilder();
-        var reply = await ReadRoundAsync(history, AiText.ReportPrompt(english), [], (part, _) =>
-        {
-            if (body.Length + part.Length > 12_000) throw new AiReportInvalidOutput();
-            body.Append(part);
-            return Task.CompletedTask;
-        }, ct);
-        if (reply.Calls.Count != 0) throw new AiReportInvalidOutput();
-        try { return (AiReportContent.Validate(body.ToString(), document), reply.Usage ?? new(0, 0)); }
-        catch (Exception error) when (error is JsonException or InvalidDataException) { throw new AiReportInvalidOutput(); }
-    }
-
-    internal List<object> CreateHistory(IReadOnlyList<AiTurn> prompt, bool english, bool analytics = false) =>
-        prompt.Select(turn =>
-        {
-            var text = turn.Knowledge is null ? turn.Content : AiText.Message(english, "springAiGateway.message");
-            if (turn.Results.Count != 0)
-                text += AiText.Message(english, "springAiGateway.message2") + (analytics
-                    ? AiAnalyticsTools.ForModel(turn.Results)!.ToJsonString() : JsonSerializer.Serialize(turn.Results, AiText.Wire));
-            return Gemini ? GeminiContent(turn.Role == "assistant" ? "model" : "user", [new { text }]) : new { role = turn.Role, content = text };
-        }).ToList();
+    internal List<object> CreateHistory(IEnumerable<(string Role, string Text)> messages) =>
+        messages.Select(message => Gemini
+            ? GeminiContent(message.Role == "assistant" ? "model" : "user", [new { text = message.Text }])
+            : new { role = message.Role, content = message.Text }).ToList();
 
     internal void AddToolExchange(List<object> history, AiModelRound round, IReadOnlyList<AiToolReply> replies)
     {

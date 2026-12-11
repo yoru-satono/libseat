@@ -86,7 +86,7 @@ public sealed partial class ReservationService
 
     internal string ExportFileName(bool admin)
     {
-        var date = DateOnly.FromDateTime(LocalTimeAt(clock.GetUtcNow()));
+        var date = DateOnly.FromDateTime(BusinessTime.ToLocal(clock.GetUtcNow()).DateTime);
         return FormattableString.Invariant($"reservations{(admin ? "-admin" : "")}-{date:yyyy-MM-dd}.xlsx");
     }
 }

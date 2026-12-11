@@ -6,7 +6,6 @@ namespace LibSeat.Api;
 public sealed partial class AnalyticsService
 {
     private static readonly string OnlineSql = LoadSql("online");
-    internal static readonly TimeZoneInfo BusinessZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Shanghai");
     private readonly AnalyticsConnection connection;
     private readonly AuthAccounts accounts;
     private readonly TimeProvider clock;
@@ -63,7 +62,7 @@ public sealed partial class AnalyticsService
         // The first business read establishes the snapshot before the clock fixes its cutoff.
         var libraries = await ReadLibrariesAsync(transaction, ct);
         var asOf = Cutoff();
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(asOf, BusinessZone).DateTime);
+        var today = DateOnly.FromDateTime(BusinessTime.ToLocal(asOf).DateTime);
         Validate(query, today);
         var library = libraries.Find(item => item.Id == query.LibraryId);
         if (query.LibraryId is not null && library is null)
@@ -79,7 +78,7 @@ public sealed partial class AnalyticsService
     }
 
     private AnalyticsMetadata Metadata(DateTimeOffset asOf) =>
-        new("online-v1", "2.0", "BUSINESS_DB", BusinessZone.Id, asOf, clock.GetUtcNow());
+        new("online-v1", "2.0", "BUSINESS_DB", BusinessTime.Zone.Id, asOf, clock.GetUtcNow());
 
     private Task<ApiResult<T>> ReadAsync<T>(Guid adminId, string operation, bool english,
         Func<NpgsqlTransaction, CancellationToken, Task<T>> action, CancellationToken ct) where T : class =>

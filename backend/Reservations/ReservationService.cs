@@ -7,8 +7,6 @@ public sealed record ReservationSlot(Guid SeatId, DateOnly Date, TimeOnly Start,
 
 public sealed partial class ReservationService(NpgsqlDataSource dataSource, TimeProvider clock)
 {
-    private static readonly TimeZoneInfo BusinessZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Shanghai");
-
     private sealed record Account(string Status, DateTimeOffset? LockedUntil, DateTimeOffset? SuspendedUntil, string? Locale, short NoShowCount);
     private sealed record Seat(Guid LibraryId, string Number, short Floor, string Area, string Status, string LibraryName, string? QrToken);
     private sealed record Rules(TimeOnly Opens, TimeOnly Closes, short AdvanceDays, short MinimumMinutes,
@@ -60,7 +58,7 @@ public sealed partial class ReservationService(NpgsqlDataSource dataSource, Time
             return Failure("B0100", "座位不可用", "Seat unavailable", english);
         }
 
-        var localNow = LocalTimeAt(now);
+        var localNow = BusinessTime.ToLocal(now).DateTime;
         if (ValidateSlotTime(slot, localNow, english) is { } timeError)
         {
             return timeError;
@@ -94,17 +92,13 @@ public sealed partial class ReservationService(NpgsqlDataSource dataSource, Time
         await ConvertMatchingWaitlistsAsync(connection, transaction, userId, reservationId, slot, confirmedWaitlist, cancellationToken);
 
         var booking = new Booking(reservationId, userId, slot, "ACTIVE", null, null, null, null, createdAt, null, null);
-        var response = Project(booking, seat, rules, true, false, false, LocalTimeAt(clock.GetUtcNow()), english);
+        var response = Project(booking, seat, rules, true, false, false, BusinessTime.ToLocal(clock.GetUtcNow()).DateTime, english);
         return ApiResult<ReservationResponse>.Success(response);
     }
 
     private static string? AllocationError(Account user, DateTimeOffset now) =>
         AuthAccount.LoginError(user.Status, user.LockedUntil, now) ??
         (user.Status == "SUSPENDED" || user.SuspendedUntil > now ? "A0602" : null);
-
-    private static DateTime LocalTimeAt(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, BusinessZone).DateTime;
-
-    internal static DateTimeOffset AtBusinessTime(DateTime local) => new(local, BusinessZone.GetUtcOffset(local));
 
     private static ApiResult<ReservationResponse> MissingRules(bool english) =>
         Failure("C0001", "系统规则未配置", "Reservation rules are not configured.", english);

@@ -8,7 +8,7 @@ public sealed partial class ReservationService
     public Task RunExpiryPassAsync(ILogger logger, CancellationToken cancellationToken) => ScanExpiryAsync($"""
         SELECT reservation_id FROM reservations WHERE date <= $1 AND status IN ({OccupyingStates})
             AND ($2 IS NULL OR reservation_id > $2) ORDER BY reservation_id LIMIT 256
-        """, NpgsqlDbType.Date, DateOnly.FromDateTime(LocalTimeAt(clock.GetUtcNow())), "reservation", async (id, token) =>
+        """, NpgsqlDbType.Date, DateOnly.FromDateTime(BusinessTime.ToLocal(clock.GetUtcNow()).DateTime), "reservation", async (id, token) =>
     {
         var result = await MutateAsync(null, id, true, ExpireAsync, token);
         if (result.Code != "00000") logger.LogWarning("Reservation {ReservationId} expiry returned {Code}", id, result.Code);
@@ -93,7 +93,7 @@ public sealed partial class ReservationService
                 {
                     count = 0;
                     suspendedUntil = change.Now.AddDays(rules.SuspendDays);
-                    var localUntil = TimeZoneInfo.ConvertTime(suspendedUntil.Value, BusinessZone);
+                    var localUntil = BusinessTime.ToLocal(suspendedUntil.Value);
                     var until = localUntil.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T" +
                         LabelTime(TimeOnly.FromDateTime(localUntil.DateTime)) + localUntil.ToString("zzz", CultureInfo.InvariantCulture);
                     await NotificationService.WriteAsync(change.Connection, change.Transaction, booking.UserId, "ACCOUNT_SUSPENDED", booking.Id,
@@ -110,7 +110,7 @@ public sealed partial class ReservationService
         }
         else if (IsCheckedIn(booking) && change.LocalNow >= booking.EndsAt)
         {
-            await PersistAsync(change, booking with { Status = "COMPLETED", CompletedAt = AtBusinessTime(booking.EndsAt) });
+            await PersistAsync(change, booking with { Status = "COMPLETED", CompletedAt = BusinessTime.AtLocal(booking.EndsAt) });
         }
 
         return ApiResult<ReservationResponse>.Success(null);

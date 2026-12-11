@@ -68,7 +68,7 @@ public sealed partial class ReservationService
         BookingFilter filter, bool english, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        var localNow = LocalTimeAt(now);
+        var localNow = BusinessTime.ToLocal(now).DateTime;
         await using var command = Command(connection, transaction, $"""
             WITH matching AS (
                 SELECT * FROM reservations WHERE {BookingConditions}

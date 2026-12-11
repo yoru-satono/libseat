@@ -1,13 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Npgsql;
 
 namespace LibSeat.Api;
 
 [ApiController]
 [Authorize(Roles = "ADMIN")]
 [Route("api/v1/admin")]
-public sealed class AdminController(AccountWorkflow accounts, NpgsqlDataSource dataSource) : ControllerBase
+public sealed class AdminAccountController(AccountWorkflow accounts) : ControllerBase
 {
     private bool English => ApiLanguage.PreferEnglish(Request);
 
@@ -50,20 +49,6 @@ public sealed class AdminController(AccountWorkflow accounts, NpgsqlDataSource d
         if (request.Action is not ("APPROVED" or "REJECTED"))
             validation.InvalidValue("validAction", "Choose Approve or Reject.", "只允许批准或拒绝");
         return validation.Result<AdminChangeRequestResponse>() ?? await accounts.ReviewAsync(AdminActor.From(HttpContext), id, request, English, ct);
-    }
-
-    [HttpGet("audit-logs")]
-    public async Task<ApiResult<PageResult<AuditLogResponse>>> AuditLogs([FromQuery] Guid? adminId,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
-    {
-        string? Filter(string name) => Request.Query[name].FirstOrDefault();
-        var dateFrom = Filter("dateFrom");
-        var dateTo = Filter("dateTo");
-        if (!AdminAudit.TryBoundary(dateFrom, false, out var from, out _) ||
-            !AdminAudit.TryBoundary(dateTo, true, out var to, out var exclusive))
-            return ApiResult<PageResult<AuditLogResponse>>.InvalidFormat(Request);
-        if (!ApiQuery.ValidPage(page, pageSize)) return InvalidPage<AuditLogResponse>();
-        return await AdminAudit.ListAsync(dataSource, adminId, Filter("targetType"), Filter("targetId"), from, to, exclusive, page, pageSize, ct);
     }
 
     private static bool ValidRole(string? role) => role is null or "STUDENT" or "TEACHER" or "ADMIN";

@@ -49,7 +49,7 @@ internal static class AiReportPdf
             if (area is "QUIET" or "DISCUSSION" or "COMPUTER")
                 scope.Add(Text(area == "QUIET" ? "message31" : area == "DISCUSSION" ? "message32" : "message33"));
             layout.Text(string.Join(" · ", scope));
-            var completed = TimeZoneInfo.ConvertTime(report.CompletedAt!.Value, AiText.Zone);
+            var completed = BusinessTime.ToLocal(report.CompletedAt!.Value);
             layout.Text(Text("text") + completed.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) + Text("message3"), 9);
             layout.Heading(Text("message4"));
             Period("message5", current);

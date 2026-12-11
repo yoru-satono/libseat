@@ -10,13 +10,11 @@ internal sealed record AnalyticsWeeklyEvidence(Guid ReportId, AnalyticsMetadata 
 
 public sealed partial class AnalyticsService
 {
-    internal Task<ApiResult<AnalyticsWeeklyEvidence>> WeeklyEvidenceAsync(Guid admin, Guid report, AiReportQuery input,
+    internal Task<ApiResult<AnalyticsWeeklyEvidence>> WeeklyEvidenceAsync(Guid admin, Guid report, AnalyticsQuery query,
         bool english, CancellationToken ct) =>
         ReadAsync(admin, "reportV2", english, async (transaction, token) =>
         {
-            var monday = input.WeekStart;
-            var query = new AnalyticsQuery(monday, monday.AddDays(6), input.LibraryId, input.Floor, input.Area);
-            var past = query with { From = monday.AddDays(-7), To = monday.AddDays(-1) };
+            var past = query with { From = query.From.AddDays(-7), To = query.From.AddDays(-1) };
             var scope = await ReadScopeAsync(transaction, query, token);
             var projection = await ReadProjectionAsync(transaction, query, past, scope.AsOf, false, token);
             var current = projection.Period(query, scope.Today);

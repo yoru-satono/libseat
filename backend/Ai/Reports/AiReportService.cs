@@ -68,7 +68,7 @@ internal sealed class AiReportService(AiReportStore store, AiReportWorker worker
     private AiReportQuery Normalize(AiReportRequest request)
     {
         if (request.RequestId is not { } id) throw new AiFailure("A0400", "aiReportService.message2");
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), AiText.Zone).DateTime);
+        var today = DateOnly.FromDateTime(BusinessTime.ToLocal(clock.GetUtcNow()).DateTime);
         var monday = request.WeekStart ?? today.AddDays(-((int)today.DayOfWeek + 6) % 7 - 7);
         if (monday.DayOfWeek != DayOfWeek.Monday || monday.DayNumber < 7 || monday.DayNumber > today.DayNumber - 7)
             throw new AiFailure("A0400", "aiReportService.message3");

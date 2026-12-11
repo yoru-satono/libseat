@@ -59,7 +59,7 @@ public sealed partial class ReservationService
                 conflicts.Add((reader.GetFieldValue<TimeOnly>(0), reader.GetFieldValue<TimeOnly>(1)));
         }
 
-        var earliest = RoundUpMinute(LocalTimeAt(change.Now));
+        var earliest = RoundUpMinute(BusinessTime.ToLocal(change.Now).DateTime);
         foreach (var waiting in queue)
         {
             if (AllocationError(waiting.Account, change.Now) is not null)
@@ -87,7 +87,7 @@ public sealed partial class ReservationService
             }
 
             if ((offerEnd - from).TotalMinutes < rules.MinimumMinutes) continue;
-            var deadline = AtBusinessTime(offerEnd.AddMinutes(-rules.MinimumMinutes)).ToUniversalTime();
+            var deadline = BusinessTime.AtLocal(offerEnd.AddMinutes(-rules.MinimumMinutes)).ToUniversalTime();
             if (deadline <= change.Now) continue;
 
             var fiveMinutes = change.Now.AddMinutes(5);

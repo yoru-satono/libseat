@@ -139,7 +139,7 @@ internal sealed class AiAnalyticsTools(AnalyticsService service, AnalyticsConnec
         if (scope.Area is not (null or "QUIET" or "DISCUSSION" or "COMPUTER")) throw new JsonException();
         if (scope.DateFrom.HasValue != scope.DateTo.HasValue)
             throw new AiFailure("A0400", "aiAnalyticsTools.message6");
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), AnalyticsService.BusinessZone).DateTime);
+        var today = DateOnly.FromDateTime(BusinessTime.ToLocal(clock.GetUtcNow()).DateTime);
         return new(scope.DateFrom ?? today.AddDays(-7), scope.DateTo ?? today.AddDays(-1), scope.LibraryId, scope.Floor, scope.Area);
     }
 

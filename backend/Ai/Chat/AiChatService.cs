@@ -44,7 +44,7 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
             var evidence = await knowledge.SearchAsync(lease, english, token);
             if (analytics || evidence.Sources.Count != 0) await VerifyAccountAsync(lease, token);
             await EventAsync(response, "knowledge_sources", evidence, token);
-            var history = model.CreateHistory(lease.Prompt, english, analytics);
+            var history = model.CreateHistory(lease.Prompt.Select(turn => (turn.Role, ModelText(turn, english, analytics))));
             var instructions = AiText.SystemPrompt(english, clock.GetUtcNow(), analytics) + AiText.KnowledgePrompt(english, evidence, analytics);
             var actionTools = analytics ? null : new AiActionTools(actionService, conversations, lease, english);
             AiToolDefinition[] definitions = analytics ? AiAnalyticsTools.Describe(english)
@@ -177,6 +177,16 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
             }
             catch (Exception error) when (error is IOException or OperationCanceledException) { }
         }
+    }
+
+    private static string ModelText(AiTurn turn, bool english, bool analytics)
+    {
+        var text = turn.Knowledge is null ? turn.Content : AiText.Message(english, "springAiGateway.message");
+        if (turn.Results.Count == 0) return text;
+
+        var results = analytics ? AiAnalyticsTools.ForModel(turn.Results)!.ToJsonString()
+            : JsonSerializer.Serialize(turn.Results, AiText.Wire);
+        return text + AiText.Message(english, "springAiGateway.message2") + results;
     }
 
     private async Task VerifyAccountAsync(AiLease lease, CancellationToken token)
