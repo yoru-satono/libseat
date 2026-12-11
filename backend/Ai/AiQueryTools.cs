@@ -7,7 +7,7 @@ namespace LibSeat.Api;
 
 internal sealed class AiQueryTools(LibraryCatalog libraries, ReservationService reservations, NpgsqlDataSource database, TimeProvider clock)
 {
-    private static readonly JsonSerializerOptions Input = new(AiText.Wire)
+    internal static readonly JsonSerializerOptions Input = new(AiText.Wire)
     {
         PropertyNameCaseInsensitive = false,
         NumberHandling = JsonNumberHandling.Strict,
@@ -46,6 +46,9 @@ internal sealed class AiQueryTools(LibraryCatalog libraries, ReservationService 
 
     internal static IReadOnlyList<AiToolDefinition> Describe(bool english) => Definitions
         .Select(tool => new AiToolDefinition(tool.Name, tool.Schema, AiText.Description(english, tool.Name))).ToArray();
+
+    internal static AiToolDefinition Describe<T>(string name, bool english, string[] required) =>
+        new(name, Define<T>(name, required).Schema, AiText.Description(english, name));
 
     internal async Task<(AiToolReply Reply, AiQueryResult? Result)> ExecuteAsync(AiToolCall call, Guid owner, bool english,
         CancellationToken ct)

@@ -94,11 +94,31 @@ class ModelStub(BaseHTTPRequestHandler):
                 frame["usage"] = {"prompt_tokens": usage[0], "completion_tokens": usage[1], "total_tokens": sum(usage)}
             self.event(frame)
 
+        def tool_call(name, arguments, call_id):
+            chunk({"role": "assistant", "tool_calls": [{"index": 0, "id": call_id, "type": "function",
+                "function": {"name": name, "arguments": json.dumps(arguments)}}]})
+            chunk({}, "tool_calls", (10, 2))
+
+        proposal = json.loads(user.removeprefix("propose:")) if user.startswith("propose:") else None
         if user == "upstream failure":
             self.send_error(503)
             return
         self.stream()
-        if messages[-1]["role"] == "tool" and user not in {"exhaust model rounds", "exhaust tool calls"}:
+        if proposal is not None:
+            args = proposal["query"]
+            if messages[-1]["role"] != "tool":
+                tool_call("searchAvailableSeats", args, "initial")
+            else:
+                response = json.loads(messages[-1]["content"])
+                if response.get("type") == "searchAvailableSeats":
+                    target = response["data"]["items"][0]
+                    tool_call("prepareReservation", {"sourceResultId": response["id"], "targetId": target["id"]}, "prepare")
+                elif proposal.get("hold"):
+                    time.sleep(12)
+                    chunk({"content": "Proposal prepared."}, "stop")
+                else:
+                    chunk({"content": "Proposal prepared."}, "stop")
+        elif messages[-1]["role"] == "tool" and user not in {"exhaust model rounds", "exhaust tool calls"}:
             chunk({"role": "assistant", "content": "Verified "})
             chunk({"content": "answer."}, "stop", (20, 4))
         elif calls := self.requested(user):

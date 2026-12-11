@@ -19,7 +19,20 @@ public sealed partial class ReservationService
         CancelAsync(null, id, null, admin, english, ct);
 
     private Task<ApiResult<ReservationResponse>> CancelAsync(Guid? userId, Guid id, string? reason, AdminActor? admin,
-        bool english, CancellationToken cancellationToken) => MutateAsync(userId, id, english, async change =>
+        bool english, CancellationToken cancellationToken) => MutateAsync(userId, id, english,
+            change => ApplyCancellationAsync(change, reason, admin, english), cancellationToken);
+
+    internal async Task<ApiResult<ReservationResponse>> CancelForActionAsync(NpgsqlTransaction transaction, Guid owner, Guid id,
+        bool english, CancellationToken ct)
+    {
+        var result = await MutateAsync(transaction, owner, id, english, change => ApplyCancellationAsync(change, null, null, english), ct);
+        return result.Code == "00000" ? await ReadActionReservationAsync(transaction, owner, id, english, ct) : result;
+    }
+
+    internal Task<ApiResult<ReservationResponse>> ReadActionReservationAsync(NpgsqlTransaction transaction, Guid owner, Guid id,
+        bool english, CancellationToken ct) => ReadViewAsync(transaction.Connection!, transaction, owner, id, english, ct);
+
+    private async Task<ApiResult<ReservationResponse>> ApplyCancellationAsync(Mutation change, string? reason, AdminActor? admin, bool english)
     {
         var booking = change.Booking;
         if (booking.Status != "ACTIVE")
@@ -48,9 +61,9 @@ public sealed partial class ReservationService
         }
         await OfferReleasedSlotAsync(change, booking.Slot.Start, booking.Slot.End);
         if (admin is not null)
-            await admin.AuditAsync(change.Transaction, "CANCEL_RESERVATION", "reservation", id.ToString(), new { cancelledBy = "admin" }, change.Token);
+            await admin.AuditAsync(change.Transaction, "CANCEL_RESERVATION", "reservation", booking.Id.ToString(), new { cancelledBy = "admin" }, change.Token);
         return ApiResult<ReservationResponse>.Success(null);
-    }, cancellationToken);
+    }
 
     public Task<ApiResult<ReservationResponse>> CheckinAsync(Guid userId, Guid id, string qrToken, bool english,
         CancellationToken cancellationToken) => MutateAsync(userId, id, english, async change =>
@@ -187,6 +200,15 @@ public sealed partial class ReservationService
     {
         await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+        var result = await MutateAsync(transaction, userId, id, english, action, cancellationToken);
+        if (result.Code == "00000") await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    private async Task<ApiResult<ReservationResponse>> MutateAsync(NpgsqlTransaction transaction, Guid? userId, Guid id, bool english,
+        Func<Mutation, Task<ApiResult<ReservationResponse>>> action, CancellationToken cancellationToken)
+    {
+        var connection = transaction.Connection!;
         var snapshot = await ReadBookingAsync(connection, transaction, id, forUpdate: false, cancellationToken);
         if (snapshot is null) return NotFound(english);
         if (userId is { } owner && owner != snapshot.UserId) return ApiResult<ReservationResponse>.AuthFailure("A0301", english);
@@ -196,9 +218,7 @@ public sealed partial class ReservationService
         var booking = await ReadBookingAsync(connection, transaction, id, forUpdate: true, cancellationToken);
         if (booking is null || account is null || seat is null) return NotFound(english);
 
-        var result = await action(new Mutation(connection, transaction, booking, account, seat, clock.GetUtcNow(), cancellationToken));
-        if (result.Code == "00000") await transaction.CommitAsync(cancellationToken);
-        return result;
+        return await action(new Mutation(connection, transaction, booking, account, seat, clock.GetUtcNow(), cancellationToken));
     }
 
     private static async Task<(bool Occupied, bool Started)> ChildStateAsync(Mutation change)

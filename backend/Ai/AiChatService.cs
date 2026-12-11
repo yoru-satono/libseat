@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Http.Features;
 namespace LibSeat.Api;
 
 internal sealed class AiChatService(AiSettings settings, AiConversations conversations, AiModelClient model,
-    AiQueryTools tools, KnowledgeService knowledge, AuthAccounts accounts, TimeProvider clock, ILogger<AiChatService> logger)
+    AiQueryTools tools, AiActionService actionService, KnowledgeService knowledge, AuthAccounts accounts, TimeProvider clock, ILogger<AiChatService> logger)
 {
     private static readonly Meter Meter = new("LibSeat.Ai");
     private static readonly Counter<long> Requests = Meter.CreateCounter<long>("libseat.ai.requests");
@@ -42,7 +42,8 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
             await EventAsync(response, "knowledge_sources", evidence, token);
             var history = model.CreateHistory(lease.Prompt, english);
             var instructions = AiText.SystemPrompt(english, clock.GetUtcNow()) + AiText.KnowledgePrompt(english, evidence);
-            var definitions = AiQueryTools.Describe(english);
+            var actionTools = new AiActionTools(actionService, conversations, lease, english);
+            AiToolDefinition[] definitions = [.. AiQueryTools.Describe(english), .. AiActionTools.Describe(english)];
             var results = new List<AiQueryResult>();
             var answer = new StringBuilder();
             var executions = 0;
@@ -80,6 +81,13 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
                     await VerifyAccountAsync(lease, token);
                     using var queryTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                     queryTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+                    if (AiActionTools.Handles(call.Name))
+                    {
+                        var (proposalReply, proposal) = await actionTools.PrepareAsync(call, results, queryTimeout.Token);
+                        replies.Add(proposalReply);
+                        if (proposal is not null) await EventAsync(response, "action_proposed", proposal, token);
+                        continue;
+                    }
                     var (reply, result) = await tools.ExecuteAsync(call, lease.Owner, english, queryTimeout.Token);
                     replies.Add(reply);
                     if (result is null) continue;
@@ -150,7 +158,12 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
         var current = await accounts.FindAsync(lease.Owner, token);
         if (current is null || current.LoginError(clock.GetUtcNow()) is not null || (current.Profile.Role == "ADMIN") != lease.Administrator)
         {
-            conversations.Invalidate(lease);
+            try
+            {
+                if (current is not null && (current.Profile.Role == "ADMIN") != lease.Administrator)
+                    await actionService.CloseAsync(lease.Owner, lease.ConversationId, english: false, token);
+            }
+            finally { conversations.Invalidate(lease); }
             throw new OperationCanceledException(token);
         }
     }

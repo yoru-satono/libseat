@@ -21,6 +21,15 @@ public sealed partial class ReservationService(NpgsqlDataSource dataSource, Time
         // A fresh statement snapshot after each lock sees bookings committed while waiting for the lock.
         await using var transaction = await connection.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
 
+        var result = await CreateAsync(transaction, userId, slot, english, cancellationToken);
+        if (result.Code == "00000") await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    internal async Task<ApiResult<ReservationResponse>> CreateAsync(NpgsqlTransaction transaction, Guid userId,
+        ReservationSlot slot, bool english, CancellationToken cancellationToken, bool preview = false)
+    {
+        var connection = transaction.Connection!;
         var user = await LockAccountAsync(connection, transaction, userId, cancellationToken);
         if (user is null)
         {
@@ -33,13 +42,12 @@ public sealed partial class ReservationService(NpgsqlDataSource dataSource, Time
             return Failure("A0410", "座位不存在", "Seat not found", english);
         }
 
-        var result = await CreateLockedAsync(connection, transaction, userId, user, seat, slot, english, null, cancellationToken);
-        if (result.Code == "00000") await transaction.CommitAsync(cancellationToken);
-        return result;
+        return await CreateLockedAsync(connection, transaction, userId, user, seat, slot, english, null, cancellationToken, preview);
     }
 
     private async Task<ApiResult<ReservationResponse>> CreateLockedAsync(NpgsqlConnection connection, NpgsqlTransaction transaction,
-        Guid userId, Account user, Seat seat, ReservationSlot slot, bool english, Guid? confirmedWaitlist, CancellationToken cancellationToken)
+        Guid userId, Account user, Seat seat, ReservationSlot slot, bool english, Guid? confirmedWaitlist, CancellationToken cancellationToken,
+        bool preview = false)
     {
         var now = clock.GetUtcNow();
         if (AllocationError(user, now) is { } accountError)
@@ -80,6 +88,7 @@ public sealed partial class ReservationService(NpgsqlDataSource dataSource, Time
             return Failure("B0200", "预约时段冲突", "This reservation overlaps an existing booking", english);
         }
 
+        if (preview) return ApiResult<ReservationResponse>.Success(null);
         var (reservationId, createdAt) = await InsertReservationAsync(connection, transaction, userId, slot, cancellationToken);
         await InsertNotificationAsync(connection, transaction, userId, reservationId, slot, seat, user.Locale, cancellationToken);
         await ConvertMatchingWaitlistsAsync(connection, transaction, userId, reservationId, slot, confirmedWaitlist, cancellationToken);

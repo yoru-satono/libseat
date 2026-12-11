@@ -11,6 +11,7 @@ internal static class AiText
     private static readonly Language English = new("en-US");
 
     internal static string Message(bool english, string key) => (english ? English : Chinese).Messages[key];
+    internal static string? FindMessage(bool english, string key) => (english ? English : Chinese).Messages.GetValueOrDefault(key);
     internal static string Description(bool english, string name) => (english ? English : Chinese).Tools[name];
     internal static string KnowledgePrompt(bool english, KnowledgeEvidence evidence) =>
         "\n\n" + (english ? English : Chinese).Knowledge + "\n<knowledge_evidence>" +

@@ -5,7 +5,7 @@ internal sealed record AiTurn(string Role, string Content, IReadOnlyList<AiQuery
 
 internal sealed record AiConversation(Guid Id, DateTimeOffset ExpiresAt, IReadOnlyList<AiTurn> Messages, bool Generating)
 {
-    public IReadOnlyList<object> Actions => [];
+    public IReadOnlyList<AiActionView> Actions { get; init; } = [];
 }
 
 internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
@@ -22,6 +22,7 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
         internal DateTimeOffset Touched { get; set; } = now;
         internal List<AiTurn> Messages { get; } = [];
         internal AiLease? Lease { get; set; }
+        internal bool Closing { get; set; }
     }
 
     internal AiConversation Create(UserProfileResponse user)
@@ -48,6 +49,28 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
         {
             var conversation = Owned(user, id);
             Remove(conversation);
+        }
+    }
+
+    internal void BeginClose(UserProfileResponse user, Guid id)
+    {
+        lock (gate)
+        {
+            var conversation = Owned(user, id);
+            conversation.Closing = true;
+            if (conversation.Lease is not { } lease) return;
+            Release(conversation);
+            lease.Stop();
+        }
+    }
+
+    internal void EndClose(Guid id, bool committed)
+    {
+        lock (gate)
+        {
+            if (!conversations.TryGetValue(id, out var conversation)) return;
+            if (committed) Remove(conversation);
+            else conversation.Closing = false;
         }
     }
 
@@ -113,13 +136,23 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
             if (TryMatch(lease, out var conversation)) Remove(conversation);
     }
 
+    internal void RequireActive(AiLease lease, CancellationToken ct)
+    {
+        lock (gate)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!TryMatch(lease, out var conversation) || conversation.Touched + settings.SessionTtl <= clock.GetUtcNow())
+                throw new AiFailure("A0410", "error.A0410");
+        }
+    }
+
     private bool TryMatch(AiLease lease, out Conversation conversation) =>
         conversations.TryGetValue(lease.ConversationId, out conversation!) && ReferenceEquals(conversation.Lease, lease);
 
     private Conversation Owned(UserProfileResponse user, Guid id)
     {
         Expire();
-        if (!conversations.TryGetValue(id, out var conversation) || conversation.Owner != user.Id)
+        if (!conversations.TryGetValue(id, out var conversation) || conversation.Owner != user.Id || conversation.Closing)
             throw new AiFailure("A0410", "error.A0410");
         if (conversation.Administrator == (user.Role == "ADMIN")) return conversation;
         Remove(conversation);
@@ -129,7 +162,7 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
     private void Expire()
     {
         var now = clock.GetUtcNow();
-        foreach (var conversation in conversations.Values.Where(value => value.Touched + settings.SessionTtl <= now).ToArray())
+        foreach (var conversation in conversations.Values.Where(value => !value.Closing && value.Touched + settings.SessionTtl <= now).ToArray())
             Remove(conversation);
     }
 

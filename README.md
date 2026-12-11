@@ -107,6 +107,14 @@ AI_ENABLED=true AI_PROVIDER=deepseek DEEPSEEK_API_KEY=local-fixture \
 
 运行契约测试时增加 `LIBSEAT_AI_CONTRACT_ENABLED=true`。可另起一个 .NET 进程，将对应模型配置替换为 `AI_PROVIDER=gemini`、`GEMINI_API_KEY=local-fixture` 和 `GEMINI_BASE_URL=http://127.0.0.1:18090`，监听 `18085`，并用 `LIBSEAT_DOTNET_GEMINI_BASE_URL=http://127.0.0.1:18085/api/v1` 启用 Gemini 协议用例。运行 `dotnet run --project test/AiChecks/AiChecks.csproj` 可验证会话上限、过期、角色变化和历史保留。
 
+## 启用预约确认
+
+个人助手可以根据真实的空位和本人预约查询准备确认卡。卡片等待确认五分钟，从用户点击时才重查条件并提交预约或取消。连接中断时可用同一个操作编号读取回执或继续确认。
+
+新库的初始化脚本已包含所需表。已有业务库在启动阶段 12 后端前执行 [预约操作迁移](backend/sql/migrations/20261126_ai_actions.sql)。脚本可重复执行，应用到业务库。
+
+启动模型替身后，运行契约测试时增加 `LIBSEAT_AI_ACTION_CONTRACT_ENABLED=true`，验证预约和取消、并发确认及回执写入故障回滚。
+
 ## 启用双语规则知识库
 
 知识库默认关闭。启用后，助手按请求语言和当前用户角色检索资料，为回复附上可打开的站内来源。来源页校验活动内容版本和访问权限，超时或服务故障时仍可查询实时馆座规则和个人记录。
@@ -157,6 +165,7 @@ VITE_API_PROXY_TARGET=http://127.0.0.1:18082 pnpm exec vite --host 127.0.0.1 --p
 | `node test/browser/admin-export-smoke.mjs` | 管理页面、管理操作、本人及管理员 Excel 下载 |
 | `node test/browser/analytics-exploration-smoke.mjs` | 启用分析后验证看板筛选、比较、排名、两类 CSV 和明细下钻 |
 | `node test/browser/ai-chat-smoke.mjs` | 使用模型替身验证增量回答、查询卡片、停止生成和刷新后恢复会话 |
+| `node test/browser/ai-actions-smoke.mjs` | 验证准备预约、点击确认和刷新后恢复回执 |
 | `node test/browser/knowledge-smoke.mjs` | 启用知识夹具后验证来源链接、正文和过期版本提示 |
 
 验收后按 `Ctrl+C` 停止 Vite 和后端，再运行 `docker compose -f compose.contract.yml --profile fixed-clock down` 清理本次测试数据库。

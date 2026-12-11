@@ -4,3 +4,5 @@ getEffectiveRules=查询馆级有效规则及全局回退来源；未提供libra
 listMyReservations=查询当前登录者本人预约；可按status、dateFrom/dateTo筛选，每页10条。动作布尔值由业务服务计算。
 getMyReservation=按真实预约编号查询本人预约详情及当前可用动作，不允许查询他人预约。
 listMyWaitlists=查询当前登录者本人候补，按status筛选，每页10条；展示通知时段及到期时间，不能加入或取消候补。
+prepareReservation=从真实searchAvailableSeats结果准备预约确认卡。sourceResultId取工具结果id，targetId取选中的座位id。只准备，不代表预约成功；必须由用户点击确认。每轮只准备一项。
+prepareCancellation=从本人预约查询结果准备取消确认卡。sourceResultId取查询结果id，targetId取预约id。仅准备，不执行取消，必须由用户点击确认。

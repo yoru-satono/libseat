@@ -4,3 +4,5 @@ getEffectiveRules=Read the effective library rules and their global fallback sou
 listMyReservations=List the signed-in user's reservations, optionally filtered by status, dateFrom, and dateTo. Ten per page. The server computes available actions.
 getMyReservation=Look up a real reservation ID belonging to the signed-in user, including currently available actions. Never query another user's reservation.
 listMyWaitlists=List the signed-in user's waitlist entries, optionally filtered by status. Ten per page. Show the offered time slot and expiry. This tool cannot join or cancel a waitlist.
+prepareReservation=Prepare a booking confirmation card from a real searchAvailableSeats result. sourceResultId is its result ID; targetId is the selected seat ID. Only prepares a proposal; the user must click to execute. Prepare at most one action per turn.
+prepareCancellation=Prepare a cancellation confirmation card from a real personal reservation result. sourceResultId is its result ID; targetId is the reservation ID. Only prepares a proposal; the user must click to execute.
