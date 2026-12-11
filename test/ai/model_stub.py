@@ -10,6 +10,20 @@ class ModelStub(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def do_GET(self):
+        if self.path == "/api/tags":
+            self.json_response({"models": [{"name": "bge-m3:567m", "digest": "fixture-v1"}]})
+        else:
+            self.send_error(404)
+
+    def json_response(self, body):
+        payload = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
     def do_POST(self):
         try:
             if self.headers.get("Transfer-Encoding") == "chunked":
@@ -26,6 +40,12 @@ class ModelStub(BaseHTTPRequestHandler):
                 self.deepseek(body)
             elif ":streamGenerateContent" in self.path:
                 self.gemini(body)
+            elif self.path == "/api/embed":
+                self.json_response({"model": body["model"], "embeddings": [self.embedding(item) for item in body["input"]]})
+            elif self.path.endswith(":embedContent"):
+                assert body["outputDimensionality"] == 1024
+                assert body["taskType"] in {"RETRIEVAL_QUERY", "RETRIEVAL_DOCUMENT"}
+                self.json_response({"embedding": {"values": self.embedding(body["content"]["parts"][0]["text"], 2)}})
             else:
                 self.send_error(404)
         except (BrokenPipeError, ConnectionResetError):
@@ -40,6 +60,16 @@ class ModelStub(BaseHTTPRequestHandler):
         wire = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
         self.wfile.write(("data: " + wire + "\n\n").encode())
         self.wfile.flush()
+
+    @staticmethod
+    def embedding(text, scale=1):
+        if "slow embeddings" in text:
+            time.sleep(3)
+        if "no matches" in text:
+            return [0, 0, scale] + [0] * 1021
+        if "admin evidence" in text or text.startswith(("LibSeat 管理员", "LibSeat 运营", "LibSeat administrator", "LibSeat operations")):
+            return [0, scale] + [0] * 1022
+        return [scale] + [0] * 1023
 
     @staticmethod
     def requested(text):
@@ -81,6 +111,11 @@ class ModelStub(BaseHTTPRequestHandler):
             chunk({}, "tool_calls", (10, 2))
         elif user == "no answer":
             chunk({}, "stop")
+        elif user == "remember knowledge":
+            chunk({"content": "PRIVATE_FIXTURE_REPLY"}, "stop", (5, 3))
+        elif user == "verify knowledge history":
+            replayed = any("PRIVATE_FIXTURE_REPLY" in (item.get("content") or "") for item in messages)
+            chunk({"content": "Leaked reply." if replayed else "History omitted."}, "stop", (5, 3))
         elif user == "broken stream":
             chunk({"role": "assistant", "content": "Partial"})
             return

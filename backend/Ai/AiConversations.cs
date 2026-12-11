@@ -1,10 +1,7 @@
 namespace LibSeat.Api;
 
 internal sealed record AiQueryResult(Guid Id, string Type, object Query, DateTimeOffset QueriedAt, object Data);
-internal sealed record AiTurn(string Role, string Content, IReadOnlyList<AiQueryResult> Results)
-{
-    public object? Knowledge => null;
-}
+internal sealed record AiTurn(string Role, string Content, IReadOnlyList<AiQueryResult> Results, KnowledgeEvidence? Knowledge = null);
 
 internal sealed record AiConversation(Guid Id, DateTimeOffset ExpiresAt, IReadOnlyList<AiTurn> Messages, bool Generating)
 {
@@ -85,7 +82,7 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
         }
     }
 
-    internal bool Complete(AiLease lease, string text, IReadOnlyList<AiQueryResult> results, CancellationToken token)
+    internal bool Complete(AiLease lease, string text, IReadOnlyList<AiQueryResult> results, CancellationToken token, KnowledgeEvidence? knowledge = null)
     {
         lock (gate)
         {
@@ -97,7 +94,7 @@ internal sealed class AiConversations(AiSettings settings, TimeProvider clock)
             }
             token.ThrowIfCancellationRequested();
             conversation.Messages.Add(lease.Prompt[^1]);
-            conversation.Messages.Add(new("assistant", text, results));
+            conversation.Messages.Add(new("assistant", text, results, knowledge));
             if (conversation.Messages.Count > 20) conversation.Messages.RemoveRange(0, conversation.Messages.Count - 20);
             Release(conversation);
             return true;

@@ -42,7 +42,7 @@ def conversation(client, chat_enabled):
         assert response.json()["code"] in ("00000", "A0410")
 
 
-def events(response):
+def events(response, *, include_knowledge=False):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
     pending = []
@@ -50,7 +50,7 @@ def events(response):
     for line in response.iter_lines():
         if not line and kind:
             data = json.loads("\n".join(pending))
-            if kind != "knowledge_sources":
+            if include_knowledge or kind != "knowledge_sources":
                 yield kind, data
             kind, pending = None, []
         elif line.startswith("event:"):
@@ -75,7 +75,7 @@ def test_chat_disabled_isolation_and_authentication(client):
     assert ok(client.get("/users/me", headers=auth))["id"] == STUDENT_ID
 
 
-def test_chat_lifecycle_and_history(client, backend, conversation):
+def test_chat_lifecycle_and_history(client, conversation):
     auth, route, chat = conversation()
     assert chat["messages"] == [] and chat["actions"] == [] and not chat["generating"]
     for method in ["GET", "DELETE"]:
@@ -93,8 +93,7 @@ def test_chat_lifecycle_and_history(client, backend, conversation):
     assert not view["generating"]
     assert [turn["content"] for turn in view["messages"]] == ["list libraries", "Verified answer."]
     assert view["messages"][1]["results"] == [stream[1][1]]
-    if backend == "dotnet":
-        assert view["messages"][1]["knowledge"] is None
+    assert view["messages"][1]["knowledge"] is not None
 
     ok(client.post(route + "/cancel", headers=auth, json={"requestId": stream[0][1]["requestId"]}))
     no_usage = answer(client, auth, route, "unknown usage")

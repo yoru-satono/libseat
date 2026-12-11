@@ -107,6 +107,30 @@ AI_ENABLED=true AI_PROVIDER=deepseek DEEPSEEK_API_KEY=local-fixture \
 
 运行契约测试时增加 `LIBSEAT_AI_CONTRACT_ENABLED=true`。可另起一个 .NET 进程，将对应模型配置替换为 `AI_PROVIDER=gemini`、`GEMINI_API_KEY=local-fixture` 和 `GEMINI_BASE_URL=http://127.0.0.1:18090`，监听 `18085`，并用 `LIBSEAT_DOTNET_GEMINI_BASE_URL=http://127.0.0.1:18085/api/v1` 启用 Gemini 协议用例。运行 `dotnet run --project test/AiChecks/AiChecks.csproj` 可验证会话上限、过期、角色变化和历史保留。
 
+## 启用双语规则知识库
+
+知识库默认关闭。启用后，助手按请求语言和当前用户角色检索资料，为回复附上可打开的站内来源。来源页校验活动内容版本和访问权限，超时或服务故障时仍可查询实时馆座规则和个人记录。
+
+在创建本地知识库前生成两把独立凭据，并妥善保存供后续启动使用。以下命令启动独立 pgvector 与 Ollama，并将首个双语索引发布到 pgvector。
+
+```sh
+export AI_KNOWLEDGE_DB_PASSWORD="$(openssl rand -hex 24)"
+export AI_KNOWLEDGE_READER_PASSWORD="$(openssl rand -hex 24)"
+docker compose -f compose.knowledge.yml --profile ollama up -d --wait
+docker exec libseat-ollama ollama pull bge-m3:567m
+dotnet run --project tools/KnowledgeIndex -- sync
+```
+
+使用 Gemini 嵌入时设置 `AI_EMBEDDING_PROVIDER=gemini` 和 `GEMINI_API_KEY`，启动 Compose 时省略 `--profile ollama`，再运行同一个同步命令。默认模型为 `gemini-embedding-001`。发布端与 .NET 应用采用相同的服务商和模型，聊天模型仍由 `AI_PROVIDER` 单独选择。Gemini 嵌入会将目录资料和检索问题发给 Gemini API。
+
+在 .NET 应用进程设置 `AI_KNOWLEDGE_ENABLED=true` 和 `AI_KNOWLEDGE_READER_PASSWORD`。写账号凭据 `AI_KNOWLEDGE_DB_PASSWORD` 由 Compose 和同步进程使用。知识库默认地址为 `postgresql://localhost:55432/libseat_knowledge`，可用 `AI_KNOWLEDGE_URL` 覆盖，也接受 Java 的 `jdbc:postgresql://` 地址。默认读取账号为 `knowledge_reader`，同步账号为 `knowledge_owner`。`OLLAMA_BASE_URL` 默认 `http://localhost:11434`，`GEMINI_BASE_URL` 可覆盖 Gemini 地址。检索默认 12 秒，相似度阈值为 0.45，可分别用 `AI_KNOWLEDGE_TIMEOUT`（例如 `12s`）和 `AI_KNOWLEDGE_THRESHOLD` 设置。
+
+修改 [双语目录和 Markdown](backend/Ai/Knowledge/Corpus) 后运行 `sync`，未变片段会复用现有向量。切换嵌入服务商、模型或切分算法后运行 `dotnet run --project tools/KnowledgeIndex -- rebuild`。新索引准备完整后才切换活动版本，旧来源链接在切换后按活动内容版本校验。常规停止使用 `docker compose -f compose.knowledge.yml --profile ollama stop`，保留资料索引和模型卷。
+
+双后端测试使用独立的空知识库。在模型替身监听 `18090` 时，以 `OLLAMA_BASE_URL=http://127.0.0.1:18090` 运行 `sync`。在两套后端配置同一知识库、同一替身地址、`AI_KNOWLEDGE_ENABLED=true` 和 `AI_KNOWLEDGE_TIMEOUT=1s`，Java 将读取账号的密码传入其 `AI_KNOWLEDGE_DB_PASSWORD`。运行 pytest 时增加 `LIBSEAT_KNOWLEDGE_CONTRACT_ENABLED=true`。可用 `LIBSEAT_KNOWLEDGE_DISABLED_BASE_URL` 和 `LIBSEAT_KNOWLEDGE_OFFLINE_BASE_URL` 指定关闭知识库和连接不到知识库的备用 API 实例。
+
+索引写入检查使用单独创建的 `libseat_knowledge_checks` 数据库。以写账号执行 [知识库建表 SQL](backend/sql/knowledge/01_knowledge.sql)，为 `knowledge_reader` 授予表的 SELECT 权限，再设置 `LIBSEAT_KNOWLEDGE_CHECKS=true`、`AI_KNOWLEDGE_ENABLED=true` 及相应连接配置，运行 `dotnet run --project test/AiChecks`。验证真实嵌入时用 `dotnet run --project test/AiChecks -- --embedding-probe`，探针仅发送两条公开示例文本。
+
 ## 验证现有 Vue 前端
 
 在 `../libseat/frontend` 安装依赖及浏览器后，在两个终端分别运行以下 Vite 命令。两个 Vite 实例使用同一份前端源码。
@@ -133,5 +157,6 @@ VITE_API_PROXY_TARGET=http://127.0.0.1:18082 pnpm exec vite --host 127.0.0.1 --p
 | `node test/browser/admin-export-smoke.mjs` | 管理页面、管理操作、本人及管理员 Excel 下载 |
 | `node test/browser/analytics-exploration-smoke.mjs` | 启用分析后验证看板筛选、比较、排名、两类 CSV 和明细下钻 |
 | `node test/browser/ai-chat-smoke.mjs` | 使用模型替身验证增量回答、查询卡片、停止生成和刷新后恢复会话 |
+| `node test/browser/knowledge-smoke.mjs` | 启用知识夹具后验证来源链接、正文和过期版本提示 |
 
 验收后按 `Ctrl+C` 停止 Vite 和后端，再运行 `docker compose -f compose.contract.yml --profile fixed-clock down` 清理本次测试数据库。

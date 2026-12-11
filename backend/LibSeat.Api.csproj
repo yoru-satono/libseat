@@ -17,6 +17,8 @@
     <InternalsVisibleTo Include="ReservationChecks" />
     <InternalsVisibleTo Include="AnalyticsChecks" />
     <InternalsVisibleTo Include="AiChecks" />
+    <InternalsVisibleTo Include="KnowledgeIndex" />
+    <EmbeddedResource Include="Ai/Knowledge/Corpus/*" LogicalName="LibSeat.Knowledge.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Analytics/*.sql" LogicalName="LibSeat.Analytics.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Ai/Prompts/*.txt" LogicalName="LibSeat.Ai.%(Filename)%(Extension)" />
   </ItemGroup>

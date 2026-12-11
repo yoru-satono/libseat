@@ -12,6 +12,9 @@ internal static class AiText
 
     internal static string Message(bool english, string key) => (english ? English : Chinese).Messages[key];
     internal static string Description(bool english, string name) => (english ? English : Chinese).Tools[name];
+    internal static string KnowledgePrompt(bool english, KnowledgeEvidence evidence) =>
+        "\n\n" + (english ? English : Chinese).Knowledge + "\n<knowledge_evidence>" +
+        JsonSerializer.Serialize(evidence, Wire) + "</knowledge_evidence>";
 
     internal static string SystemPrompt(bool english, DateTimeOffset now)
     {
@@ -24,6 +27,7 @@ internal static class AiText
     private sealed class Language(string locale)
     {
         internal string Prompt { get; } = Read(locale);
+        internal string Knowledge { get; } = Read("knowledge-" + locale);
         internal Dictionary<string, string> Tools { get; } = Properties("tools-" + locale);
         internal Dictionary<string, string> Messages { get; } = Properties("messages-" + locale);
     }

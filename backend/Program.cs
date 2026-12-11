@@ -8,6 +8,7 @@ var connectionString = builder.Configuration.GetConnectionString("LibSeat")
 var analyticsConnectionString = AnalyticsConnection.GetConnectionString(builder.Configuration, connectionString);
 var analyticsSmallSampleThreshold = builder.Configuration.GetValue("Analytics:SmallSampleThreshold", 20);
 var aiSettings = AiSettings.Load(builder.Configuration);
+var knowledgeSettings = KnowledgeSettings.Load(builder.Configuration);
 if (analyticsConnectionString is not null)
     ArgumentOutOfRangeException.ThrowIfLessThan(analyticsSmallSampleThreshold, 1, "Analytics:SmallSampleThreshold");
 
@@ -26,6 +27,12 @@ builder.Services.AddSingleton(aiSettings);
 builder.Services.AddSingleton<AiConversations>();
 builder.Services.AddScoped<AiQueryTools>();
 builder.Services.AddScoped<AiChatService>();
+builder.Services.AddHttpClient("knowledge", client => client.Timeout = Timeout.InfiniteTimeSpan)
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RemoveAllLoggers();
+builder.Services.AddSingleton(services => new KnowledgeService(knowledgeSettings,
+    services.GetRequiredService<IHttpClientFactory>().CreateClient("knowledge"), services.GetRequiredService<TimeProvider>(),
+    services.GetRequiredService<ILogger<KnowledgeService>>()));
 builder.Services.AddHttpClient<AiModelClient>(client => client.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
     .RemoveAllLoggers();

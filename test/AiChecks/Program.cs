@@ -1,6 +1,16 @@
 using LibSeat.Api;
 using Microsoft.Extensions.Configuration;
 
+if (args is ["--embedding-probe"])
+{
+    await KnowledgeChecks.ProbeAsync();
+    return;
+}
+
+KnowledgeChecks.Catalog();
+if (Environment.GetEnvironmentVariable("LIBSEAT_KNOWLEDGE_CHECKS") == "true")
+    await KnowledgeChecks.PublishAsync();
+
 var clock = new ManualClock(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 var owner = Student();
 var other = Student();

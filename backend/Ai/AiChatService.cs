@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Http.Features;
 namespace LibSeat.Api;
 
 internal sealed class AiChatService(AiSettings settings, AiConversations conversations, AiModelClient model,
-    AiQueryTools tools, AuthAccounts accounts, TimeProvider clock, ILogger<AiChatService> logger)
+    AiQueryTools tools, KnowledgeService knowledge, AuthAccounts accounts, TimeProvider clock, ILogger<AiChatService> logger)
 {
     private static readonly Meter Meter = new("LibSeat.Ai");
     private static readonly Counter<long> Requests = Meter.CreateCounter<long>("libseat.ai.requests");
@@ -37,8 +37,11 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
         try
         {
             await EventAsync(response, "start", new { lease.RequestId, lease.ConversationId }, token);
+            var evidence = await knowledge.SearchAsync(lease, english, token);
+            if (evidence.Sources.Count != 0) await VerifyAccountAsync(lease, token);
+            await EventAsync(response, "knowledge_sources", evidence, token);
             var history = model.CreateHistory(lease.Prompt, english);
-            var instructions = AiText.SystemPrompt(english, clock.GetUtcNow());
+            var instructions = AiText.SystemPrompt(english, clock.GetUtcNow()) + AiText.KnowledgePrompt(english, evidence);
             var definitions = AiQueryTools.Describe(english);
             var results = new List<AiQueryResult>();
             var answer = new StringBuilder();
@@ -63,7 +66,7 @@ internal sealed class AiChatService(AiSettings settings, AiConversations convers
                     }
 
                     await VerifyAccountAsync(lease, token);
-                    if (!conversations.Complete(lease, answer.ToString(), results.ToArray(), token)) return;
+                    if (!conversations.Complete(lease, answer.ToString(), results.ToArray(), token, evidence)) return;
                     outcome = "succeeded";
                     await EventAsync(response, "done", new { inputTokens, outputTokens, usageKnown = inputTokens > 0 || outputTokens > 0 },
                         context.RequestAborted);

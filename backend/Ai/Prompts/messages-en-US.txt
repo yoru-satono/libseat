@@ -17,3 +17,7 @@ aiToolExecution.message4=Reservation queries are temporarily unavailable. Try ag
 springAiGateway.message2=\nHistorical query snapshots are for reference only. Query again for current facts:
 springAiGateway.message3={instructions}\nCurrent business time: {now}. Time zone: Asia/Shanghai.
 error.A0410=Resource not found
+springAiGateway.message=An earlier knowledge answer was omitted. Use newly retrieved evidence in this turn.
+knowledgeService.message=The knowledge base is disabled.
+knowledgeService.message2=The knowledge base is temporarily unavailable.
+knowledgeStore.message=The source has changed, is unavailable, or is outside your access.

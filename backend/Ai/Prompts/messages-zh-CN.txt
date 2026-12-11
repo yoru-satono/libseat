@@ -17,3 +17,7 @@ aiToolExecution.message4=业务查询暂时不可用，请稍后重试
 springAiGateway.message2=\n历史查询快照（仅供指代理解，当前事实必须重新查询）：
 springAiGateway.message3={instructions}\n当前业务时间：{now}；时区：Asia/Shanghai。
 error.A0410=资源不存在
+springAiGateway.message=历史知识回答已省略，请以本轮新检索证据为准。
+knowledgeService.message=知识库暂未启用
+knowledgeService.message2=知识库暂时不可用
+knowledgeStore.message=来源已更新、不可用或无权访问
